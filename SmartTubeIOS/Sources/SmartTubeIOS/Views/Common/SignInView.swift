@@ -113,7 +113,7 @@ public struct SignInView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 8) {
                     CountdownView(expiresAt: info.expiresAt) {
                         // Code expired — restart
                         Task { await auth.beginSignIn() }
@@ -121,9 +121,10 @@ public struct SignInView: View {
                     Button("Get a new code") {
                         Task { await auth.beginSignIn() }
                     }
-                    .font(.footnote)
-                    .tint(.secondary)
+                    .font(.subheadline.weight(.medium))
+                    .tint(.primary)
                 }
+                .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
@@ -171,7 +172,7 @@ private struct CountdownView: View {
         Group {
             if remaining > 0 {
                 Label(timeString, systemImage: AppSymbol.clock)
-                    .font(.caption.monospacedDigit())
+                    .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
             } else {
                 Text("Code expired")
