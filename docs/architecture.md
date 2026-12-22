@@ -66,14 +66,14 @@ Full file-ownership-during-parallel-work table: `docs/modernization/PLAN.md` §4
 
 ## Playback
 
-The pipeline as it exists today (**legacy cascade** — pre-WS4; WS4 replaces the ordered-branch cascade with a `StreamSource`/`ResolutionPipeline` strangler fig, see `docs/modernization/workstreams/WS4-playback-seams-and-pipeline.md`):
+AVPlayer plays every video; the TOS embed is a per-video last resort (ADR-0010). Resolution runs in this order:
 
-1. A tap reaches `PlayerRouter.open` (`PlayerRouter.swift:41-48`) — the one clean routing seam in the whole subsystem.
-2. `PlayerRouter` picks one of two branches:
-   - **TOS branch** (default on iOS): `TOSPlayerViewModel` drives a WKWebView-hosted YouTube IFrame player.
-   - **AVPlayer branch**: `PlayerStateStore` → `PlayerView.onAppear` → `PlaybackViewModel.load` → `loadAsync` → a primary iOS-client HLS attempt → `exhaustiveRetry` if that fails.
-3. `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift:88-528`, ~440 lines) tries stream methods in a hand-written, ordered cascade — roughly 20 branches across 13 named stream methods (`StreamMethodProbeSupport.knownMethods`) plus 6 unnamed ones (proxy-HLS, DASH composition, muxed itag-18, yt-dlp-style, n-descrambled, embed). One race of three paths runs concurrently; the 7-InnerTube-client list is written twice in different shapes (a `TaskGroup` and a serial loop) that must be kept in sync by hand.
-4. Whichever path succeeds calls into the repeated-six-times `.readyToPlay` bookkeeping ritual (duration refresh, seek restore, load audio tracks, clear loading state, record timing) — one of the concrete duplication problems WS4 targets first.
+1. A tap reaches `PlayerRouter.open` (`PlayerRouter.swift`), the one routing seam. It opens AVPlayer (`PlayerStateStore` → `PlaybackViewModel.load` → `loadAsync`) unless `PlayerStateStore.fallbackVideoId` marks the video as exhausted.
+2. **Pipeline (ADR-0005):** `loadAsync` first runs a `ResolutionPipeline` (`SmartTubeIOSCore/StreamSource.swift`) over an ordered `[any StreamSource]` within `PlaybackTuning.streamResolutionBudget`. Today it holds one adapter, `VisionOSHLSSource` (VISIONOS client, token-free H.264 HLS ≤ 1080p). A resolved `PlayerInfo` plays through `tryAllStreams`.
+3. **Legacy path:** if the pipeline fails, `loadAsync` continues unchanged: the primary iOS-client HLS attempt, then `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`), a hand-written cascade of ~20 branches across 13 named stream methods (`StreamMethodProbeSupport.knownMethods`) plus 6 unnamed ones. New sources go into `StreamSource` adapters, not new branches there.
+4. **TOS fallback:** when `exhaustiveRetry` gives up, `PlaybackViewModel.onStreamsExhausted` fires. `PlayerRouter` records `fallbackVideoId`, stops AVPlayer and opens the video in `TOSPlayerViewModel` (WKWebView-hosted IFrame player). TOS fatal errors show an error state and never bounce back.
+
+Quality follows the network: `NetworkCostMonitor` (created in `AppEntry`) pushes `isCostly` into `PlaybackViewModel.updateNetworkCost`, and `PlaybackQualityManager.effectiveQuality` caps `preferredQuality` at `cellularQuality` on costly networks. HLS hints are re-applied to the live item; direct MP4/composition picks apply the cap from the next load. Background audio and PiP stay on AVPlayer (`audiovisualBackgroundPlaybackPolicy = .continuesIfPossible`; the PiP controller lives in `PlayerStateStore`, bound to the persistent host layer, so it also starts from the mini player).
 
 Three players — AVPlayer, TOS, Shorts embed — each independently wire SponsorBlock, watch-history and Now Playing rather than sharing one interface; WS5 introduces `PlaybackSession` to unify them once WS4's seams exist.
 

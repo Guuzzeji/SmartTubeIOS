@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import OSLog
 import Observation
 import SmartTubeIOSCore
@@ -97,6 +98,40 @@ public final class PlayerStateStore {
     /// between full-screen and mini-player containers via UIView.addSubview.
     let playerHostView: PersistentPlayerHostView
 
+    // MARK: - Per-video TOS fallback (ADR-0010)
+
+    /// Set when every AVPlayer stream source failed for this video. `PlayerRouter`
+    /// opens it in the TOS embed instead. Overwritten by the next exhausted video.
+    public private(set) var fallbackVideoId: String?
+
+    public func markFallback(videoId: String) {
+        storeLog.notice("[PlayerStateStore] markFallback — videoId=\(videoId)")
+        fallbackVideoId = videoId
+    }
+
+    // MARK: - Picture in Picture
+
+    /// Owned here, not by PlayerView, and bound to the persistent host layer, so it
+    /// survives minimizing: PiP also starts automatically from the mini player.
+    private(set) var pipController: AVPictureInPictureController?
+    private var pipDelegate: PiPDelegate?
+    private(set) var isPiPActive = false
+
+    /// Creates the PiP controller once the player has a playing item (it stays inert
+    /// if created before). Idempotent.
+    func setUpPiPIfNeeded() {
+        guard pipController == nil else { return }
+        let pip = AVPictureInPictureController(playerLayer: playerHostView.playerLayer)
+        pip?.canStartPictureInPictureAutomaticallyFromInline = true
+        let delegate = PiPDelegate(
+            onActiveChange: { [weak self] active in self?.isPiPActive = active },
+            onDidStart: { [weak self] in self?.vm.updateNowPlayingInfo() }
+        )
+        pip?.delegate = delegate
+        pipDelegate = delegate
+        pipController = pip
+    }
+
     // MARK: - Init
 
     public init(api: InnerTubeAPI) {
@@ -153,6 +188,9 @@ public final class PlayerStateStore {
     func stop() {
         storeLog.notice("[PlayerStateStore] stop — currentPresentation=\(String(describing: self.presentation))")
         vm.stop()
+        pipController = nil
+        pipDelegate = nil
+        isPiPActive = false
         currentVideo = nil
         presentation = .hidden
         let action = dismissPlayerAction

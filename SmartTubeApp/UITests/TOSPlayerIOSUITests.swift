@@ -51,7 +51,8 @@ import XCTest
 //     3. Taps the ✕ (close) button → mini-player bar disappears (fully stopped).
 //
 // Preconditions:
-//   - useTOSPlayerOnIOS is forced true via --uitesting-enable-tos-player-on-ios.
+//   - ADR-0010: AVPlayer is the default player. TOS opens only for a video whose
+//     AVPlayer streams are exhausted, so these tests need such a video to reach TOS.
 //   - The user's YouTube sign-in cookies are preserved (NO --uitesting-reset-settings
 //     by default — the YouTube IFrame bot check requires a signed-in session to
 //     generate the PoToken; without it, the player config check fails and YouTube
@@ -100,7 +101,6 @@ final class TOSPlayerIOSUITests: XCTestCase {
         app = XCUIApplication()
         var args = [
             "--uitesting",
-            "--uitesting-enable-tos-player-on-ios",
             "--uitesting-disable-sponsorblock",
         ]
         if resetSettings { args.append("--uitesting-reset-settings") }

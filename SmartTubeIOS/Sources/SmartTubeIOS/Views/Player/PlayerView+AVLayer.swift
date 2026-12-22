@@ -99,6 +99,12 @@ final class PiPDelegate: NSObject, AVPictureInPictureControllerDelegate {
         self.onDidStart = onDidStart
     }
 
+    /// Reports active as soon as PiP begins, so the scene's `.background` handler
+    /// (which may fire before didStart during auto-PiP) does not pause it.
+    func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        onActiveChange(true)
+    }
+
     func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
         onDidStart?()
         onActiveChange(true)

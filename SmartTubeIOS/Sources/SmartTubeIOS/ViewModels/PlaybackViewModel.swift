@@ -260,6 +260,9 @@ public final class PlaybackViewModel {
     var timeToPlayMs: Int = 0
     /// Task running the exhaustive retry loop; cancelled on new load or retryLoad.
     var exhaustiveRetryTask: Task<Void, Never>?
+    /// Fired once when every AVPlayer stream source failed for `video` (end of
+    /// `exhaustiveRetry`). `PlayerRouter` hands the video to the TOS embed (ADR-0010).
+    @ObservationIgnored var onStreamsExhausted: (@MainActor (Video) -> Void)?
     /// Set after a Cannot-Decode failure on the Auto HLS master — forwarded to qualityManager.
     var hasAppliedH264Cap: Bool {
         get { qualityManager.hasAppliedH264Cap }
@@ -445,6 +448,8 @@ public final class PlaybackViewModel {
         self.comments = CommentsController(api: api)
 
         player.allowsExternalPlayback = true
+        // Keep playing (instead of the default auto-pause) when backgrounded or locked.
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         do {
             // Only configure the audio category at init time. setActive(true) is
             // deliberately deferred to loadAsync (PlaybackViewModel+Loading.swift ~line 494)

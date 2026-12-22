@@ -20,6 +20,7 @@ struct AppEntry: App {
     @State private var playerStateStore: PlayerStateStore
     @State private var tosPlayerStateStore: TOSPlayerStateStore
     @State private var playerRouter: PlayerRouter
+    @State private var networkCostMonitor = NetworkCostMonitor()
     @State private var deepLinkLaunchArgConsumed = false
     @State private var pendingVideoArgConsumed = false
     @State private var channelDeepLinkConsumed = false
@@ -71,8 +72,7 @@ struct AppEntry: App {
         _playerRouter = State(
             initialValue: PlayerRouter(
                 playerState: playerStateStore,
-                tosState: tosPlayerStateStore,
-                settingsStore: settingsStore
+                tosState: tosPlayerStateStore
             ))
         // Task #353: keep the Home Screen widget's snapshot in step with the Home page.
         HomeWidgetPublisher.attach(to: browseViewModel)
@@ -119,6 +119,9 @@ struct AppEntry: App {
                 .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
                     playerStateStore.vm.updateSAPISID(newSapisid)
                     Task { await api.setSAPISID(newSapisid) }
+                }
+                .onChange(of: networkCostMonitor.isCostly, initial: true) { _, costly in
+                    playerStateStore.vm.updateNetworkCost(isCostly: costly)
                 }
                 .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
                     browseViewModel.configureSections(newSections)

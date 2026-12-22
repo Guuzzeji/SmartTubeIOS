@@ -7,6 +7,9 @@ import SwiftUI
 public struct AppSettings: Codable {
     // MARK: Player
     public var preferredQuality: VideoQuality
+    /// Quality cap on an expensive or constrained network (cellular, Low Data Mode).
+    /// The lower of this and `preferredQuality` applies there; Wi-Fi uses `preferredQuality`.
+    public var cellularQuality: VideoQuality
     public var playbackSpeed: Double
     public var autoplayEnabled: Bool
     public var subtitlesLanguage: String?
@@ -168,14 +171,6 @@ public struct AppSettings: Codable {
     /// Opt-in experiment — has no effect on tvOS.
     public var useTOSPlayerOnMac: Bool
 
-    // Note: there is no `useTOSPlayerOnIOS` setting. The TOS-compliant player is
-    // always used on iOS (PlayerRouter.open(), gated #if os(iOS)) — see
-    // SettingsStore.useTOSPlayerOnIOS, which is a non-persisted, hardcoded-true
-    // property (overridable only by UI test launch arguments). It has no effect
-    // on macOS or tvOS. Automatically falls back to the AVPlayer pipeline for a
-    // given video if the embed reports a fatal error (TOSPlayerStateStore.markFallback
-    // — see TOSPlayerView.onFallback).
-
     // MARK: Schema version
     /// Persisted schema version. Starts at 1 for newly stored settings.
     /// Old JSON lacking this key decodes as 0, signalling a pre-migration store.
@@ -228,6 +223,15 @@ public struct AppSettings: Codable {
         public static func from(height: Int) -> VideoQuality? {
             allCases.first { $0.maxHeight == height }
         }
+
+        /// The quality to stream: `preferred`, capped at `cellular` when the network is
+        /// costly. `.auto` means no cap, so it loses to any explicit height.
+        public static func effective(
+            preferred: VideoQuality, cellular: VideoQuality, isCostly: Bool
+        ) -> VideoQuality {
+            guard isCostly else { return preferred }
+            return (cellular.maxHeight ?? .max) < (preferred.maxHeight ?? .max) ? cellular : preferred
+        }
     }
 
     public enum ThemeName: String, Codable, CaseIterable {
@@ -248,10 +252,11 @@ public struct AppSettings: Codable {
 
     public init() {
         preferredQuality = .auto
+        cellularQuality = .q480
         playbackSpeed = 1.0
         autoplayEnabled = true
         subtitlesLanguage = nil
-        backgroundPlaybackEnabled = false
+        backgroundPlaybackEnabled = true
         landscapeAlwaysPlay = false
         pipEnabled = true
         miniPlayerEnabled = true
@@ -330,6 +335,7 @@ extension AppSettings {
     enum CodingKeys: String, CodingKey {
         case settingsVersion
         case preferredQuality
+        case cellularQuality
         case playbackSpeed
         case autoplayEnabled
         case subtitlesLanguage
@@ -379,6 +385,7 @@ extension AppSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         settingsVersion = c.safeDecode(Int.self, forKey: .settingsVersion, default: 0)
         preferredQuality = c.safeDecode(VideoQuality.self, forKey: .preferredQuality, default: d.preferredQuality)
+        cellularQuality = c.safeDecode(VideoQuality.self, forKey: .cellularQuality, default: d.cellularQuality)
         playbackSpeed = c.safeDecode(Double.self, forKey: .playbackSpeed, default: d.playbackSpeed)
         autoplayEnabled = c.safeDecode(Bool.self, forKey: .autoplayEnabled, default: d.autoplayEnabled)
         subtitlesLanguage = c.safeDecode(String?.self, forKey: .subtitlesLanguage, default: d.subtitlesLanguage)

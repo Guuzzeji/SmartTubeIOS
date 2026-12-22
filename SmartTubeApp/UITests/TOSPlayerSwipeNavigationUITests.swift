@@ -74,7 +74,6 @@ final class TOSPlayerSwipeNavigationUITests: XCTestCase {
             [
                 "--uitesting",
                 "--uitesting-reset-settings",
-                "--uitesting-enable-tos-player-on-ios",
                 "--uitesting-disable-sponsorblock",
             ] + extraArguments
         app.launch()

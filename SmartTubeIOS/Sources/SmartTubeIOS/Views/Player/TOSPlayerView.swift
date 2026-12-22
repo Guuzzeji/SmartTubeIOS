@@ -28,20 +28,15 @@ private let tosViewLog = Logger(subsystem: "com.void.smarttube.app", category: "
 //
 // Entry path (iOS):
 //   PlayerRouter.open(video:api:)
-//     └─ store.useTOSPlayerOnIOS == true (always, by default — no user setting)
+//     └─ PlayerStateStore.fallbackVideoId == video.id (AVPlayer exhausted its streams)
 //          └─ TOSPlayerStateStore.play(video:api:) → .landscapePlayerCover
 //               └─ TOSPlayerView(video:api:)
 //
-// When the IFrame player returns error 101/150 (embedding disabled) or 100
-// (not found), `playerError.isFatal` is true and this view calls `onFallback`
-// so the caller can show the standard PlayerView instead.
+// TOS is the last resort (ADR-0010): when `playerError.isFatal` (embedding
+// disabled, not found, sign-in required…) this view shows an error state.
 
 public struct TOSPlayerView: View {
     public let video: Video
-    /// Called when the IFrame player hits a fatal error and we must fall back
-    /// to the standard AVPlayer-based PlayerView.
-    public var onFallback: () -> Void = {}
-
     @Environment(\.dismiss) private var dismiss
     @Environment(SettingsStore.self) private var store
     @Environment(AuthService.self) private var authService
@@ -137,9 +132,8 @@ public struct TOSPlayerView: View {
         }
     }
 
-    public init(video: Video, api: InnerTubeAPI, onFallback: @escaping () -> Void = {}) {
+    public init(video: Video, api: InnerTubeAPI) {
         self.video = video
-        self.onFallback = onFallback
         // On iOS, TOSPlayerStateStore.play(video:api:) already created the vm
         // before presenting this view. Nothing to do here.
     }
@@ -228,6 +222,17 @@ public struct TOSPlayerView: View {
                             .ignoresSafeArea()
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
+                    }
+
+                    // TOS is the last resort (ADR-0010): a fatal embed error ends here.
+                    if vm.playerError?.isFatal == true {
+                        ContentUnavailableView(
+                            "Can\u{2019}t Play This Video",
+                            systemImage: AppSymbol.warning,
+                            description: Text("YouTube won\u{2019}t play this video in the app.")
+                        )
+                        .environment(\.colorScheme, .dark)
+                        .allowsHitTesting(false)
                     }
 
                     // MARK: Swipe-left/right navigation overlay (iOS only)
@@ -401,16 +406,9 @@ public struct TOSPlayerView: View {
                     return
                 }
             }
-            // Watch for fatal IFrame errors → fall back to standard player.
-            // Do NOT clear deepLinkedVideo here — RootView uses tosPlayerFallbackVideoId
-            // (set by onFallback()) to switch from TOSPlayerView to PlayerView while
-            // keeping deepLinkedVideo set so the standard player can open the same video.
             .onChange(of: vm.playerError) { _, error in
                 guard let error else { return }
                 tosViewLog.notice("[TOSPlayerView] playerError=\(String(describing: error)) isFatal=\(error.isFatal)")
-                guard error.isFatal else { return }
-                tosViewLog.notice("[TOSPlayerView] ⚠️ fatal error — triggering fallback to standard player")
-                onFallback()
             }
             .onChange(of: vm.surfaceTapRevision) { _, _ in
                 if vm.surfaceTapControlsVisible {

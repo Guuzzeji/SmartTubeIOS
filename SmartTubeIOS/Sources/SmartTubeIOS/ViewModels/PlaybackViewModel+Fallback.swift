@@ -522,6 +522,7 @@ extension PlaybackViewModel {
         playerLog.error("❌ All 3 retry attempts exhausted for \(video.id)")
         error = APIError.unavailable("Unable to play this video")
         isLoading = false
+        onStreamsExhausted?(video)
     }
 
     // MARK: - Race helpers (called from withTaskGroup in exhaustiveRetry)
@@ -2005,7 +2006,7 @@ extension PlaybackViewModel {
     /// that restriction and are well-supported by AVFoundation.
     private func qualityCapVideoURL(from formats: [VideoFormat]) -> URL? {
         let maxH: Int
-        if settings.preferredQuality != .auto, let h = settings.preferredQuality.maxHeight {
+        if let h = effectiveQuality.maxHeight {
             maxH = h
         } else {
             // Auto: cap at the display's native resolution — no benefit loading higher

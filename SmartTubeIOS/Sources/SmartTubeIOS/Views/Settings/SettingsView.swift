@@ -73,6 +73,18 @@ public struct SettingsView: View {
     private var playerSection: some View {
         @Bindable var store = store
         return Section("Player") {
+            Picker("Quality", selection: $store.settings.preferredQuality) {
+                ForEach(AppSettings.VideoQuality.allCases, id: \.self) { q in
+                    Text(q == .auto ? "Auto" : q.rawValue).tag(q)
+                }
+            }
+            .accessibilityIdentifier("settings.qualityPicker")
+            Picker("Quality on cellular", selection: $store.settings.cellularQuality) {
+                ForEach(AppSettings.VideoQuality.allCases, id: \.self) { q in
+                    Text(q == .auto ? "Auto" : q.rawValue).tag(q)
+                }
+            }
+            .accessibilityIdentifier("settings.cellularQualityPicker")
             Picker("Playback Speed", selection: $store.settings.playbackSpeed) {
                 ForEach(AppSettings.availableSpeeds, id: \.self) { s in
                     Text(s == 1.0 ? "Normal" : "\(s, specifier: "%.2g")×").tag(s)

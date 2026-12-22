@@ -50,11 +50,10 @@ final class ShareExtensionE2EUITests: XCTestCase {
     // MARK: - Player-backend-agnostic helpers
     //
     // SmartTube is launched here via the OS-level share-extension responder chain,
-    // NOT via `XCUIApplication().launch()` — so `--uitesting-disable-tos-player-on-ios`
-    // (the launch argument other UI tests use to force the AVPlayer pipeline) cannot
-    // be injected into this process. TOS (IFrame/WKWebView) is the iOS default player
-    // as of the PlayerRouter refactor and uses a disjoint `tosPlayer.*` accessibility-ID
-    // namespace, so these helpers check for either backend's equivalent element —
+    // NOT via `XCUIApplication().launch()`, so no launch arguments reach this process.
+    // AVPlayer is the default player; a video whose streams are exhausted falls back to
+    // TOS (IFrame/WKWebView), which uses a disjoint `tosPlayer.*` accessibility-ID
+    // namespace. These helpers check for either backend's equivalent element —
     // matching this test's actual intent ("the video player opened"), not a specific
     // pipeline.
 

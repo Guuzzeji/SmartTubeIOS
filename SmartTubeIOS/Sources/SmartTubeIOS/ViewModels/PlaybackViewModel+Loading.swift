@@ -542,6 +542,23 @@ extension PlaybackViewModel {
             playerLog.notice("[loadAsync] localFileURL set but file not accessible, falling through: \(localURL.path)")
         }
 
+        // ADR-0005 pipeline: try StreamSource adapters (VISIONOS HLS first) before the
+        // legacy IOS-client path. tryAllStreams handles readyToPlay bookkeeping and Phase 2.
+        // On failure fall through unchanged; exhaustiveRetry stays the legacy tail.
+        if let resolved = await ResolutionPipeline(sources: [VisionOSHLSSource(api: api)])
+            .resolve(videoID: video.id),
+            currentVideo?.id == video.id
+        {
+            sponsorSegments = []  // Phase 2 fetches this video's segments
+            if let pos = await VideoStateStore.shared.state(for: video.id)?.position, pos > 5 {
+                savedPositionToRestore = pos
+            }
+            if await tryAllStreams(video: video, info: resolved.info, label: resolved.source, skipMuxed: true) {
+                return
+            }
+            playerLog.notice("[pipeline] \(resolved.source) playback failed — falling through to the IOS client")
+        }
+
         do {
             // --- Cache-first load ---
             // Check VideoPreloadCache for all data types. Fresh hits skip the network
@@ -778,7 +795,7 @@ extension PlaybackViewModel {
             // Auto quality leaves hints unconstrained (zero) so AVPlayer's ABR can freely
             // select the highest variant the network supports.
             let initialMaxH: Int
-            if settings.preferredQuality != .auto, let h = settings.preferredQuality.maxHeight {
+            if let h = effectiveQuality.maxHeight {
                 initialMaxH = h
                 let matchingFormat = availableFormats.first { $0.height <= h }
                 selectedFormat = matchingFormat
@@ -909,7 +926,7 @@ extension PlaybackViewModel {
                         // to a higher-quality variant during continued playback. This is
                         // a hint update only — no item replacement, no stutter.
                         if info.hlsURL != nil {
-                            let targetMaxH = self.settings.preferredQuality.maxHeight
+                            let targetMaxH = self.effectiveQuality.maxHeight
                             Task { [weak self, weak item] in
                                 try? await Task.sleep(for: .milliseconds(800))
                                 guard let self, !Task.isCancelled else { return }

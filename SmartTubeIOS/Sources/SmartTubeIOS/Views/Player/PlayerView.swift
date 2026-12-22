@@ -32,9 +32,8 @@ public struct PlayerView: View {
     @State var isTransitioning = false
     @State var channelDestination: ChannelDestination?
     @State var downloadAlertItem: DownloadAlertItem?
-    @State var pipController: AVPictureInPictureController?
-    @State var pipDelegate: PiPDelegate?
-    @State var isPiPActive: Bool = false
+    var pipController: AVPictureInPictureController? { playerState.pipController }
+    var isPiPActive: Bool { playerState.isPiPActive }
     @State var isLandscapeLocked = false
     var playerLayer: AVPlayerLayer { playerState.playerHostView.playerLayer }
     @Environment(\.verticalSizeClass) var verticalSizeClass

@@ -369,17 +369,14 @@ extension PlayerView {
             UIDevice.current.endGeneratingDeviceOrientationNotifications()
             // Skip suspend when minimizing to mini-player — playback should continue.
             guard playerState.presentation != .miniPlayer else { return }
-            // Player view is being fully dismissed — release PiP controller so the
-            // next play session creates a fresh one bound to the current playerLayer.
-            pipController = nil
-            pipDelegate = nil
             vm.suspend()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
                 isInBackground = true
-                if isVisible { vm.handleBackground() }
+                // PiP keeps playing in the background regardless of the setting.
+                if isVisible, !playerState.isPiPActive { vm.handleBackground() }
             case .active:
                 isInBackground = false
                 if isVisible { vm.handleForeground() }
@@ -393,27 +390,12 @@ extension PlayerView {
         // is loaded) means it stays permanently inert.
         .onChange(of: vm.isPlaying) { _, playing in
             let pipUITestingOverride = ProcessInfo.processInfo.arguments.contains("--uitesting-enable-pip")
-            guard playing, pipController == nil,
+            guard playing,
                 playerLayer.player != nil,
                 store.settings.pipEnabled,
                 pipUITestingOverride || AVPictureInPictureController.isPictureInPictureSupported()
             else { return }
-            let pip = AVPictureInPictureController(playerLayer: playerLayer)
-            pip?.canStartPictureInPictureAutomaticallyFromInline = true
-            let delegate = PiPDelegate(
-                onActiveChange: { active in isPiPActive = active },
-                onDidStart: { vm.updateNowPlayingInfo() }
-            )
-            pip?.delegate = delegate
-            pipDelegate = delegate
-            pipController = pip
-        }
-        // When PiP ends (user returns to app), release the stale controller so the
-        // next background exit creates a fresh one attached to the current playerLayer.
-        .onChange(of: isPiPActive) { wasActive, isActive in
-            guard wasActive, !isActive else { return }
-            pipController = nil
-            pipDelegate = nil
+            playerState.setUpPiPIfNeeded()
         }
         // Update isLandscape when the device physically rotates.
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
@@ -495,8 +477,8 @@ extension PlayerView {
             video: video,
             showMoreMenu: $showMoreMenu,
             channelDestination: $channelDestination,
-            pipController: $pipController,
-            isPiPActive: $isPiPActive,
+            pipController: pipController,
+            isPiPActive: isPiPActive,
             isLandscapeLocked: $isLandscapeLocked,
             showQualityPicker: $showQualityPicker,
             showSpeedPicker: $showSpeedPicker,

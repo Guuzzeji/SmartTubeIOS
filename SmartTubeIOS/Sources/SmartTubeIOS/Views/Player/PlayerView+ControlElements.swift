@@ -19,8 +19,8 @@ struct PlayerControlsOverlay: View {
     @Binding var showMoreMenu: Bool
     @Binding var channelDestination: ChannelDestination?
 
-    @Binding var pipController: AVPictureInPictureController?
-    @Binding var isPiPActive: Bool
+    let pipController: AVPictureInPictureController?
+    let isPiPActive: Bool
     @Binding var isLandscapeLocked: Bool
     @Environment(PlayerStateStore.self) private var playerState
     var vm: PlaybackViewModel { playerState.vm }

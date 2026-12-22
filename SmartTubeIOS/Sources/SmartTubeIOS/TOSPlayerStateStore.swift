@@ -39,13 +39,6 @@ public final class TOSPlayerStateStore {
     /// The video currently loaded or playing. Non-nil when presentation != .hidden.
     public private(set) var currentVideo: Video?
 
-    // MARK: - Per-video fallback guard
-    //
-    // When the embed fires a fatal error (embeddingDisabled / notFound), we mark that
-    // videoId so the next play() call routes to AVPlayer instead of TOS again.
-    // Cleared when a different video is opened.
-    public private(set) var fallbackVideoId: String?
-
     // MARK: - Owned view model
     //
     // Optional — nil when presentation == .hidden (WKWebView released).
@@ -177,11 +170,6 @@ public final class TOSPlayerStateStore {
             history.append(current)
         }
 
-        // Clear fallback guard when opening a new video.
-        if fallbackVideoId != video.id {
-            fallbackVideoId = nil
-        }
-
         seenVideoIds.insert(video.id)
         let newVM = TOSPlayerViewModel(
             videoId: video.id, title: video.title, channelId: video.channelId, channelTitle: video.channelTitle,
@@ -288,13 +276,6 @@ public final class TOSPlayerStateStore {
             "[TOSPlayerStateStore] stop — presentation set to .hidden, vm released, dismissPlayerAction=\(action != nil)"
         )
         action?()
-    }
-
-    /// Mark a video as requiring AVPlayer fallback (embedding disabled / not found).
-    /// The next play() call for this videoId will be routed to AVPlayer by the caller.
-    public func markFallback(videoId: String) {
-        tosStoreLog.notice("[TOSPlayerStateStore] markFallback — videoId=\(videoId)")
-        fallbackVideoId = videoId
     }
 }
 

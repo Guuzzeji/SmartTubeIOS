@@ -28,6 +28,13 @@ extension PlaybackViewModel {
         qualityManager.effectiveQuality
     }
 
+    /// Called by the composition root when `NetworkCostMonitor.isCostly` changes.
+    public func updateNetworkCost(isCostly: Bool) {
+        guard qualityManager.isNetworkCostly != isCostly else { return }
+        qualityManager.isNetworkCostly = isCostly
+        if let item = player.currentItem { qualityManager.reapplyHLSHints(to: item) }
+    }
+
     func reloadHLSItem(seekTo time: TimeInterval, quality: AppSettings.VideoQuality) async {
         await qualityManager.reloadHLSItem(seekTo: time, quality: quality)
     }

@@ -210,13 +210,8 @@ struct MainTabView: View {
         // TOS player full-screen cover — presented when tosState.presentation == .fullScreen.
         // TOSPlayerView reads tosState from the environment (injected via AppEntry) so the
         // WKWebView that was created by TOSPlayerStateStore.play(video:api:) is reused here.
-        //
-        // onFallback (2026-07-12): AVPlayer is disabled on iOS — the AVPlayer branch in
-        // PlayerRouter is gone, so calling playerRouter.open() from here would either
-        // re-enter TOS (the same embed that just failed) or be a no-op. Either way it
-        // hides the error from the user. Just log; the YouTube IFrame renders its own
-        // error UI inside the WKWebView. The user closes the player manually (back button
-        // → tosState.minimize) and re-taps the video to retry the embed.
+        // TOS is the last resort (ADR-0010): fatal embed errors show an error state in
+        // TOSPlayerView and never route back to AVPlayer.
         //
         // TEST-ONLY: when `--uitesting-inline-tos` is in launch args, the helper
         // uses a direct SwiftUI `.overlay` instead of `landscapePlayerCover`'s UIKit
@@ -225,21 +220,7 @@ struct MainTabView: View {
         // (error 153). The inline path is full-bleed and the WKWebView is visible
         // from frame 1.
         .landscapePlayerCover(item: tosFullScreenBinding, dismissStore: tosState) { video in
-            TOSPlayerView(video: video, api: api) {
-                // #158: YouTube's bot check asks to sign in inside the embed, which can't
-                // work there. The standard player plays with the app's own sign-in, so
-                // this one error still falls back to it on iOS.
-                if tosState.vm?.playerError == .signInRequired {
-                    rootLog.notice(
-                        "[RootView] TOS sign-in required for videoId=\(video.id) — opening the standard player")
-                    tosState.markFallback(videoId: video.id)
-                    playerRouter.open(video: video, api: api)
-                    return
-                }
-                rootLog.notice(
-                    "[RootView] TOS onFallback for videoId=\(video.id) — AVPlayer disabled, not routing away. User must close + re-tap to retry."
-                )
-            }
+            TOSPlayerView(video: video, api: api)
         }
         .onChange(of: browseVM.deepLinkedVideo) { _, video in
             guard let video else { return }

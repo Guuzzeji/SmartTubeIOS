@@ -455,10 +455,36 @@ final class PlaybackQualityManager {
         selectedFormat = availableFormats.first { $0.height <= maxH }
     }
 
+    /// True on an expensive or constrained network (pushed from `NetworkCostMonitor`).
+    var isNetworkCostly = false
+
     /// The quality cap recovery and stream-selection paths must honour:
-    /// the per-video pick when one exists, otherwise the persisted default.
+    /// the per-video pick when one exists, otherwise the persisted default,
+    /// capped at `cellularQuality` on a costly network.
     var effectiveQuality: AppSettings.VideoQuality {
-        perVideoQuality ?? delegate?.settings.preferredQuality ?? .auto
+        if let perVideoQuality { return perVideoQuality }
+        guard let settings = delegate?.settings else { return .auto }
+        return .effective(
+            preferred: settings.preferredQuality, cellular: settings.cellularQuality, isCostly: isNetworkCostly)
+    }
+
+    /// Re-steers ABR on the live item to `effectiveQuality` (e.g. after a Wi-Fi ↔ cellular
+    /// change). AVPlayer honours these hints mid-playback, so no item swap is needed.
+    /// No effect on non-HLS items, whose cap applies from the next load.
+    func reapplyHLSHints(to item: AVPlayerItem) {
+        let requested = effectiveQuality.maxHeight
+        let cap = hlsPlaybackMaximumHeight.map { min(requested ?? $0, $0) } ?? requested
+        if let cap {
+            let h = CGFloat(cap)
+            item.preferredMaximumResolution = CGSize(width: h * 4, height: h)
+            item.preferredPeakBitRate = peakBitRate(for: cap)
+        } else {
+            item.preferredMaximumResolution = .zero
+            item.preferredPeakBitRate = 0
+        }
+        playerLog.notice(
+            "[quality] network cost changed (costly=\(self.isNetworkCostly)) — ABR cap \(cap.map { "\($0)p" } ?? "Auto")"
+        )
     }
 
     /// Fetches the HLS master manifest and returns a map of stream height → variant playlist URL.
