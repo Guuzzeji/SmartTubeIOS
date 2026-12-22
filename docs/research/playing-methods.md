@@ -12,6 +12,27 @@ If that fails (rqh=1 restriction, embedding disabled, etc.), `exhaustiveRetry()`
 Inside `exhaustiveRetry`, three paths race concurrently first (A, B, C), followed by a serial
 client chain that tries each API client in order, and finally a muxed-360p last resort.
 
+## 2026-12 source order
+
+Since Phase 3b (ADR-0005, ADR-0010), `loadAsync()` first runs `ResolutionPipeline` over
+`StreamSource` adapters inside one budget (`ClientConfig.budgetSeconds`, default 10 s). The order
+comes from `config/client-config.json`, fetched by `ClientConfigStore` and cached; the bundled
+default mirrors `InnerTubeClients`:
+
+1. `visionos`: HLS, no PoToken, H.264 up to 1080p. Uses a VISIONOS stream that
+   `VideoPreloadCache` prefetched on Wi-Fi when one is fresh (30 min TTL).
+2. `mweb`: HLS, no PoToken.
+3. `websafari`: HLS, with a BotGuard-minted PoToken when `BotGuardWebViewRunner` is already warm.
+4. `tvembedded`: WEB_EMBEDDED_PLAYER HLS.
+5. `webview-hls`: the `YouTubeWebViewHLSExtractor` URL that `loadAsync` already started,
+   played through `YTHLSProxyLoader` (race Path B), with a 4 s wait cap.
+
+Every pipeline `/player` request is signed out. The most recent winning source moves to the
+front, and `disabledSources` in the JSON turns a source off. `exhaustiveRetry` (below) stays the
+legacy tail when all of them fail. `android_vr` and `ios` are not pipeline sources: since
+August 2026 they return 403 or cipher-only formats. Settings › Playback diagnostics shows the
+success rate per source. `just probe` runs the matrix below.
+
 ---
 
 ## API Client Methods (InnerTubeAPI+Player.swift)

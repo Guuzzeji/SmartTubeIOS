@@ -3,6 +3,8 @@ import Foundation
 // MARK: - InnerTubeClients
 //
 // Single source of truth for YouTube InnerTube client identifiers and versions.
+// `default*` constants are the bundled values; `ClientConfig.active` can override
+// the version/userAgent of the stream-source clients remotely (Phase 3b).
 // Used by InnerTubeAPI (request bodies + headers) and AuthService (TV context body).
 
 package enum InnerTubeClients {
@@ -66,12 +68,14 @@ package enum InnerTubeClients {
     package enum VisionOS {
         package static let name = "VISIONOS"
         package static let nameID = "101"
-        package static let version = "1.02"
-        package static let userAgent =
+        package static let defaultVersion = "1.02"
+        package static let defaultUserAgent =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
         /// Higher HLS tiers are currently VP9/AV1; tvOS AVFoundation needs the
         /// H.264 ladder, which tops out at 1080p for this client.
         package static let maximumHLSHeight = 1080
+        package static var version: String { ClientConfig.active.client(.visionOS)?.version ?? defaultVersion }
+        package static var userAgent: String { ClientConfig.active.client(.visionOS)?.userAgent ?? defaultUserAgent }
     }
 
     /// Web Embedded Player client — the current YouTube iframe embedded player.
@@ -82,7 +86,8 @@ package enum InnerTubeClients {
     package enum TVEmbedded {
         package static let name = "WEB_EMBEDDED_PLAYER"
         package static let nameID = "56"
-        package static let version = "2.20260708.00.00"
+        package static let defaultVersion = "2.20260708.00.00"
+        package static var version: String { ClientConfig.active.client(.tvEmbedded)?.version ?? defaultVersion }
     }
 
     /// Mobile web client (YouTube m.youtube.com, iPad Safari).
@@ -94,9 +99,11 @@ package enum InnerTubeClients {
     package enum MWEB {
         package static let name = "MWEB"
         package static let nameID = "2"
-        package static let version = "2.20260708.05.00"
-        package static let userAgent =
+        package static let defaultVersion = "2.20260708.05.00"
+        package static let defaultUserAgent =
             "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)"
+        package static var version: String { ClientConfig.active.client(.mweb)?.version ?? defaultVersion }
+        package static var userAgent: String { ClientConfig.active.client(.mweb)?.userAgent ?? defaultUserAgent }
     }
 
     /// YouTube Studio (creator) web client. Per yt-dlp research, this client is exempt
@@ -118,9 +125,11 @@ package enum InnerTubeClients {
     package enum WebSafari {
         package static let name = "WEB"
         package static let nameID = "1"
-        package static let version = "2.20260708.00.00"
-        package static let userAgent =
+        package static let defaultVersion = "2.20260708.00.00"
+        package static let defaultUserAgent =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)"
+        package static var version: String { ClientConfig.active.client(.webSafari)?.version ?? defaultVersion }
+        package static var userAgent: String { ClientConfig.active.client(.webSafari)?.userAgent ?? defaultUserAgent }
     }
 
     package enum TV {

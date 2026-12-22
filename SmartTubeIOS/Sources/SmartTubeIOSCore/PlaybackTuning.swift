@@ -2,7 +2,17 @@ import Foundation
 
 /// Playback timeouts and thresholds. The one place they are defined (AGENTS.md).
 public enum PlaybackTuning {
-    /// Total time `ResolutionPipeline` may spend across all `StreamSource`s before
-    /// `loadAsync` falls through to the legacy IOS-client path.
-    public static let streamResolutionBudget: Duration = .seconds(6)
+    /// Default total time `ResolutionPipeline` may spend across all `StreamSource`s before
+    /// `loadAsync` falls through to the legacy IOS-client path. `ClientConfig.budgetSeconds`
+    /// overrides it remotely.
+    public static let streamResolutionBudget: Duration = .seconds(10)
+    /// Longest the `webview-hls` source waits for `YouTubeWebViewHLSExtractor`.
+    public static let webViewHLSSourceTimeout: Duration = .seconds(4)
+    /// `ClientConfigStore` refetches the remote client config at most this often.
+    public static let clientConfigRefreshInterval: Duration = .seconds(6 * 3600)
+    /// How long a prefetched VISIONOS HLS result stays usable. googlevideo URLs live ~6 h;
+    /// stay well under that.
+    public static let prefetchedStreamTTL: TimeInterval = 30 * 60
+    /// At most this many prefetched streams are held at once ("the first few visible videos").
+    public static let streamPrefetchLimit = 4
 }

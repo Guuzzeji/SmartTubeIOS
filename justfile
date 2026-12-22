@@ -60,6 +60,11 @@ test-ui:
 test-ui-one id:
     xcodebuild test -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -only-testing:{{id}} 2>&1 | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -20
 
+# probe every stream method x video (StreamMethodProbeUITests), prints `[probe-result]` lines.
+# Device: `just probe "platform=iOS,id=<udid>"` (needs signing). Default: the simulator.
+probe destination=("platform=iOS Simulator,name=" + sim):
+    xcodebuild test -workspace {{workspace}} -scheme SmartTube -destination "{{destination}}" -derivedDataPath {{derived}} -only-testing:SmartTubeUITests/StreamMethodProbeUITests -parallel-testing-enabled NO 2>&1 | grep -E "Test Case|probe-result|TEST SUCCEEDED|TEST FAILED|error:" | tail -200
+
 ci: secrets-check doc-links format-check lint test-unit
     @echo "CI gate passed"
 

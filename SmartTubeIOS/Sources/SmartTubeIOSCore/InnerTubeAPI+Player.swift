@@ -61,7 +61,10 @@ extension InnerTubeAPI {
     /// html5Preference + signatureTimestamp in `playbackContext`.
     ///
     /// Returns a `PlayerInfo` with `&pot=<token>` appended to all format URLs.
-    public func fetchPlayerInfoWebWithPoToken(videoId: String, visitorData webVD: String?) async throws -> PlayerInfo {
+    /// - Parameter anonymous: Skip SAPISID auth so playback stays signed out (stream pipeline).
+    public func fetchPlayerInfoWebWithPoToken(
+        videoId: String, visitorData webVD: String?, anonymous: Bool = false
+    ) async throws -> PlayerInfo {
         let hasPot = poToken != nil && poTokenVideoId == videoId
 
         // Inject the WKWebView's WEB session visitorData into context.client so
@@ -93,7 +96,7 @@ extension InnerTubeAPI {
         // Without this, postWebSafari sends api.visitorData (iOS session) in the header
         // while the body has webVD (WEB session) — YouTube would tie CDN URLs to the iOS
         // session but our token is minted for the WEB session → CDN validation fails (403).
-        let data = try await postWebSafari(body: body, visitorIdOverride: webVD)
+        let data = try await postWebSafari(body: body, visitorIdOverride: webVD, anonymous: anonymous)
         var info = try parsePlayerInfo(from: data, videoId: videoId)
         if hasPot, let pot = poToken {
             tubeLog.notice(
@@ -198,7 +201,8 @@ extension InnerTubeAPI {
     /// non-embeddable videos where all other clients return only `serverAbrStreamingUrl`.
     /// The Safari UA is the key differentiator — nameID=1 with Chrome UA does not return
     /// HLS manifest. HLS segments from manifest.googlevideo.com do not require pot= tokens.
-    public func fetchPlayerInfoWebSafari(videoId: String) async throws -> PlayerInfo {
+    /// - Parameter anonymous: Skip SAPISID auth so playback stays signed out (stream pipeline).
+    public func fetchPlayerInfoWebSafari(videoId: String, anonymous: Bool = false) async throws -> PlayerInfo {
         let sts = await fetchSignatureTimestampIfNeeded()
         var cpbc: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
         if let sts { cpbc["signatureTimestamp"] = sts }
@@ -206,7 +210,7 @@ extension InnerTubeAPI {
         var body = makeBody(client: webSafariClientContext)
         body["videoId"] = videoId
         body["playbackContext"] = ["contentPlaybackContext": cpbc]
-        let data = try await postWebSafari(body: body)
+        let data = try await postWebSafari(body: body, anonymous: anonymous)
         return try parsePlayerInfo(from: data, videoId: videoId)
     }
 

@@ -113,6 +113,9 @@ public actor VideoPreloadCache {
     /// entries because preWarm URLs contain `pfa/1` in variant playlist paths, which causes
     /// segment-level 403s when no pot= is available. Live-race URLs do not have this restriction.
     private var wkHLSIsPreWarmCache: [String: Bool] = [:]
+    /// VISIONOS HLS results prefetched on non-costly networks. Consumed once by
+    /// `VisionOSHLSSource`; TTL `PlaybackTuning.prefetchedStreamTTL`.
+    private var prefetchedStreamCache: [String: CacheEntry<PlayerInfo>] = [:]
 
     // MARK: - Access order (LRU)
 
@@ -280,6 +283,13 @@ public actor VideoPreloadCache {
         return ["playerInfo", "nextInfo", "sponsorSegments", "endCards", "deArrowBranding"]
     }
 
+    /// Stream prefetch costs a watch-page fetch plus a /player call, so it runs only on a
+    /// known non-costly path.
+    var allowsStreamPrefetch: Bool {  // internal for tests
+        guard let path = currentPath, path.status == .satisfied else { return false }
+        return !path.isConstrained && !path.isExpensive
+    }
+
     /// Starts worker tasks up to the current cap until the queue is empty.
     /// Called by `prefetch()` and by each worker on completion.
     func drainQueue(workerCap: Int? = nil) {
@@ -384,6 +394,25 @@ public actor VideoPreloadCache {
     }
 
     // MARK: - Public: store (write after live fetch)
+
+    /// Returns and removes a fresh prefetched VISIONOS stream for `videoId`.
+    public func takePrefetchedStream(for videoId: String) -> PlayerInfo? {
+        guard !DebugFlags.cachingDisabled else { return nil }
+        return fresh(prefetchedStreamCache.removeValue(forKey: videoId))
+    }
+
+    /// Prefetches the VISIONOS stream for the first few visible videos (pipeline source 1).
+    private func prefetchStreamIfAllowed(videoId: String) async {
+        prefetchedStreamCache = prefetchedStreamCache.filter { !$0.value.isExpired }
+        guard allowsStreamPrefetch, prefetchedStreamCache[videoId] == nil,
+            prefetchedStreamCache.count < PlaybackTuning.streamPrefetchLimit,
+            let info = try? await api.fetchPlayerInfoVisionOS(videoId: videoId), info.hlsURL != nil,
+            prefetchedStreamCache.count < PlaybackTuning.streamPrefetchLimit
+        else { return }
+        prefetchedStreamCache[videoId] = CacheEntry(
+            value: info, storedAt: .init(), ttl: PlaybackTuning.prefetchedStreamTTL)
+        cacheLog.notice("[prefetch] stream stored for \(videoId, privacy: .public)")
+    }
 
     public func store(playerInfo: PlayerInfo, for videoId: String) {
         cacheLog.notice(
@@ -550,6 +579,7 @@ public actor VideoPreloadCache {
         async let sponsorResult = await sponsorBlock.fetchSegments(videoId: videoId, categories: sponsorCategories)
         async let deArrowResult =
             allowed.contains("deArrowBranding") ? await deArrow.fetchBranding(videoId: videoId) : nil
+        async let streamPrefetch: Void = prefetchStreamIfAllowed(videoId: videoId)
 
         // Pass the caller-supplied token directly — no dependency on api.authToken being set —
         // eliminating the actor-timing race that caused tracking=false on browse-phase prefetch.
@@ -570,8 +600,8 @@ public actor VideoPreloadCache {
         // for callers that have a working web-session auth context (SAPISID or web OAuth
         // Bearer) where it can return real account-bound URLs.
 
-        let (next, cards, sponsor, dearrow) =
-            await (nextResult, endCardsResult, sponsorResult, deArrowResult)
+        let (next, cards, sponsor, dearrow, _) =
+            await (nextResult, endCardsResult, sponsorResult, deArrowResult, streamPrefetch)
         let player = await playerFetchTask.value
 
         guard !Task.isCancelled else { return }
@@ -608,6 +638,7 @@ public actor VideoPreloadCache {
             endCardsCache.removeValue(forKey: evict)
             sponsorCache.removeValue(forKey: evict)
             deArrowCache.removeValue(forKey: evict)
+            prefetchedStreamCache.removeValue(forKey: evict)
             prefetchTasks[evict]?.cancel()
             prefetchTasks.removeValue(forKey: evict)
         }

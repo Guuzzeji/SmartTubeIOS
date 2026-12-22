@@ -678,7 +678,8 @@ extension InnerTubeAPI {
     /// videos. Uses the same www.youtube.com endpoint as postMWEB; no Bearer auth
     /// (cookie-based auth in yt-dlp, but HLS manifest works without auth for VOD).
     func postWebSafari(
-        body: [String: Any], visitorIdOverride: String? = nil, allowBearerFallback: Bool = false
+        body: [String: Any], visitorIdOverride: String? = nil, allowBearerFallback: Bool = false,
+        anonymous: Bool = false
     ) async throws -> [String: Any] {
         guard
             var comps = URLComponents(
@@ -706,8 +707,11 @@ extension InnerTubeAPI {
         // rejecting the TV device-code Bearer token with HTTP 400, and PR #129 removed an
         // unconditional Bearer fallback here while fixing playback. Only the tracking-URL fetch
         // opts in, where a 400 just means no account-bound URLs rather than broken playback.
+        // `anonymous`: the stream pipeline keeps /player signed out (plan Phase 3b step 5).
         let authStatus: String
-        if let sid = sapisid {
+        if anonymous {
+            authStatus = "unauthenticated"
+        } else if let sid = sapisid {
             request.setValue(InnerTubeAPI.sapisidhash(sapisid: sid), forHTTPHeaderField: "Authorization")
             request.setValue("1", forHTTPHeaderField: "X-Origin")
             authStatus = "SAPISIDHASH"

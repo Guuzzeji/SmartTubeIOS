@@ -542,21 +542,39 @@ extension PlaybackViewModel {
             playerLog.notice("[loadAsync] localFileURL set but file not accessible, falling through: \(localURL.path)")
         }
 
-        // ADR-0005 pipeline: try StreamSource adapters (VISIONOS HLS first) before the
-        // legacy IOS-client path. tryAllStreams handles readyToPlay bookkeeping and Phase 2.
-        // On failure fall through unchanged; exhaustiveRetry stays the legacy tail.
-        if let resolved = await ResolutionPipeline(sources: [VisionOSHLSSource(api: api)])
-            .resolve(videoID: video.id),
-            currentVideo?.id == video.id
-        {
-            sponsorSegments = []  // Phase 2 fetches this video's segments
-            if let pos = await VideoStateStore.shared.state(for: video.id)?.position, pos > 5 {
-                savedPositionToRestore = pos
+        // ADR-0005 pipeline: try StreamSource adapters in `ClientConfig` order (last winner
+        // first) before the legacy IOS-client path. tryAllStreams handles readyToPlay
+        // bookkeeping and Phase 2. A resolved source whose stream doesn't play hands over to
+        // the next one; when all fail, exhaustiveRetry stays the legacy tail.
+        // Skipped for --uitesting-force-stream-method so probes exercise exactly one method.
+        if StreamMethodProbeSupport.forcedStreamMethod == nil {
+            let stats = StreamSourceStats.shared
+            var pipeline = ResolutionPipeline(
+                config: .active, lastWinner: await stats.lastWinner, available: streamSources(for: video),
+                stats: stats)
+            let pipelineStart = ContinuousClock.now
+            while let resolved = await pipeline.resolve(videoID: video.id), currentVideo?.id == video.id {
+                sponsorSegments = []  // Phase 2 fetches this video's segments
+                if let pos = await VideoStateStore.shared.state(for: video.id)?.position, pos > 5 {
+                    savedPositionToRestore = pos
+                }
+                let played: Bool
+                if resolved.source == StreamSourceID.webViewHLS.rawValue {
+                    // Path B plays the extracted URL through YTHLSProxyLoader but skips Phase 2.
+                    played = await racePathB(video: video)
+                    if played, let info = await VideoPreloadCache.shared.getOrFetchPlayerInfo(videoId: video.id).value {
+                        launchPhase2(video: video, info: info)
+                    }
+                } else {
+                    played = await tryAllStreams(
+                        video: video, info: resolved.info, label: resolved.label, skipMuxed: true)
+                }
+                await stats.record(
+                    source: resolved.source, success: played, seconds: (ContinuousClock.now - pipelineStart).asSeconds)
+                if played { return }
+                playerLog.notice("[pipeline] \(resolved.source) playback failed — trying the next source")
+                pipeline = pipeline.dropping(through: resolved.source)
             }
-            if await tryAllStreams(video: video, info: resolved.info, label: resolved.source, skipMuxed: true) {
-                return
-            }
-            playerLog.notice("[pipeline] \(resolved.source) playback failed — falling through to the IOS client")
         }
 
         do {
@@ -1448,5 +1466,59 @@ extension PlaybackViewModel {
             }
         }
 
+    }
+
+    // MARK: - Stream sources (Phase 3b)
+
+    /// Every `StreamSource` this build has, keyed by `StreamSourceID`. `ClientConfig` picks
+    /// the order and kill switches. All /player calls here stay signed out.
+    func streamSources(for video: Video) -> [any StreamSource] {
+        let api = api
+        let earlyTask = wkHLSEarlyTaskVideoId == video.id ? wkHLSEarlyTask : nil
+        return [
+            VisionOSHLSSource(api: api),
+            // ponytail: no PoToken for MWEB; fetchPlayerInfoMWEB has no pot= wiring and the
+            // BotGuard token is bound to the WEB session visitorData, not MWEB's.
+            HLSFetchSource(id: .mweb, name: "MWEB") { try await api.fetchPlayerInfoMWEB(videoId: $0) },
+            HLSFetchSource(id: .webSafari, name: "WebSafari") { videoID in
+                // Same mint as exhaustiveRetry Path A, but only when BotGuard is already warm.
+                if await BotGuardWebViewRunner.shared.isReady {
+                    let webVD = await BotGuardWebViewRunner.shared.webVisitorData
+                    let apiVD = await api.currentVisitorData() ?? ""
+                    let identifier = webVD.isEmpty ? apiVD : webVD
+                    if let token = await BotGuardWebViewRunner.shared.mintToken(identifier: identifier) {
+                        await api.storeExternalPoToken(token, for: videoID)
+                        return try await api.fetchPlayerInfoWebWithPoToken(
+                            videoId: videoID, visitorData: webVD.isEmpty ? nil : webVD, anonymous: true)
+                    }
+                }
+                return try await api.fetchPlayerInfoWebSafari(videoId: videoID, anonymous: true)
+            },
+            HLSFetchSource(id: .tvEmbedded, name: "TVEmbedded") {
+                try await api.fetchPlayerInfoTVEmbedded(videoId: $0)
+            },
+            // Waits for the wkHLSEarlyTask extraction loadAsync already started; played by racePathB.
+            HLSFetchSource(id: .webViewHLS, name: "WebViewHLS") { _ in
+                guard let earlyTask,
+                    let url = await Self.value(of: earlyTask, timeout: PlaybackTuning.webViewHLSSourceTimeout)
+                else { throw APIError.unavailable("WebView HLS extraction not ready") }
+                return .hlsOnly(video: video, hlsURL: url)
+            },
+        ]
+    }
+
+    /// `task.value`, or nil after `timeout` or on cancellation (awaiting `value` alone honours neither).
+    nonisolated private static func value<T: Sendable>(of task: Task<T?, Never>, timeout: Duration) async -> T? {
+        let (stream, continuation) = AsyncStream<T?>.makeStream()
+        Task {
+            continuation.yield(await task.value)
+            continuation.finish()
+        }
+        Task {
+            try? await Task.sleep(for: timeout)
+            continuation.finish()
+        }
+        for await value in stream { return value }
+        return nil
     }
 }

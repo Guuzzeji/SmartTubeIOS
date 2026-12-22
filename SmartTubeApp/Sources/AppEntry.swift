@@ -60,6 +60,8 @@ struct AppEntry: App {
             return BotGuardClient()
         }()
         let api = InnerTubeAPI(authToken: nil, poTokenProvider: poTokenProvider)
+        // Phase 3b: activate the cached remote client config and refresh it in the background.
+        Task { await ClientConfigStore.shared.refresh() }
         _api = State(initialValue: api)
         _authService = State(initialValue: AuthService())
         let browseViewModel = BrowseViewModel(api: api)

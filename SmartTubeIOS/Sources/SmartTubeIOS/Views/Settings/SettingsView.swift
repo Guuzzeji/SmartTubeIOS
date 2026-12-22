@@ -299,6 +299,7 @@ public struct SettingsView: View {
             .accessibilityIdentifier("settings.sendDiagnosticReportButton")
             Button("Reset All Settings", role: .destructive) { store.reset() }
                 .accessibilityIdentifier("settings.resetAllButton")
+            NavigationLink("Playback diagnostics") { PlaybackDiagnosticsView() }
         } header: {
             Text("About")
         }

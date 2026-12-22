@@ -1639,7 +1639,7 @@ extension PlaybackViewModel {
         }
     }
 
-    private func launchPhase2(video: Video, info: PlayerInfo, cached: CachedVideoData? = nil) {
+    func launchPhase2(video: Video, info: PlayerInfo, cached: CachedVideoData? = nil) {
         phase2Task?.cancel()
         phase2Task = Task(priority: .utility) { [weak self] in
             // Use the caller-supplied cached data when available so Phase 2 can use

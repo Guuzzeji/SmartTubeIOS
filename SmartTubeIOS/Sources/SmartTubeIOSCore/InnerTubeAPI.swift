@@ -190,32 +190,38 @@ public actor InnerTubeAPI {
 
     /// visionOS context mirrored from current yt-dlp. Kept separate from the
     /// running platform intentionally: this is an InnerTube client identity.
-    let visionOSClientContext: [String: Any] = [
-        "client": [
-            "clientName": InnerTubeClients.VisionOS.name,
-            "clientVersion": InnerTubeClients.VisionOS.version,
-            "deviceMake": "Apple",
-            "deviceModel": "RealityDevice17,1",
-            "userAgent": InnerTubeClients.VisionOS.userAgent,
-            "osName": "visionOS",
-            "osVersion": "26.5.23O471",
+    /// Computed so a `ClientConfig` refresh takes effect without a new `InnerTubeAPI`.
+    var visionOSClientContext: [String: Any] {
+        [
+            "client": [
+                "clientName": InnerTubeClients.VisionOS.name,
+                "clientVersion": InnerTubeClients.VisionOS.version,
+                "deviceMake": "Apple",
+                "deviceModel": "RealityDevice17,1",
+                "userAgent": InnerTubeClients.VisionOS.userAgent,
+                "osName": "visionOS",
+                "osVersion": "26.5.23O471",
+            ]
         ]
-    ]
+    }
 
     /// The WEB_EMBEDDED_PLAYER client context for embedded iframe player requests.
     /// Replaces the deprecated TVHTML5_SIMPLY_EMBEDDED_PLAYER (nameID=85). YouTube blocked
     /// nameID=85 in 2026; yt-dlp removed `tv_embedded` and now uses `web_embedded` (nameID=56).
     /// IMPORTANT: requests must include `thirdParty.embedUrl` — without it YouTube returns
     /// "no longer supported in this application or device" (the same error nameID=85 gave).
-    let tvEmbeddedClientContext: [String: Any] = [
-        "client": [
-            "hl": "en",
-            "gl": "US",
-            "clientName": InnerTubeClients.TVEmbedded.name,
-            "clientVersion": InnerTubeClients.TVEmbedded.version,
-            "clientScreen": "EMBED",
+    /// Computed so a `ClientConfig` refresh takes effect without a new `InnerTubeAPI`.
+    var tvEmbeddedClientContext: [String: Any] {
+        [
+            "client": [
+                "hl": "en",
+                "gl": "US",
+                "clientName": InnerTubeClients.TVEmbedded.name,
+                "clientVersion": InnerTubeClients.TVEmbedded.version,
+                "clientScreen": "EMBED",
+            ]
         ]
-    ]
+    }
 
     /// The WEB_CREATOR (YouTube Studio) client context used as a fallback player source.
     /// Per yt-dlp documentation, this client is exempt from rqh=1 CDN enforcement on
@@ -233,30 +239,36 @@ public actor InnerTubeAPI {
     /// MWEB (m.youtube.com / iPad Safari) client context.
     /// Per yt-dlp, MWEB does not require a PO Token for HLS — returns `hlsManifestUrl`
     /// for a wider range of videos than the embed-restricted WEB_EMBEDDED_PLAYER client.
-    let mwebClientContext: [String: Any] = [
-        "client": [
-            "hl": "en",
-            "gl": "US",
-            "clientName": InnerTubeClients.MWEB.name,
-            "clientVersion": InnerTubeClients.MWEB.version,
-            "clientScreen": "WATCH",
+    /// Computed so a `ClientConfig` refresh takes effect without a new `InnerTubeAPI`.
+    var mwebClientContext: [String: Any] {
+        [
+            "client": [
+                "hl": "en",
+                "gl": "US",
+                "clientName": InnerTubeClients.MWEB.name,
+                "clientVersion": InnerTubeClients.MWEB.version,
+                "clientScreen": "WATCH",
+            ]
         ]
-    ]
+    }
 
     /// WEB client with macOS Safari UA — mirrors yt-dlp's `web_safari` client (nameID=1).
     /// Unlike the Chrome-UA WEB client, this configuration returns `hlsManifestUrl` for
     /// non-embeddable videos (per yt-dlp empirical testing, May 2026). Includes
     /// `timeZone` and `utcOffsetMinutes` to match yt-dlp's _extract_context output exactly.
-    let webSafariClientContext: [String: Any] = [
-        "client": [
-            "hl": "en",
-            "timeZone": "UTC",
-            "utcOffsetMinutes": 0,
-            "clientName": InnerTubeClients.WebSafari.name,
-            "clientVersion": InnerTubeClients.WebSafari.version,
-            "userAgent": InnerTubeClients.WebSafari.userAgent,
+    /// Computed so a `ClientConfig` refresh takes effect without a new `InnerTubeAPI`.
+    var webSafariClientContext: [String: Any] {
+        [
+            "client": [
+                "hl": "en",
+                "timeZone": "UTC",
+                "utcOffsetMinutes": 0,
+                "clientName": InnerTubeClients.WebSafari.name,
+                "clientVersion": InnerTubeClients.WebSafari.version,
+                "userAgent": InnerTubeClients.WebSafari.userAgent,
+            ]
         ]
-    ]
+    }
 
     let baseURL = URL(string: "https://www.youtube.com/youtubei/v1")!
     let playerBaseURL = URL(string: "https://youtubei.googleapis.com/youtubei/v1")!
