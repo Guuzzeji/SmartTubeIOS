@@ -15,7 +15,7 @@ extension Notification.Name {
 // MARK: - VideoRow
 //
 // The one video item used everywhere, in two styles:
-// - `.card` (feeds, search, Up next): a full-width 16:9 thumbnail, then the channel
+// - `.card` (feeds, search, Up next): an edge-to-edge 16:9 thumbnail, then the channel
 //   avatar, a two-line title and "channel · 1.2M views · 3 days ago", with a ⋯ menu.
 // - `.row` (library lists): a 120pt thumbnail next to the title and metadata.
 // Tapping plays the video through PlayerRouter (or `onTap` when the caller owns
@@ -82,8 +82,9 @@ struct VideoRow: View {
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         case .card:
             VStack(alignment: .leading, spacing: 12) {
+                // Full bleed: the thumbnail spans the screen edge to edge.
                 Button(action: play) {
-                    VideoThumbnail(video: video, progress: progress, cornerRadius: 12)
+                    VideoThumbnail(video: video, progress: progress, cornerRadius: 0)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(VideoRowLabel.accessibilityText(for: video))
@@ -124,6 +125,7 @@ struct VideoRow: View {
                     .tint(.secondary)
                     .accessibilityLabel("More actions")
                 }
+                .padding(.horizontal, 16)
             }
         }
     }
@@ -286,7 +288,7 @@ struct VideoThumbnail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(alignment: .bottomTrailing) { badge.padding(cornerRadius > 8 ? 8 : 4) }
+            .overlay(alignment: .bottomTrailing) { badge.padding(cornerRadius == 0 || cornerRadius > 8 ? 8 : 4) }
             .accessibilityHidden(true)
     }
 

@@ -259,7 +259,7 @@ public struct SearchView: View {
                     if video.id == displayResults.last?.id { vm.loadMore() }
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
+                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
             }
             if vm.isLoading {
                 ProgressView()

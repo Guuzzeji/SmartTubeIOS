@@ -46,7 +46,7 @@ struct BrowseFeedList: View {
                             ProgressView().frame(maxWidth: .infinity)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    // Cards are full bleed; the header and playlist rows pad themselves.
                     .padding(.top, 8)
                     .padding(.bottom, 24)
                 }
@@ -67,11 +67,9 @@ struct BrowseFeedList: View {
                 .font(.title.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
                 // The VStack's 28pt gap supplies the space below.
-                .padding(.horizontal, isEmptyStateHeader ? 16 : 0)
+                .padding(.horizontal, 16)
         }
     }
-
-    private var isEmptyStateHeader: Bool { vm.videoGroups.flattenedUniqueVideos.isEmpty }
 
     @ViewBuilder private func item(_ video: Video) -> some View {
         if video.playlistId == video.id {
@@ -79,6 +77,7 @@ struct BrowseFeedList: View {
                 VideoRowLabel(video: video)
             }
             .buttonStyle(.plain)
+            .padding(.horizontal, 16)
         } else {
             VideoRow(video: video, style: .card)
         }

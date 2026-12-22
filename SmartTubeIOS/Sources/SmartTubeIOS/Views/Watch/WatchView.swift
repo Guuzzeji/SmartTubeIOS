@@ -363,12 +363,8 @@ private struct WatchInfoView: View {
             ForEach(Array(vm.relatedVideos.enumerated()), id: \.element.id) { index, related in
                 // No autoplay countdown: when a video ends, the first card is highlighted.
                 VideoRow(video: related, style: .card) { play(related) }
-                    .padding(index == 0 && vm.videoEnded ? 8 : 0)
-                    .background(
-                        index == 0 && vm.videoEnded ? Color(.secondarySystemFill) : .clear,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                    .padding(.horizontal, 16)
+                    .padding(.bottom, index == 0 && vm.videoEnded ? 12 : 0)
+                    .background(index == 0 && vm.videoEnded ? Color(.secondarySystemFill) : .clear)
                     .padding(.bottom, 12)
             }
         }
