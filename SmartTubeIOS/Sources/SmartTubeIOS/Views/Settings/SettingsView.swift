@@ -25,6 +25,8 @@ public struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        // Settings and the pages it opens hide the tab bar; it returns on the way back.
+        .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showSignIn) { SignInView() }
     }
 
@@ -34,7 +36,7 @@ public struct SettingsView: View {
         Section {
             if auth.isSignedIn {
                 NavigationLink {
-                    AccountSwitcherView()
+                    AccountSwitcherView().toolbar(.hidden, for: .tabBar)
                 } label: {
                     LabeledContent("Accounts", value: auth.accountName ?? "")
                 }
@@ -131,7 +133,7 @@ public struct SettingsView: View {
 
                 // Excluded channels
                 NavigationLink("Excluded channels (\(store.settings.sponsorBlockExcludedChannels.count))") {
-                    SponsorBlockExcludedChannelsView()
+                    SponsorBlockExcludedChannelsView().toolbar(.hidden, for: .tabBar)
                 }
                 .accessibilityIdentifier("settings.sponsorBlockExcludedChannels")
             }
@@ -158,7 +160,7 @@ public struct SettingsView: View {
     private var aboutSection: some View {
         @Bindable var store = store
         return Section {
-            NavigationLink("Playback diagnostics") { PlaybackDiagnosticsView() }
+            NavigationLink("Playback diagnostics") { PlaybackDiagnosticsView().toolbar(.hidden, for: .tabBar) }
                 .accessibilityIdentifier(AccessibilityID.Settings.diagnosticsLink)
             Toggle(
                 "Share crash reports",
