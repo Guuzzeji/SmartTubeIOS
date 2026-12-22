@@ -164,6 +164,8 @@ public final class ChannelViewModel {
     public private(set) var channel: Channel?
     /// The channel's Videos tab, newest first. This is the only list that pages.
     public private(set) var videos: [Video] = []
+    /// The Playlists tab; loaded on first request.
+    public private(set) var playlists: [PlaylistInfo]?
     public private(set) var isLoading: Bool = false
     public var error: Error?
 
@@ -207,6 +209,12 @@ public final class ChannelViewModel {
 
     public func loadMore() {
         Task { await loadMoreAsync() }
+    }
+
+    /// Fetches the Playlists tab once; an error leaves an empty list.
+    public func loadPlaylists() async {
+        guard playlists == nil, let id = channel?.id else { return }
+        playlists = (try? await api.fetchChannelPlaylists(channelId: id)) ?? []
     }
 
     func loadMoreAsync() async {

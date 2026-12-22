@@ -132,6 +132,12 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
         return channelResult
     }
 
+    var channelPlaylistsResult: [PlaylistInfo] = []
+    func fetchChannelPlaylists(channelId: String) async throws -> [PlaylistInfo] {
+        calls.append(Call(method: "fetchChannelPlaylists", args: [channelId]))
+        return channelPlaylistsResult
+    }
+
     func fetchChannelVideos(channelId: String, continuationToken: String?) async throws -> VideoGroup {
         calls.append(Call(method: "fetchChannelVideos", args: [channelId, continuationToken ?? "nil"]))
         if let e = channelVideosError ?? errorToThrow { throw e }

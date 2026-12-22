@@ -698,6 +698,47 @@ struct InnerTubeAPIParsingGapsTests {
         #expect(group.videos.first?.duration == 231)
     }
 
+    @Test("Channel page lockup: the only metadata row is stats, not a channel name")
+    func channelPageLockupStatsRow() async throws {
+        let json: [String: Any] = [
+            "contents": [
+                "richItemRenderer": [
+                    "content": [
+                        "lockupViewModel": [
+                            "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                            "rendererContext": [
+                                "commandContext": [
+                                    "onTap": ["innertubeCommand": ["watchEndpoint": ["videoId": "chanVid0001"]]]
+                                ]
+                            ],
+                            "metadata": [
+                                "lockupMetadataViewModel": [
+                                    "title": ["content": "A video"],
+                                    "metadata": [
+                                        "contentMetadataViewModel": [
+                                            "metadataRows": [
+                                                [
+                                                    "metadataParts": [
+                                                        ["text": ["content": "2.2M views"]],
+                                                        ["text": ["content": "1 day ago"]],
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ],
+                                ]
+                            ],
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        let video = try #require(try await InnerTubeAPI().parseVideoGroupForTesting(json, title: "Videos").videos.first)
+        #expect(video.channelTitle.isEmpty)
+        #expect(video.viewCount == 2_200_000)
+        #expect(video.publishedAt != nil)
+    }
+
     @Test("Topic channel: videoCardRenderer (Gaming) parses as a video")
     func topicChannelVideoCardRenderer() async throws {
         let json: [String: Any] = [

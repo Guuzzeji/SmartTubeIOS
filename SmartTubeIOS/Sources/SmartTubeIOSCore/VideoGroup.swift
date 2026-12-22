@@ -146,6 +146,11 @@ public struct Channel: Identifiable, Hashable, Codable, Sendable {
     public var thumbnailURL: URL?
     public var subscriberCount: String?
     public var isSubscribed: Bool
+    /// "@markiplier"
+    public var handle: String?
+    /// "5.9K videos"
+    public var videoCount: String?
+    public var bannerURL: URL?
 
     public init(
         id: String,
@@ -153,7 +158,10 @@ public struct Channel: Identifiable, Hashable, Codable, Sendable {
         description: String? = nil,
         thumbnailURL: URL? = nil,
         subscriberCount: String? = nil,
-        isSubscribed: Bool = false
+        isSubscribed: Bool = false,
+        handle: String? = nil,
+        videoCount: String? = nil,
+        bannerURL: URL? = nil
     ) {
         self.id = id
         self.title = title
@@ -161,6 +169,9 @@ public struct Channel: Identifiable, Hashable, Codable, Sendable {
         self.thumbnailURL = thumbnailURL
         self.subscriberCount = subscriberCount
         self.isSubscribed = isSubscribed
+        self.handle = handle
+        self.videoCount = videoCount
+        self.bannerURL = bannerURL
     }
 }
 

@@ -35,6 +35,7 @@ public protocol InnerTubeAPIProtocol: AnyObject, Sendable {
     func fetchChannelThumbnailURL(channelId: String) async throws -> URL?
     func fetchChannel(channelId: String) async throws -> (channel: Channel, videos: VideoGroup)
     func fetchChannelVideos(channelId: String, continuationToken: String?) async throws -> VideoGroup
+    func fetchChannelPlaylists(channelId: String) async throws -> [PlaylistInfo]
 
     // MARK: Search
     func search(query: String, continuationToken: String?, filter: SearchFilter) async throws -> VideoGroup

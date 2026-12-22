@@ -26,6 +26,8 @@ struct VideoRow: View {
 
     let video: Video
     var style: Style = .row
+    /// false on a channel's own page: no avatar, no channel name in the metadata.
+    var showsChannel = true
     /// Set inside a playlist so Watch later rows offer removal instead of saving.
     var currentPlaylistId: String? = nil
     /// Replaces the default PlayerRouter.open tap.
@@ -89,12 +91,14 @@ struct VideoRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(VideoRowLabel.accessibilityText(for: video))
                 HStack(alignment: .top, spacing: 12) {
-                    Button(action: openChannel) {
-                        AvatarImage(url: video.channelAvatarURL, name: video.channelTitle, size: 36)
+                    if showsChannel {
+                        Button(action: openChannel) {
+                            AvatarImage(url: video.channelAvatarURL, name: video.channelTitle, size: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(video.channelId?.isEmpty ?? true)
+                        .accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(video.channelId?.isEmpty ?? true)
-                    .accessibilityHidden(true)
                     Button(action: play) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(VideoRowLabel.displayTitle(for: video, settings: store.settings))
@@ -103,10 +107,15 @@ struct VideoRow: View {
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                                 .accessibilityIdentifier("video.card.title")
-                            Text(video.metadataLine())
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            Text(
+                                showsChannel
+                                    ? video.metadataLine()
+                                    : [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
+                                        .joined(separator: " · ")
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())

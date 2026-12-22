@@ -810,8 +810,13 @@ extension InnerTubeAPI {
         let metaContentVM = (lockupMeta?["metadata"] as? [String: Any])?["contentMetadataViewModel"] as? [String: Any]
         let metaRows = metaContentVM?["metadataRows"] as? [[String: Any]] ?? []
 
+        // On a channel's own page there is no channel row (and no avatar): the only row
+        // is "2.2M views · 1 day ago". Feeds carry an avatar and a channel row first.
+        let hasChannelRow = lockupMeta?["image"] != nil || metaRows.count > 1
+        let statsRows = metaRows.dropFirst(hasChannelRow ? 1 : 0)
+
         let channelTitle: String = {
-            guard let firstRow = metaRows.first,
+            guard hasChannelRow, let firstRow = metaRows.first,
                 let parts = firstRow["metadataParts"] as? [[String: Any]],
                 let firstPart = parts.first,
                 let text = firstPart["text"] as? [String: Any]
@@ -888,7 +893,7 @@ extension InnerTubeAPI {
         }
 
         let publishedAt: Date? = {
-            for row in metaRows.dropFirst() {
+            for row in statsRows {
                 guard let parts = row["metadataParts"] as? [[String: Any]] else { continue }
                 for part in parts {
                     guard let text = part["text"] as? [String: Any],
@@ -906,7 +911,7 @@ extension InnerTubeAPI {
             viewCount: {
                 // BUG-011 fix: extract viewCount from contentMetadataViewModel metadataRows.
                 // Row index 1 (second row) often contains "N views" or compact count.
-                for row in metaRows.dropFirst() {
+                for row in statsRows {
                     guard let parts = row["metadataParts"] as? [[String: Any]] else { continue }
                     for part in parts {
                         guard let text = part["text"] as? [String: Any],

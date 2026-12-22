@@ -44,6 +44,56 @@ extension InnerTubeAPI {
         return channel.thumbnailURL
     }
 
+    /// The channel's Playlists tab (first page).
+    public func fetchChannelPlaylists(channelId: String) async throws -> [PlaylistInfo] {
+        var body = makeBody(client: webClientContext)
+        body["browseId"] = channelId
+        body["params"] = "EglwbGF5bGlzdHPyBgQKAkIA"  // "Playlists" tab parameter
+        return parsePlaylistLockups(from: try await post(endpoint: "browse", body: body))
+    }
+
+    /// lockupViewModel items with contentType PLAYLIST: id, title, first-video thumbnail
+    /// and the "12 videos" badge.
+    func parsePlaylistLockups(from json: [String: Any]) -> [PlaylistInfo] {
+        var playlists: [PlaylistInfo] = []
+        func walk(_ obj: Any, depth: Int = 0) {
+            guard depth < 40 else { return }
+            if let dict = obj as? [String: Any] {
+                if let lockup = dict["lockupViewModel"] as? [String: Any] {
+                    guard lockup["contentType"] as? String == "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                        let id = lockup["contentId"] as? String
+                    else { return }
+                    let title =
+                        ((((lockup["metadata"] as? [String: Any])?["lockupMetadataViewModel"] as? [String: Any])?[
+                            "title"] as? [String: Any])?["content"] as? String) ?? ""
+                    let thumb =
+                        ((lockup["contentImage"] as? [String: Any])?["collectionThumbnailViewModel"] as? [String: Any])?[
+                            "primaryThumbnail"] as? [String: Any]
+                    let thumbVM = thumb?["thumbnailViewModel"] as? [String: Any]
+                    let url =
+                        (((thumbVM?["image"] as? [String: Any])?["sources"] as? [[String: Any]])?.last?["url"]
+                        as? String).flatMap(URL.init(string:))
+                    let badge = ((thumbVM?["overlays"] as? [[String: Any]]) ?? [])
+                        .flatMap {
+                            ($0["thumbnailOverlayBadgeViewModel"] as? [String: Any])?["thumbnailBadges"]
+                                as? [[String: Any]] ?? []
+                        }
+                        .compactMap { ($0["thumbnailBadgeViewModel"] as? [String: Any])?["text"] as? String }
+                        .first
+                    playlists.append(
+                        PlaylistInfo(
+                            id: id, title: title, videoCount: badge.flatMap { extractNumber($0) }, thumbnailURL: url))
+                    return
+                }
+                for value in dict.values { walk(value, depth: depth + 1) }
+            } else if let arr = obj as? [Any] {
+                for item in arr { walk(item, depth: depth + 1) }
+            }
+        }
+        walk(json)
+        return playlists
+    }
+
     public func fetchChannelVideos(channelId: String, continuationToken: String? = nil) async throws -> VideoGroup {
         var body = makeBody(client: webClientContext, continuationToken: continuationToken)
         if continuationToken == nil {
@@ -221,12 +271,30 @@ extension InnerTubeAPI {
             return channelId
         }()
 
+        // pageHeaderViewModel: handle, subscribers and video count are metadata parts;
+        // the description is a preview view model; the banner an image banner.
+        let pageHeader = (header?["content"] as? [String: Any])?["pageHeaderViewModel"] as? [String: Any]
+        let metadataParts: [String] =
+            ((((pageHeader?["metadata"] as? [String: Any])?["contentMetadataViewModel"] as? [String: Any])?[
+                "metadataRows"] as? [[String: Any]]) ?? [])
+            .flatMap { ($0["metadataParts"] as? [[String: Any]]) ?? [] }
+            .compactMap { ($0["text"] as? [String: Any])?["content"] as? String }
+        let pageDescription =
+            (((pageHeader?["description"] as? [String: Any])?["descriptionPreviewViewModel"] as? [String: Any])?[
+                "description"] as? [String: Any])?["content"] as? String
+        let bannerSources =
+            (((pageHeader?["banner"] as? [String: Any])?["imageBannerViewModel"] as? [String: Any])?["image"]
+            as? [String: Any])?["sources"] as? [[String: Any]]
+
         let channel = Channel(
             id: resolvedChannelId,
             title: title,
-            description: description,
+            description: description ?? pageDescription,
             thumbnailURL: thumbURL,
-            subscriberCount: subscribers
+            subscriberCount: subscribers ?? metadataParts.first { $0.localizedCaseInsensitiveContains("subscriber") },
+            handle: metadataParts.first { $0.hasPrefix("@") },
+            videoCount: metadataParts.first { $0.localizedCaseInsensitiveContains("video") },
+            bannerURL: (bannerSources?.last?["url"] as? String).flatMap(URL.init(string:))
         )
         let videoGroup = try parseVideoGroup(from: json, title: title)
         return (channel, videoGroup)
