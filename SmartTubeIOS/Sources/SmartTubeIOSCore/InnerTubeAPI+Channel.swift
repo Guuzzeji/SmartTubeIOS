@@ -44,6 +44,15 @@ extension InnerTubeAPI {
         return channel.thumbnailURL
     }
 
+    /// The header's banner sources are cropped to a 6:1 strip (`fcrop64`). Dropping the
+    /// image options returns the full 16:9 upload, whose artwork is centered, so it fills
+    /// a phone-shaped hero without cutting the design off.
+    static func fullBannerURL(_ cropped: String) -> URL? {
+        guard let base = cropped.split(separator: "=", maxSplits: 1).first, cropped.contains("googleusercontent")
+        else { return URL(string: cropped) }
+        return URL(string: base + "=w1440-k-c0xffffffff-no-nd-rj")
+    }
+
     /// The channel's Playlists tab (first page).
     public func fetchChannelPlaylists(channelId: String) async throws -> [PlaylistInfo] {
         var body = makeBody(client: webClientContext)
@@ -294,7 +303,7 @@ extension InnerTubeAPI {
             subscriberCount: subscribers ?? metadataParts.first { $0.localizedCaseInsensitiveContains("subscriber") },
             handle: metadataParts.first { $0.hasPrefix("@") },
             videoCount: metadataParts.first { $0.localizedCaseInsensitiveContains("video") },
-            bannerURL: (bannerSources?.last?["url"] as? String).flatMap(URL.init(string:))
+            bannerURL: (bannerSources?.last?["url"] as? String).flatMap(Self.fullBannerURL)
         )
         let videoGroup = try parseVideoGroup(from: json, title: title)
         return (channel, videoGroup)

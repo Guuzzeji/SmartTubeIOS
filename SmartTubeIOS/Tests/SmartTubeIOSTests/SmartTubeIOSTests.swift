@@ -698,6 +698,15 @@ struct InnerTubeAPIParsingGapsTests {
         #expect(group.videos.first?.duration == 231)
     }
 
+    @Test("Channel banner: the 6:1 crop becomes the full 16:9 banner")
+    func fullBannerURL() {
+        let cropped = "https://yt3.googleusercontent.com/abc=w2560-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj"
+        #expect(
+            InnerTubeAPI.fullBannerURL(cropped)?.absoluteString
+                == "https://yt3.googleusercontent.com/abc=w1440-k-c0xffffffff-no-nd-rj")
+        #expect(InnerTubeAPI.fullBannerURL("https://example.com/b.jpg")?.absoluteString == "https://example.com/b.jpg")
+    }
+
     @Test("Channel page lockup: the only metadata row is stats, not a channel name")
     func channelPageLockupStatsRow() async throws {
         let json: [String: Any] = [

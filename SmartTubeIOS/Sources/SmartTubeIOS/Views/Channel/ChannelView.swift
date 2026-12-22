@@ -14,6 +14,7 @@ public struct ChannelView: View {
     /// The scroll view's top inset (status bar + navigation bar); the hero banner
     /// extends up by this much so it runs behind them.
     @State private var topInset: CGFloat = 0
+    @State private var isPickerScrolledAway = false
     @Environment(SettingsStore.self) private var store
 
     enum Tab: String, CaseIterable {
@@ -76,24 +77,26 @@ public struct ChannelView: View {
 
     private var content: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if let channel = vm.channel {
                     header(channel)
                 }
-                Section {
-                    switch tab {
-                    case .videos: videosList
-                    case .playlists: playlistsList
-                    }
-                } header: {
-                    Picker("Section", selection: $tab) {
-                        ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color(.systemBackground))
-                    .accessibilityIdentifier("channel.tabPicker")
+                Picker("Section", selection: $tab) {
+                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .accessibilityIdentifier("channel.tabPicker")
+                // Once the switch scrolls under the navigation bar, floating buttons take over.
+                .onGeometryChange(for: Bool.self) {
+                    $0.frame(in: .scrollView).maxY < 0
+                } action: { gone in
+                    withAnimation(AppMotion.standard) { isPickerScrolledAway = gone }
+                }
+                switch tab {
+                case .videos: videosList
+                case .playlists: playlistsList
                 }
             }
             .padding(.bottom, 24)
@@ -106,7 +109,38 @@ public struct ChannelView: View {
             topInset = inset
         }
         .refreshable { vm.load(channelId: channelId) }
+        .overlay(alignment: .bottomTrailing) {
+            if isPickerScrolledAway { floatingTabButtons }
+        }
         .accessibilityIdentifier("channel.view")
+    }
+
+    /// Videos and Playlists as glass buttons stacked on the right, above the search button.
+    private var floatingTabButtons: some View {
+        GlassEffectContainer(spacing: 8) {
+            VStack(spacing: 8) {
+                ForEach(Tab.allCases, id: \.self) { item in
+                    Button {
+                        withAnimation(AppMotion.standard) { tab = item }
+                    } label: {
+                        Image(systemName: item == .videos ? AppSymbol.playRectangle : AppSymbol.playlists)
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(tab == item ? Color.white : Color.primary)
+                            .frame(width: 62, height: 62)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(tab == item ? .regular.tint(.red).interactive() : .regular.interactive(), in: .circle)
+                    .accessibilityLabel(item.rawValue)
+                    .accessibilityAddTraits(tab == item ? .isSelected : [])
+                }
+            }
+        }
+        // Same size as, and centered over, the tab bar's search button (measured: its
+        // center sits 52pt from the trailing edge).
+        .padding(.trailing, 21)
+        .padding(.bottom, 8)
+        .transition(.scale(scale: 0.8, anchor: .bottomTrailing).combined(with: .opacity))
+        .accessibilityIdentifier("channel.floatingTabs")
     }
 
     // MARK: - Header
@@ -158,46 +192,32 @@ public struct ChannelView: View {
         .accessibilityIdentifier("channel.header")
     }
 
-    /// Hero from the very top of the screen, behind the status and navigation bars.
-    /// The whole banner shows, centered and edge to edge below the bars; a blurred,
-    /// zoomed copy fills the rest (banners are about 6:1, too wide to fill the hero).
-    /// Without a banner, the avatar blurred stands in.
+    /// Full-bleed hero from the very top of the screen, behind the status and navigation
+    /// bars: the banner stretched to fill, centered on the screen. Without a banner, the
+    /// avatar blurred stands in.
     private func heroBanner(_ channel: Channel) -> some View {
-        let visibleHeight: CGFloat = 150
-        let url = channel.bannerURL ?? channel.thumbnailURL
-        return Color.clear
+        let visibleHeight: CGFloat = 120
+        return Color(.secondarySystemFill)
             .overlay {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill().blur(radius: 30).scaleEffect(1.4)
-                } placeholder: {
-                    Color(.secondarySystemFill)
-                }
-                // The frosted backdrop dissolves into the page instead of ending on a line.
-                .mask {
-                    LinearGradient(
-                        stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
-                        startPoint: .top, endPoint: .bottom)
-                }
-            }
-            .overlay(alignment: .top) {
-                if let banner = channel.bannerURL {
-                    AsyncImage(url: banner) {
-                        $0.resizable().scaledToFit()
-                            // Soft top and bottom edges so it melts into the frosted backdrop.
-                            .mask {
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0), .init(color: .black, location: 0.2),
-                                        .init(color: .black, location: 0.7), .init(color: .clear, location: 1),
-                                    ],
-                                    startPoint: .top, endPoint: .bottom)
+                GeometryReader { geo in
+                    Group {
+                        if let banner = channel.bannerURL {
+                            AsyncImage(url: banner) {
+                                $0.resizable().scaledToFill()
+                            } placeholder: {
+                                Color.clear
                             }
-                    } placeholder: {
-                        Color.clear
+                        } else {
+                            AsyncImage(url: channel.thumbnailURL) {
+                                $0.resizable().scaledToFill().blur(radius: 40)
+                            } placeholder: {
+                                Color.clear
+                            }
+                        }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: visibleHeight)
-                    .frame(height: visibleHeight)
-                    .padding(.top, topInset)
+                    // Fill the hero and crop evenly on both sides.
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                    .clipped()
                 }
             }
             // A neutral scrim keeps the status bar and back button legible on light banners.
