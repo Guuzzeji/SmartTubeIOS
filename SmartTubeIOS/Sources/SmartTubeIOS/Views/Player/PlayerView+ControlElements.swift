@@ -39,22 +39,28 @@ struct PlayerControlsOverlay: View {
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 0)
-                transport
+                // While scrubbing, the scrub time takes the transport's place.
+                if vm.isScrubbing {
+                    scrubTimeLabel
+                } else {
+                    transport
+                }
                 Spacer(minLength: 0)
                 bottomBar
             }
             .padding(.top, max(safeAreaInsets.top, 8))
-            .padding(.bottom, max(safeAreaInsets.bottom, 8))
+            // Inline, the timeline sits on the player's bottom edge.
+            .padding(.bottom, isFullScreen ? max(safeAreaInsets.bottom, 8) : 0)
             .padding(.leading, safeAreaInsets.leading + 12)
             .padding(.trailing, safeAreaInsets.trailing + 12)
         }
         .foregroundStyle(.white)
     }
 
-    // MARK: - Top: Done + AirPlay
+    // MARK: - Top: Done; (full screen only: captions, More), AirPlay, full screen
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button {
                 if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
             } label: {
@@ -63,12 +69,45 @@ struct PlayerControlsOverlay: View {
             .accessibilityLabel("Done")
             .accessibilityIdentifier("player.backButton")
             Spacer()
+            // Inline, captions and the options live on the watch page below the player.
+            if isFullScreen {
+                HStack(spacing: 0) {
+                    if !vm.availableCaptions.isEmpty {
+                        captionsMenu
+                    }
+                    moreMenu
+                }
+                .glassEffect(.regular.interactive(), in: .capsule)
+            }
             AirPlayRoutePickerView()
                 .frame(width: 40, height: 40)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("AirPlay")
+            Button {
+                isLandscapeLocked.toggle()
+            } label: {
+                glassIcon(isLandscapeLocked ? AppSymbol.exitFullScreen : AppSymbol.enterFullScreen)
+            }
+            .accessibilityLabel(isLandscapeLocked ? "Exit full screen" : "Full screen")
+            .accessibilityIdentifier("player.landscapeLockButton")
         }
         .buttonStyle(.plain)
+    }
+
+    /// Centered while scrubbing: the chapter under the thumb and the scrub time.
+    private var scrubTimeLabel: some View {
+        VStack(spacing: 4) {
+            if let chapter = vm.chapters.last(where: { $0.startTime <= vm.scrubTime }) {
+                Text(chapter.title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+            }
+            Text(formatDuration(vm.scrubTime))
+                .font(.title.weight(.semibold).monospacedDigit())
+                .contentTransition(.numericText())
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     // MARK: - Middle: back, play/pause, forward
@@ -84,43 +123,20 @@ struct PlayerControlsOverlay: View {
         .opacity(vm.isLoading ? 0.3 : 1)
     }
 
-    // MARK: - Bottom: scrubber, time, (full screen only: captions, More), full screen toggle
+    // MARK: - Bottom: current time, timeline, duration
 
     private var bottomBar: some View {
-        VStack(spacing: 4) {
+        HStack(spacing: 4) {
+            Text(formatDuration(vm.currentTime))
+                .accessibilityIdentifier("player.currentTimeLabel")
             progressBar
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    Text(formatDuration(vm.currentTime))
-                        .accessibilityIdentifier("player.currentTimeLabel")
-                    Text("/")
-                        .accessibilityHidden(true)
-                    Text(formatDuration(vm.duration))
-                        .accessibilityIdentifier("player.durationLabel")
-                }
-                .font(.caption.weight(.medium).monospacedDigit())
-                Spacer(minLength: 0)
-                HStack(spacing: 4) {
-                    // Inline, captions and the options live on the watch page below the player.
-                    if isFullScreen {
-                        if !vm.availableCaptions.isEmpty {
-                            captionsMenu
-                        }
-                        moreMenu
-                    }
-                    Button {
-                        isLandscapeLocked.toggle()
-                    } label: {
-                        icon(isLandscapeLocked ? AppSymbol.exitFullScreen : AppSymbol.enterFullScreen)
-                    }
-                    .accessibilityLabel(isLandscapeLocked ? "Exit full screen" : "Full screen")
-                    .accessibilityIdentifier("player.landscapeLockButton")
-                }
-                .padding(.horizontal, 4)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .buttonStyle(.plain)
+            Text(formatDuration(vm.duration))
+                .accessibilityIdentifier("player.durationLabel")
         }
+        .font(.caption.weight(.medium).monospacedDigit())
+        // The side times step aside while scrubbing; the scrub time shows in the middle.
+        .foregroundStyle(.white.opacity(vm.isScrubbing ? 0 : 1))
+        .animation(AppMotion.standard, value: vm.isScrubbing)
     }
 
     private var captionsMenu: some View {
@@ -217,9 +233,7 @@ extension PlayerControlsOverlay {
     }
 
     var iosProgressBar: some View {
-        // The outer GeometryReader gives the drag gesture the bar's width. The scrub
-        // tooltip floats above the track as an overlay so it reserves no height —
-        // the portrait watch page gives the whole player only 16:9 of the screen width.
+        // The outer GeometryReader gives the drag gesture the bar's width.
         GeometryReader { geo in
             let hPad = Self.trackInset
             let trackW = max(geo.size.width - hPad * 2, 1)
@@ -243,11 +257,6 @@ extension PlayerControlsOverlay {
             }
             .overlay(sponsorBlockMarkers)
             .overlay(chapterMarkers)
-            .overlay(alignment: .topLeading) {
-                if vm.isScrubbing && vm.duration > 0 {
-                    scrubTooltip(width: geo.size.width, thumbX: thumbX)
-                }
-            }
             .contentShape(Rectangle())
             // highPriorityGesture beats the chapter-marker tap areas and any parent gesture.
             .highPriorityGesture(
@@ -267,43 +276,21 @@ extension PlayerControlsOverlay {
     /// Horizontal inset of the track inside the bar, so the thumb never clips.
     static let trackInset: CGFloat = 8
 
-    private func scrubTooltip(width: CGFloat, thumbX: CGFloat) -> some View {
-        let chapter = vm.chapters.last(where: { $0.startTime <= vm.scrubTime })
-        let labelW: CGFloat = chapter != nil ? min(width * 0.5, 180) : 64
-        let x = min(max(thumbX - labelW / 2, 0), width - labelW)
-        return VStack(spacing: 2) {
-            if let chapter {
-                Text(chapter.title)
-                    .font(.caption2.weight(.medium))
-                    .lineLimit(1)
-            }
-            Text(formatDuration(vm.scrubTime))
-                .font(.caption.weight(.medium).monospacedDigit())
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .frame(width: labelW)
-        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
-        .offset(x: x, y: -44)
-        .allowsHitTesting(false)
-    }
-
-    // Chapter tick marks on the progress bar — small white notches at each chapter boundary.
-    // Each tick has a 24×44 pt transparent tap area so the user can tap to jump to it.
+    // Chapter dots on the progress bar, one at each chapter start.
+    // Each dot has a 24×44 pt transparent tap area so the user can tap to jump to it.
     var chapterMarkers: some View {
         GeometryReader { geo in
             let hPad = Self.trackInset
             let trackW = geo.size.width - hPad * 2
-            ForEach(vm.chapters) { chapter in
+            ForEach(vm.chapters.filter { $0.startTime > 0 }) { chapter in
                 let x = hPad + trackW * CGFloat(chapter.startTime / max(vm.duration, 1))
                 ZStack {
                     // Invisible enlarged hit area
                     Color.clear
                         .frame(width: 24, height: 44)
-                    // Visible tick
-                    Rectangle()
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: 2, height: 12)
+                    Circle()
+                        .fill(Color.white.opacity(0.9))
+                        .frame(width: 6, height: 6)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
