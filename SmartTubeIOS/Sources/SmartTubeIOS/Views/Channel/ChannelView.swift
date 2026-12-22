@@ -14,6 +14,8 @@ public struct ChannelView: View {
     /// The scroll view's top inset (status bar + navigation bar); the hero banner
     /// extends up by this much so it runs behind them.
     @State private var topInset: CGFloat = 0
+    /// How far the page is pulled down past the top; the banner grows by this much.
+    @State private var overscroll: CGFloat = 0
     @State private var isPickerScrolledAway = false
     @Environment(SettingsStore.self) private var store
 
@@ -108,6 +110,11 @@ public struct ChannelView: View {
             $0.contentInsets.top
         } action: { _, inset in
             topInset = inset
+        }
+        .onScrollGeometryChange(for: CGFloat.self) {
+            max(-($0.contentOffset.y + $0.contentInsets.top), 0)
+        } action: { _, pulled in
+            overscroll = pulled
         }
         .refreshable { vm.load(channelId: channelId) }
         .accessibilityIdentifier("channel.view")
@@ -260,9 +267,10 @@ public struct ChannelView: View {
                 LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: topInset)
             }
-            .frame(height: visibleHeight + topInset)
+            // Pulling down stretches the banner up into the gap instead of showing white.
+            .frame(height: visibleHeight + topInset + overscroll)
             .clipped()
-            .padding(.top, -topInset)
+            .padding(.top, -topInset - overscroll)
             .accessibilityHidden(true)
     }
 
