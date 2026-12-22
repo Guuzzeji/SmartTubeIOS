@@ -24,18 +24,19 @@ struct WatchView: View {
             // state, such as the full screen lock) across rotation.
             VStack(spacing: 0) {
                 if !isLandscape {
-                    // Black band under the status bar so the 16:9 player starts below it.
-                    Color.black.frame(height: topInset)
+                    // Status bar strip in the page color, so the clock stays readable in
+                    // light and dark mode; the 16:9 player starts below it.
+                    Color(.systemBackground).frame(height: topInset)
                 }
                 PlayerView(video: video, api: api)
                     .frame(height: isLandscape ? nil : geo.size.width * 9 / 16)
-                    // The player's layers ignore the safe area; keep them out of the band.
-                    .clipped()
                 if !isLandscape {
                     WatchInfoView(video: playerState.vm.playerInfo?.video ?? video)
                 }
             }
-            .ignoresSafeArea(.container, edges: isLandscape ? [] : .top)
+            // Landscape is full screen: the player fills every edge; its controls pad
+            // themselves away from the Dynamic Island and home indicator.
+            .ignoresSafeArea(.container, edges: isLandscape ? .all : .top)
         }
         .background(Color(.systemBackground))
         .accessibilityIdentifier(AccessibilityID.Watch.page)
