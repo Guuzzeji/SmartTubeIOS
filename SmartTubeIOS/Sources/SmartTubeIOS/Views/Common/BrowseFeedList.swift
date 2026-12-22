@@ -13,7 +13,9 @@ struct BrowseFeedList: View {
     var empty = FeedEmptyState.Content(title: "No videos yet", text: "", symbol: AppSymbol.playRectangle)
     /// Adds a Search button to the empty state (Subscriptions).
     var showsSearchShortcut = false
-    /// Hides the navigation bar while scrolling down, like the tab bar.
+    /// Shows the navigation bar only at the very top (Featured). Otherwise it hides
+    /// while scrolling down and comes back on any scroll up, like the tab bar.
+    var showsBarOnlyAtTop = false
     @State private var isBarHidden = false
 
     var body: some View {
@@ -50,8 +52,13 @@ struct BrowseFeedList: View {
                     $0.contentOffset.y + $0.contentInsets.top
                 } action: {
                     old, new in
-                    guard abs(new - old) > 6 else { return }
-                    let hide = new > old && new > 80
+                    let hide: Bool
+                    if showsBarOnlyAtTop {
+                        hide = new > 8
+                    } else {
+                        guard abs(new - old) > 6 else { return }
+                        hide = new > old && new > 80
+                    }
                     if hide != isBarHidden { withAnimation(AppMotion.standard) { isBarHidden = hide } }
                 }
                 .toolbarVisibility(isBarHidden ? .hidden : .visible, for: .navigationBar)
