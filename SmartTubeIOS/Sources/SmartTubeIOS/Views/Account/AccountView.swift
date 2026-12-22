@@ -23,8 +23,7 @@ struct AccountView: View {
                 if auth.isSignedIn {
                     header
                 } else {
-                    Button("Sign in") { showSignIn = true }
-                        .accessibilityIdentifier(AccessibilityID.Account.signIn)
+                    signedOutHeader
                 }
             }
             Section {
@@ -41,6 +40,7 @@ struct AccountView: View {
                 link("Channels", AppSymbol.channels, .channels, AccessibilityID.Account.channels)
             }
         }
+        .tint(.primary)
         .accessibilityIdentifier(AccessibilityID.Account.list)
         .navigationTitle("Account")
         .toolbar {
@@ -66,21 +66,51 @@ struct AccountView: View {
         }
     }
 
+    private var signedOutHeader: some View {
+        VStack(spacing: 12) {
+            AvatarImage(url: nil, size: 64)
+            VStack(spacing: 4) {
+                Text("Sign in to YouTube")
+                    .font(.headline.weight(.semibold))
+                Text(
+                    "Sync your subscriptions, playlists and Watch later. Favorites and history work without an account."
+                )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            }
+            Button {
+                showSignIn = true
+            } label: {
+                Text("Sign in")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(.primary)
+            .foregroundStyle(Color(.systemBackground))
+            .accessibilityIdentifier(AccessibilityID.Account.signIn)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
     private var header: some View {
         Button {
             showAccounts = true
         } label: {
-            HStack(spacing: 12) {
-                AvatarImage(url: auth.accountAvatarURL)
+            HStack(spacing: 16) {
+                AvatarImage(url: auth.accountAvatarURL, name: auth.accountName, size: 56)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(auth.accountName ?? "Google account")
-                        .font(.body.weight(.medium))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
-                    if let channel = auth.activeChannel?.name, channel != auth.accountName {
-                        Text(channel)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+                    let channel = auth.activeChannel?.name
+                    Text(channel.flatMap { $0 != auth.accountName ? $0 : nil } ?? "Switch account")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: AppSymbol.chevronRight)
@@ -106,14 +136,17 @@ struct AccountView: View {
         case .history:
             SectionFeedView(
                 .history, title: "History", accessibilityID: AccessibilityID.Account.history, api: api,
-                emptyText: "Videos you watch appear here")
+                empty: .init(title: "No history yet", text: "Videos you watch appear here", symbol: AppSymbol.history))
         case .watchLater:
             SectionFeedView(
-                .watchLater, title: "Watch later", accessibilityID: AccessibilityID.Account.watchLater, api: api)
+                .watchLater, title: "Watch later", accessibilityID: AccessibilityID.Account.watchLater, api: api,
+                empty: .init(
+                    title: "Nothing saved", text: "Videos you save to Watch later appear here",
+                    symbol: AppSymbol.watchLater))
         case .playlists:
             SectionFeedView(
                 .playlists, title: "Playlists", accessibilityID: AccessibilityID.Account.playlists, api: api,
-                emptyText: "No playlists yet")
+                empty: .init(title: "No playlists yet", text: "", symbol: AppSymbol.playlists))
         case .favorites:
             FavoritesView()
         case .channels:
@@ -133,7 +166,10 @@ private struct FavoritesView: View {
     var body: some View {
         Group {
             if favorites.videos.isEmpty {
-                FeedEmptyState(text: "Videos you favorite appear here")
+                FeedEmptyState(
+                    content: .init(
+                        title: "No favorites yet", text: "Tap Favorite on a video to keep it here",
+                        symbol: AppSymbol.favorite))
             } else {
                 List {
                     ForEach(favorites.videos) { video in

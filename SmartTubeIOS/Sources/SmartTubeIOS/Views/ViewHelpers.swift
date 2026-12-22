@@ -103,6 +103,8 @@ enum AppSymbol {
 
     // MARK: - Content
     static let tvMediabox = "tv.and.mediabox"
+    static let playRectangle = "play.rectangle"
+    static let offline = "wifi.exclamationmark"
 }
 
 // MARK: - AppMotion

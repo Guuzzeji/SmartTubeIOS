@@ -3,93 +3,196 @@ import SwiftUI
 
 // MARK: - SearchView
 //
-// Search interface with live suggestions and paginated results.
-// Mirrors the Android `SearchTagsActivity`.
+// The search tab. Uses the system search field (`.searchable`), which iOS 26 places
+// at the bottom next to the tab bar. Idle: recent searches and a browse grid. Typing:
+// recent matches and live suggestions as search completions. Submitted: results.
 
 public struct SearchView: View {
     @Environment(SearchViewModel.self) private var vm
     @Environment(\.innerTubeAPI) private var api
     @Environment(SettingsStore.self) private var store
     @State private var showFilterSheet = false
+    @State private var hasSubmitted = false
     @FocusState private var isSearchFocused: Bool
     @Environment(PlayerRouter.self) private var playerRouter
 
     public init() {}
 
     public var body: some View {
-        VStack(spacing: 0) {
-            searchBar
-            Divider()
-            if !vm.query.isEmpty {
-                filterChipsRow
-            }
-            Group {
-                if isSearchFocused {
-                    suggestionsListView
-                } else if vm.isLoading || !vm.results.isEmpty {
+        @Bindable var vm = vm
+        Group {
+            if vm.isLoading || !vm.results.isEmpty {
+                VStack(spacing: 0) {
+                    filterChipsRow
                     resultsView
-                } else if !vm.query.isEmpty {
-                    noResultsView
-                } else {
-                    suggestionsListView
+                }
+            } else if hasSubmitted, !vm.query.isEmpty {
+                ContentUnavailableView.search(text: vm.query)
+            } else {
+                browseView
+            }
+        }
+        .navigationTitle("Search")
+        .searchable(text: $vm.query, prompt: "Search YouTube")
+        .searchFocused($isSearchFocused)
+        .searchSuggestions { suggestions }
+        .onSubmit(of: .search) { submit() }
+        .onChange(of: vm.query) { _, query in
+            if query.isEmpty { hasSubmitted = false }
+        }
+        .toolbar {
+            if hasSubmitted || !vm.filter.isDefault {
+                ToolbarItem(placement: .topBarTrailing) {
+                    filterButton
                 }
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showFilterSheet) {
             SearchFilterSheet(current: vm.filter) { newFilter in
                 vm.applyFilter(newFilter)
             }
         }
         .task(id: vm.query) { await vm.updateSuggestions(for: vm.query) }
-        .onChange(of: isSearchFocused) { _, focused in
-            if focused { Task { await vm.updateSuggestions(for: vm.query) } }
+    }
+
+    private var filterButton: some View {
+        Button {
+            showFilterSheet = true
+        } label: {
+            Image(systemName: vm.filter.isDefault ? AppSymbol.filter : AppSymbol.filterActive)
+        }
+        .accessibilityLabel("Filters")
+        .accessibilityIdentifier("search.filterButton")
+    }
+
+    private func submit() {
+        vm.search()
+        hasSubmitted = true
+        isSearchFocused = false
+    }
+
+    private func search(_ query: String) {
+        vm.query = query
+        submit()
+    }
+
+    // MARK: - Suggestions (while typing)
+
+    @ViewBuilder private var suggestions: some View {
+        if !vm.query.isEmpty {
+            ForEach(vm.filteredHistory.prefix(3)) { entry in
+                Label(entry.query, systemImage: AppSymbol.clock)
+                    .searchCompletion(entry.query)
+            }
+            ForEach(vm.suggestions, id: \.self) { suggestion in
+                Label(suggestion, systemImage: AppSymbol.search)
+                    .searchCompletion(suggestion)
+            }
         }
     }
 
-    // MARK: - Search bar
+    // MARK: - Browse (idle)
 
-    private var searchBar: some View {
-        @Bindable var vm = vm
-        return HStack(spacing: 8) {
-            Image(systemName: AppSymbol.search)
-                .foregroundStyle(.secondary)
-            TextField("Search YouTube", text: $vm.query)
-                .focused($isSearchFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("search.bar")
-                .textInputAutocapitalization(.never)
-                .onSubmit {
-                    vm.search()
-                    isSearchFocused = false
+    private struct BrowseCategory: Identifiable {
+        let title: String
+        let symbol: String
+        var id: String { title }
+    }
+
+    private static let categories: [BrowseCategory] = [
+        .init(title: "Music", symbol: "music.note"),
+        .init(title: "Gaming", symbol: "gamecontroller"),
+        .init(title: "News", symbol: "newspaper"),
+        .init(title: "Sports", symbol: "sportscourt"),
+        .init(title: "Movie trailers", symbol: "film"),
+        .init(title: "Podcasts", symbol: "mic"),
+        .init(title: "Science", symbol: "atom"),
+        .init(title: "Cooking", symbol: "fork.knife"),
+    ]
+
+    private var browseView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if !vm.history.isEmpty {
+                    recentSearches
                 }
-            if !vm.query.isEmpty {
-                Button {
-                    vm.query = ""
-                } label: {
-                    Image(systemName: AppSymbol.xmarkCircle)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Browse")
+                        .font(.headline.weight(.semibold))
+                    LazyVGrid(
+                        columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12
+                    ) {
+                        ForEach(Self.categories) { category in
+                            Button {
+                                search(category.title)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    Image(systemName: category.symbol)
+                                        .font(.title3)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 28, height: 28, alignment: .leading)
+                                    Text(category.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16)
+                                .background(
+                                    Color(.secondarySystemBackground),
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("search.browse.\(category.title)")
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-                .accessibilityIdentifier("search.clearButton")
             }
-            Button {
-                showFilterSheet = true
-            } label: {
-                Image(systemName: vm.filter.isDefault ? AppSymbol.filter : AppSymbol.filterActive)
-                    .foregroundStyle(vm.filter.isDefault ? .secondary : .primary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Filters")
-            .accessibilityIdentifier("search.filterButton")
+            .padding(16)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+        .scrollDismissesKeyboard(.immediately)
+        .accessibilityIdentifier("search.suggestionsContainer")
+    }
+
+    private var recentSearches: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Recent")
+                    .font(.headline.weight(.semibold))
+                Spacer()
+                Button("Clear") { vm.clearHistory() }
+                    .font(.subheadline)
+                    .accessibilityIdentifier("search.history.clearAll")
+            }
+            ForEach(vm.history.prefix(6)) { entry in
+                HStack(spacing: 12) {
+                    Button {
+                        search(entry.query)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: AppSymbol.clock)
+                                .foregroundStyle(.secondary)
+                            Text(entry.query)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("search.history.\(entry.query)")
+                    Button {
+                        vm.removeHistoryEntry(entry.query)
+                    } label: {
+                        Image(systemName: AppSymbol.xmark)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(entry.query) from history")
+                }
+            }
+        }
     }
 
     // MARK: - Active filter chips
@@ -169,102 +272,6 @@ public struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
-    // MARK: - Suggestions list (history + recommended/live)
-
-    private var suggestionsListView: some View {
-        let suggestionsHeader = vm.query.isEmpty ? "Recommended" : "Suggestions"
-        return List {
-            // History section — only shown when there are matching entries
-            if !vm.filteredHistory.isEmpty {
-                Section(header: Text("Recent").font(.caption).foregroundStyle(.secondary)) {
-                    ForEach(vm.filteredHistory) { entry in
-                        Button {
-                            vm.query = entry.query
-                            vm.search()
-                            isSearchFocused = false
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: AppSymbol.clock)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 20)
-                                Text(entry.query)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Button {
-                                    vm.removeHistoryEntry(entry.query)
-                                } label: {
-                                    Image(systemName: AppSymbol.xmark)
-                                        .foregroundStyle(.secondary)
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove \(entry.query) from history")
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("search.history.\(entry.query)")
-                    }
-                    Button(role: .destructive) {
-                        vm.clearHistory()
-                    } label: {
-                        Text("Clear history")
-                            .font(.subheadline)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .accessibilityIdentifier("search.history.clearAll")
-                }
-            }
-
-            // Suggestions / Recommended section (existing behaviour)
-            Section(header: Text(suggestionsHeader).font(.caption).foregroundStyle(.secondary)) {
-                ForEach(vm.suggestions, id: \.self) { suggestion in
-                    Button {
-                        vm.query = suggestion
-                        vm.search()
-                        isSearchFocused = false
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: AppSymbol.search)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20)
-                            Text(suggestion)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Button {
-                                vm.query = suggestion
-                            } label: {
-                                Image(systemName: AppSymbol.fillQuery)
-                                    .foregroundStyle(.secondary)
-                                    .font(.caption)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Fill in \(suggestion)")
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .listStyle(.plain)
-        .accessibilityIdentifier("search.suggestionsContainer")
-        // Tapping empty list space (outside a row) must dismiss the keyboard.
-        // Task #202: the resultsView and noResultsView already had this gesture
-        // but suggestionsListView (shown while keyboard is open) was missing it.
-        // .contentShape(Rectangle()) makes the transparent empty space tappable.
-        .contentShape(Rectangle())
-        .onTapGesture { isSearchFocused = false }
-    }
-
-    private var noResultsView: some View {
-        Text("No results for \"\(vm.query)\"")
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(16)
-            .contentShape(Rectangle())
-            .onTapGesture { isSearchFocused = false }
-    }
 }
 
 // MARK: - FilterChip

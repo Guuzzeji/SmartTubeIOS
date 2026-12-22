@@ -18,16 +18,19 @@ struct PopularView: View {
 
     var body: some View {
         BrowseFeedList(vm: vm, accessibilityID: AccessibilityID.Feed.popular)
-            .safeAreaBar(edge: .top) {
-                Picker("Category", selection: $category) {
-                    ForEach(Self.categories, id: \.self) { Text($0.defaultTitle).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .accessibilityIdentifier(AccessibilityID.Feed.popularPicker)
-            }
             .navigationTitle("Popular")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // The segments replace the title; the tab bar already says Popular.
+                ToolbarItem(placement: .principal) {
+                    Picker("Category", selection: $category) {
+                        ForEach(Self.categories, id: \.self) { Text($0.defaultTitle).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .accessibilityIdentifier(AccessibilityID.Feed.popularPicker)
+                }
+            }
             .onChange(of: category) { _, type in vm.select(section: BrowseSection(type: type)) }
             .task {
                 if vm.videoGroups.isEmpty, !vm.isLoading { vm.loadContent(source: "popular") }

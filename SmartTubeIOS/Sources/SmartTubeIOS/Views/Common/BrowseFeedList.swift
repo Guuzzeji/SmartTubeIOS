@@ -10,7 +10,7 @@ import SwiftUI
 struct BrowseFeedList: View {
     let vm: BrowseViewModel
     let accessibilityID: String
-    var emptyText = "No videos yet"
+    var empty = FeedEmptyState.Content(title: "No videos yet", text: "", symbol: AppSymbol.playRectangle)
     /// Adds a Search button to the empty state (Subscriptions).
     var showsSearchShortcut = false
 
@@ -22,8 +22,8 @@ struct BrowseFeedList: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     FeedEmptyState(
-                        text: vm.error == nil ? emptyText : "Can't load videos. Pull to retry",
-                        showsSearchShortcut: showsSearchShortcut)
+                        content: vm.error == nil ? empty : .loadFailed,
+                        showsSearchShortcut: showsSearchShortcut && vm.error == nil)
                 }
             } else {
                 ScrollView {
@@ -62,29 +62,37 @@ struct BrowseFeedList: View {
 
 // MARK: - FeedEmptyState
 
-/// Scrollable (so pull to refresh still works) one-line empty state.
+/// Scrollable (so pull to refresh still works) empty state.
 struct FeedEmptyState: View {
-    let text: String
+    struct Content {
+        var title: String
+        var text: String
+        var symbol: String
+
+        static let loadFailed = Content(
+            title: "Can't load videos", text: "Check your connection, then pull to retry", symbol: AppSymbol.offline)
+    }
+
+    let content: Content
     var showsSearchShortcut = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                Text(text)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            ContentUnavailableView {
+                Label(content.title, systemImage: content.symbol)
+            } description: {
+                if !content.text.isEmpty { Text(content.text) }
+            } actions: {
                 if showsSearchShortcut {
-                    Button("Search") {
+                    Button("Find channels") {
                         NotificationCenter.default.post(name: .navigateToSearch, object: nil)
                     }
                     .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
                     .accessibilityIdentifier(AccessibilityID.Feed.emptySearchButton)
                 }
             }
-            .padding(16)
             .containerRelativeFrame(.vertical)
-            .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier(AccessibilityID.Feed.emptyState)
     }

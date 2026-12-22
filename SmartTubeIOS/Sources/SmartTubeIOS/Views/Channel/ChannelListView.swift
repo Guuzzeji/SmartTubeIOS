@@ -21,7 +21,11 @@ struct ChannelListView: View {
                 if vm.isLoading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    FeedEmptyState(text: "No channels yet", showsSearchShortcut: true)
+                    FeedEmptyState(
+                        content: .init(
+                            title: "No channels yet", text: "Channels you subscribe to appear here",
+                            symbol: AppSymbol.channels),
+                        showsSearchShortcut: true)
                 }
             } else {
                 List(vm.subscribedChannels) { channel in

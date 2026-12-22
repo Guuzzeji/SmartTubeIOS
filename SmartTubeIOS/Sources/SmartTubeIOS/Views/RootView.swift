@@ -20,15 +20,22 @@ public struct RootView: View {
 
 // MARK: - AppTab
 
-enum AppTab: Hashable {
+enum AppTab: String, Hashable {
     case featured, popular, subscriptions, account, search
+
+    /// `--uitesting-tab=<name>` opens the app on that tab (UI tests, screenshots).
+    static var launchTab: AppTab {
+        ProcessInfo.processInfo.arguments
+            .first { $0.hasPrefix("--uitesting-tab=") }
+            .flatMap { AppTab(rawValue: String($0.dropFirst("--uitesting-tab=".count))) } ?? .featured
+    }
 }
 
 // MARK: - MainTabView
 
 struct MainTabView: View {
     @State private var searchVM = SearchViewModel()
-    @State private var selectedTab: AppTab = .featured
+    @State private var selectedTab: AppTab = .launchTab
     @State private var paths: [AppTab: NavigationPath] = [:]
     @Environment(\.innerTubeAPI) private var api
     @Environment(PlayerStateStore.self) private var playerState

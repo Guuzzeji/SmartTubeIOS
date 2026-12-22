@@ -34,7 +34,7 @@ final class ClassicShellSmokeUITests: XCTestCase {
             ("tab.popular", app.descendants(matching: .any)["popular.picker"]),
             ("tab.subscriptions", app.navigationBars["Subscriptions"]),
             ("tab.account", app.descendants(matching: .any)["account.list"]),
-            ("tab.search", app.textFields["search.bar"]),
+            ("tab.search", app.searchFields.firstMatch),
             ("tab.featured", app.navigationBars["Featured"]),
         ]
         for (tab, root) in roots {

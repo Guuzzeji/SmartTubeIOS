@@ -24,12 +24,6 @@ public final class SearchViewModel {
     private var suggestTask: Task<Void, Never>?
     private var hideObserverTasks: [Task<Void, Never>] = []
 
-    private static let recommendedTerms: [String] = [
-        "trending videos", "music 2025", "cooking recipes", "travel vlog",
-        "programming tutorial", "workout", "movie trailer", "lofi hip hop",
-        "documentary", "gaming highlights",
-    ]
-
     /// History entries that match the current query (case-insensitive). Returns
     /// the full history when the query is empty.
     public var filteredHistory: [SearchHistoryEntry] {
@@ -40,25 +34,19 @@ public final class SearchViewModel {
     public init(api: any InnerTubeAPIProtocol = InnerTubeAPI(), historyStore: SearchHistoryStore = .shared) {
         self.api = api
         self.historyStore = historyStore
-        suggestions = Self.recommendedTerms
         Task { await loadHistory() }
         observeFeedHideNotifications()
     }
 
     /// Call from `.task(id: query)` in the view to debounce live suggestions.
-    /// When `q` is empty, restores the recommended terms immediately.
+    /// When `q` is empty, clears the suggestions immediately.
     public func updateSuggestions(for q: String) async {
-        print("[Suggestions] updateSuggestions called, q='\(q)'")
         if q.isEmpty {
-            print("[Suggestions] Empty query — restoring recommendedTerms")
-            suggestions = Self.recommendedTerms
+            suggestions = []
             return
         }
         try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else {
-            print("[Suggestions] Task cancelled before fetch")
-            return
-        }
+        guard !Task.isCancelled else { return }
         fetchSuggestions(for: q)
     }
 
@@ -135,21 +123,14 @@ public final class SearchViewModel {
     }
 
     private func fetchSuggestions(for query: String) {
-        print("[Suggestions] fetchSuggestions spawning task for q='\(query)'")
         suggestTask?.cancel()
         suggestTask = Task {
             do {
                 let s = try await api.fetchSearchSuggestions(query: query)
-                guard !Task.isCancelled else {
-                    print("[Suggestions] Task cancelled after fetch")
-                    return
-                }
-                let result = s.isEmpty ? Self.recommendedTerms : s
-                print("[Suggestions] Setting \(result.count) suggestions")
-                suggestions = result
+                guard !Task.isCancelled else { return }
+                suggestions = s
             } catch {
-                print("[Suggestions] fetchSearchSuggestions threw: \(error)")
-                if !Task.isCancelled { suggestions = Self.recommendedTerms }
+                if !Task.isCancelled { suggestions = [] }
             }
         }
     }

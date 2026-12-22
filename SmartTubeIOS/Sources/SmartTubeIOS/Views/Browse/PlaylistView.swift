@@ -84,6 +84,7 @@ public struct PlaylistView: View {
     }
 
     private var emptyState: some View {
-        FeedEmptyState(text: "No videos in this playlist")
+        FeedEmptyState(
+            content: .init(title: "No videos", text: "This playlist is empty", symbol: AppSymbol.playlists))
     }
 }

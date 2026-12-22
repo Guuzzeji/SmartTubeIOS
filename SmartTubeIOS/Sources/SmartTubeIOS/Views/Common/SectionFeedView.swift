@@ -9,7 +9,7 @@ import SwiftUI
 struct SectionFeedView: View {
     let title: String
     let accessibilityID: String
-    var emptyText = "No videos yet"
+    let empty: FeedEmptyState.Content
     var showsSearchShortcut = false
 
     @State private var vm: BrowseViewModel
@@ -21,18 +21,18 @@ struct SectionFeedView: View {
 
     init(
         _ section: BrowseSection.SectionType, title: String, accessibilityID: String, api: InnerTubeAPI,
-        emptyText: String = "No videos yet", showsSearchShortcut: Bool = false
+        empty: FeedEmptyState.Content, showsSearchShortcut: Bool = false
     ) {
         self.title = title
         self.accessibilityID = accessibilityID
-        self.emptyText = emptyText
+        self.empty = empty
         self.showsSearchShortcut = showsSearchShortcut
         _vm = State(initialValue: BrowseViewModel(api: api, initialSection: BrowseSection(type: section)))
     }
 
     var body: some View {
         BrowseFeedList(
-            vm: vm, accessibilityID: accessibilityID, emptyText: emptyText,
+            vm: vm, accessibilityID: accessibilityID, empty: empty,
             showsSearchShortcut: showsSearchShortcut
         )
         .navigationTitle(title)

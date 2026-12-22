@@ -12,6 +12,10 @@ struct SubscriptionsView: View {
     var body: some View {
         SectionFeedView(
             .subscriptions, title: "Subscriptions", accessibilityID: AccessibilityID.Feed.subscriptions, api: api,
-            emptyText: "Videos from channels you subscribe to appear here", showsSearchShortcut: true)
+            empty: .init(
+                title: "No subscriptions yet",
+                text: "New videos from channels you subscribe to appear here",
+                symbol: AppSymbol.subscriptions),
+            showsSearchShortcut: true)
     }
 }

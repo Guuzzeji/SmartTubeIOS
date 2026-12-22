@@ -92,7 +92,7 @@ final class ChannelViewUITests: XCTestCase {
     /// Navigates to Search, types a query, submits, and waits for video cards.
     private func searchAndWaitForCards(query: String) throws {
         UITestHelpers.tapTab(named: "Search", in: app)
-        let bar = app.textFields["search.bar"]
+        let bar = app.searchFields.firstMatch
         guard bar.waitForExistence(timeout: 5) else {
             try captureAndSkip("search.bar did not appear — Search tab may not have loaded", in: app)
         }
