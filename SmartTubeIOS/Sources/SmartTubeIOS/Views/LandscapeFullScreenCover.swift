@@ -38,6 +38,9 @@ final class LandscapeAwareHostingController: UIHostingController<AnyView> {
         OrientationManager.shared.playerIsActive ? .allButUpsideDown : .portrait
     }
 
+    /// The watch page puts a black strip behind the status bar, so its text is white.
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {

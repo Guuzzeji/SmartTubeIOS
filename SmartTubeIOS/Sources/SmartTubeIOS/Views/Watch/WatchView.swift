@@ -14,31 +14,39 @@ struct WatchView: View {
 
     @Environment(PlayerStateStore.self) private var playerState
     @Environment(\.innerTubeAPI) private var api
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
+        // The whole page ignores the safe area and places things itself. Switching
+        // ignoresSafeArea edges on rotation kept the portrait top inset in landscape,
+        // which pushed the full screen player down 62pt.
         GeometryReader { geo in
-            let isLandscape = geo.size.width > geo.size.height
+            // The size class flips with the rotation; comparing geo.size lagged behind
+            // it and left the portrait status strip above the full screen player.
+            let isLandscape = verticalSizeClass == .compact
             // The hosting controller can report a zero top inset; the window's is reliable.
             let topInset = max(geo.safeAreaInsets.top, Self.windowTopInset)
             // One VStack in both orientations keeps PlayerView's identity (and its
             // state, such as the full screen lock) across rotation.
+            // Nothing is inserted or removed on rotation, only resized: a view removed
+            // during the rotation animation lingered (the strip stayed above the full
+            // screen player).
             VStack(spacing: 0) {
-                if !isLandscape {
-                    // Status bar strip in the page color, so the clock stays readable in
-                    // light and dark mode; the 16:9 player starts below it.
-                    Color(.systemBackground).frame(height: topInset)
-                }
+                // Black status bar strip (white status text); the player starts below it.
+                Color.black.frame(height: isLandscape ? 0 : topInset)
                 PlayerView(video: video, api: api)
-                    .frame(height: isLandscape ? nil : geo.size.width * 9 / 16)
-                if !isLandscape {
-                    WatchInfoView(video: playerState.vm.playerInfo?.video ?? video)
-                }
+                    .frame(height: isLandscape ? geo.size.height : geo.size.width * 9 / 16)
+                WatchInfoView(video: playerState.vm.playerInfo?.video ?? video)
+                    .safeAreaPadding(.bottom, geo.safeAreaInsets.bottom)
+                    .frame(height: isLandscape ? 0 : nil)
+                    .opacity(isLandscape ? 0 : 1)
+                    .accessibilityHidden(isLandscape)
             }
-            // Landscape is full screen: the player fills every edge; its controls pad
-            // themselves away from the Dynamic Island and home indicator.
-            .ignoresSafeArea(.container, edges: isLandscape ? .all : .top)
         }
+        .ignoresSafeArea()
         .background(Color(.systemBackground))
+        // Visible on the portrait watch page; hidden in full screen.
+        .statusBarHidden(verticalSizeClass == .compact)
         .accessibilityIdentifier(AccessibilityID.Watch.page)
     }
 

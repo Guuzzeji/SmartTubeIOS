@@ -277,8 +277,6 @@ extension PlayerView {
         Group {
             playerContentView
                 .navigationBarHidden(true)
-                // Visible on the portrait watch page; hidden in full screen.
-                .statusBarHidden(verticalSizeClass == .compact)
                 .toolbar(.hidden, for: .tabBar)
         }
         // Always-visible title badge so XCUITest can read the current video title
