@@ -1876,7 +1876,6 @@ extension PlaybackViewModel {
                         playerLog.error(
                             "❌ [quality/DASH] loadTracks timed out after 10s — triggering 403 recovery retry")
                         selectedFormat = nil
-                        if statsForNerdsVisible { updateStatsSnapshot() }
                         if let video = currentVideo {
                             await VideoPreloadCache.shared.invalidatePlayerInfo(for: video.id)
                             HLSManifestCache.shared.invalidate(for: video.id)
@@ -1893,7 +1892,6 @@ extension PlaybackViewModel {
             else {
                 playerLog.error("❌ [quality/DASH] no tracks in remote assets — triggering 403 recovery retry")
                 selectedFormat = nil
-                if statsForNerdsVisible { updateStatsSnapshot() }
                 if let video = currentVideo {
                     await VideoPreloadCache.shared.invalidatePlayerInfo(for: video.id)
                     HLSManifestCache.shared.invalidate(for: video.id)
@@ -1916,7 +1914,6 @@ extension PlaybackViewModel {
             else {
                 playerLog.error("❌ [quality/DASH] could not add composition tracks")
                 selectedFormat = nil
-                if statsForNerdsVisible { updateStatsSnapshot() }
                 return
             }
 
@@ -1958,7 +1955,6 @@ extension PlaybackViewModel {
                     let errStr = itemError.map { "\($0)" } ?? "nil"
                     playerLog.error("❌ [quality/DASH] AVPlayerItem failed: \(errStr) — triggering 403 recovery retry")
                     selectedFormat = nil
-                    if statsForNerdsVisible { updateStatsSnapshot() }
                     if let video = currentVideo {
                         await VideoPreloadCache.shared.invalidatePlayerInfo(for: video.id)
                         HLSManifestCache.shared.invalidate(for: video.id)
@@ -1974,7 +1970,6 @@ extension PlaybackViewModel {
         } catch {
             playerLog.error("❌ [quality/DASH] composition build error: \(error) — triggering 403 recovery retry")
             selectedFormat = nil
-            if statsForNerdsVisible { updateStatsSnapshot() }
             if let video = currentVideo {
                 await VideoPreloadCache.shared.invalidatePlayerInfo(for: video.id)
                 HLSManifestCache.shared.invalidate(for: video.id)
@@ -2449,7 +2444,6 @@ extension PlaybackViewModel {
                 Task { [weak self, weak item] in
                     try? await Task.sleep(for: .milliseconds(800))
                     guard let self, !Task.isCancelled else { return }
-                    self.timeToHighQualityMs = Int(Date().timeIntervalSince(self.videoLoadStartedAt) * 1000)
                     item?.preferredForwardBufferDuration = 0
                     if preferredHeight > 0 {
                         item?.preferredMaximumResolution = CGSize(width: 7680, height: preferredHeight)

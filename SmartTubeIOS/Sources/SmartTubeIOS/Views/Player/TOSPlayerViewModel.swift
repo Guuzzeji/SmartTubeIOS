@@ -883,8 +883,7 @@ final class TOSPlayerViewModel: NSObject {
                 if (!video) return;
 
                 // video.paused can flicker true→false within a single poll interval right
-                // after a resume (confirmed via live device log on the Shorts copy of this
-                // poll — see ShortsEmbedJS.swift's stateDetectionJS for the full story).
+                // after a resume (confirmed via live device log).
                 // Debounce: only commit to the paused state on the 2nd consecutive poll
                 // observing it after a playing state, so a transient blip doesn't get
                 // broadcast as a real pause. Already-paused readings (and ended) report

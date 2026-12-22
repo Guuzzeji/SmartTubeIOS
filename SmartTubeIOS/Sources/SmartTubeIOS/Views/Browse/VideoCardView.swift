@@ -442,10 +442,9 @@ public struct VideoCardView: View {
             //    2 → mqdefault.jpg  (320×180, always available — last resort)
             // High-res URLs are built from `/vi/<id>/`, so they only make sense for real
             // videos: playlist placeholder cards (Playlists section: id == playlistId) would
-            // walk the whole chain against a playlist ID and end on a grey placeholder, and
-            // Shorts would swap their portrait thumbnail for a landscape one.
+            // walk the whole chain against a playlist ID and end on a grey placeholder.
             let highRes =
-                store.settings.highResThumbnails && video.playlistId != video.id && !video.isShort
+                store.settings.highResThumbnails && video.playlistId != video.id
             let fallbacks = highRes ? video.highResThumbnailFallbackURLs : video.thumbnailFallbackURLs
             let url: URL? =
                 thumbnailFallbackIndex < 0

@@ -817,7 +817,7 @@ extension InnerTubeAPI {
         return json
     }
 
-    /// Unauthenticated TVHTML5 browse on www.youtube.com.    /// FE* category browse IDs (FEgaming, FEshorts, FEmusic, …) require the TVHTML5
+    /// Unauthenticated TVHTML5 browse on www.youtube.com.    /// FE* category browse IDs (FEgaming, FEmusic, …) require the TVHTML5
     /// client format but return 400 on youtubei.googleapis.com without a valid auth token.
     /// Posting to www.youtube.com with TV client headers resolves this.
     func postTVCategory(endpoint: String, body: [String: Any]) async throws -> [String: Any] {

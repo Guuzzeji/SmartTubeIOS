@@ -45,8 +45,6 @@ struct FullScreenPlayerLayerView: UIViewRepresentable {
 /// with the UIKit accessibility tree so SwiftUI overlays remain reachable.
 /// On tvOS, `AVPlayerViewController` would provide system transport controls
 /// but `AVPlayerLayer` is used here for layout consistency with iOS.
-/// Named `PlayerAVLayerView` to avoid a module-level name clash with
-/// `ShortsPlayerView`, which uses this type via `videoGravity: .resizeAspectFill`.
 struct PlayerAVLayerView: UIViewRepresentable {
     let player: AVPlayer?
     var videoGravity: AVLayerVideoGravity = .resizeAspect
@@ -148,14 +146,11 @@ struct HoldSpeedBadge: View {
 /// Left swipe → `onSwipeLeft`, right swipe → `onSwipeRight`, tap → `onTap`.
 /// Set `isEnabled = false` (e.g. while the progress slider is being scrubbed) to
 /// temporarily suppress pan recognition so the scrub drag is not mistaken for a swipe.
-/// Named `PlayerSwipeGestureOverlay` to avoid a module-level clash with the
-/// identically-structured private copy in `ShortsPlayerView.swift`.
 struct PlayerSwipeGestureOverlay: UIViewRepresentable {
     var onSwipeLeft: () -> Void
     var onSwipeRight: () -> Void
     var onTap: () -> Void
     var onDoubleTap: (CGFloat) -> Void = { _ in }
-    var onTwoFingerTap: () -> Void = {}
     var onPanChanged: ((CGFloat) -> Void)?
     var onSwipeCancelled: (() -> Void)?
     var onLongPressStart: (() -> Void)?
@@ -193,13 +188,6 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
         tap.require(toFail: doubleTap)
         view.addGestureRecognizer(tap)
         context.coordinator.tap = tap
-
-        let twoFingerTap = UITapGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(Coordinator.handleTwoFingerTap))
-        twoFingerTap.numberOfTouchesRequired = 2
-        twoFingerTap.cancelsTouchesInView = false
-        view.addGestureRecognizer(twoFingerTap)
 
         let longPress = UILongPressGestureRecognizer(
             target: context.coordinator,
@@ -261,7 +249,6 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
             let normalizedX = width > 0 ? gr.location(in: gr.view).x / width : 0.5
             parent.onDoubleTap(normalizedX)
         }
-        @MainActor @objc func handleTwoFingerTap() { parent.onTwoFingerTap() }
 
         @MainActor @objc func handleLongPress(_ gr: UILongPressGestureRecognizer) {
             switch gr.state {

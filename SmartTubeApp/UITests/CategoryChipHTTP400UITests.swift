@@ -26,7 +26,6 @@ final class CategoryChipHTTP400UITests: XCTestCase {
         "History",
         "Playlists",
         "Channels",
-        "Shorts",
         "Music",
         "Gaming",
         "News",

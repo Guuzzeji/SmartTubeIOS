@@ -21,11 +21,6 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     public var isUpcoming: Bool
     public var isShort: Bool
     public var isMostRelevant: Bool = false
-    /// True only when the API response explicitly provided a portrait thumbnail
-    /// (i.e. from reelItemRenderer). False for Shorts detected via other signals
-    /// (ustreamerConfig, reelWatchEndpoint, etc.) whose portrait thumbnail slot
-    /// on YouTube's CDN returns a blank black image rather than a real thumb.
-    public var hasPortraitThumbnail: Bool
     public var watchProgress: Double?  // 0.0 – 1.0
     public var playlistId: String?
     public var playlistIndex: Int?
@@ -52,7 +47,7 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, channelTitle, channelId, description, thumbnailURL, duration
-        case viewCount, publishedAt, publishedTimeText, isLive, isUpcoming, isShort, hasPortraitThumbnail
+        case viewCount, publishedAt, publishedTimeText, isLive, isUpcoming, isShort
         case watchProgress, playlistId, playlistIndex, setVideoId, badges
         case notInterestedToken, dontLikeToken, hideChannelToken
         case deArrowTitle, deArrowThumbnailTimestamp
@@ -74,7 +69,6 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
         isUpcoming: Bool = false,
         isShort: Bool = false,
         isMostRelevant: Bool = false,
-        hasPortraitThumbnail: Bool = false,
         watchProgress: Double? = nil,
         playlistId: String? = nil,
         playlistIndex: Int? = nil,
@@ -98,7 +92,6 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
         self.isUpcoming = isUpcoming
         self.isShort = isShort
         self.isMostRelevant = isMostRelevant
-        self.hasPortraitThumbnail = hasPortraitThumbnail
         self.watchProgress = watchProgress
         self.playlistId = playlistId
         self.playlistIndex = playlistIndex
@@ -160,7 +153,7 @@ public extension Video {
     /// (#104). Deliberately just `watch?v=<id>` — no `si=` or other tracking query
     /// parameters — so this is the single place to check/fix if that ever regresses,
     /// instead of four separate `URL(string: "https://www.youtube.com/watch?v=...")`
-    /// literals across VideoCardView, ShortsCardView, TOSPlayerView, and
+    /// literals across VideoCardView, TOSPlayerView, and
     /// PlayerView+Overlays.
     var shareURL: URL? {
         URL(string: "https://www.youtube.com/watch?v=\(id)")
@@ -190,11 +183,5 @@ public extension Video {
     /// Fallbacks after `maxResThumbnailURL`: hq720 (1280×720, 16:9) → standard chain.
     var highResThumbnailFallbackURLs: [URL] {
         [URL(string: "https://i.ytimg.com/vi/\(id)/hq720.jpg")].compactMap { $0 } + thumbnailFallbackURLs
-    }
-
-    /// Portrait (9:16) thumbnail used for Shorts cards.
-    /// YouTube generates `oardefault.jpg` (360×640) for every Short.
-    var portraitThumbnailURL: URL? {
-        URL(string: "https://i.ytimg.com/vi/\(id)/oardefault.jpg")
     }
 }

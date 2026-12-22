@@ -101,7 +101,7 @@ public final class AuthService {
         tokenManager = TokenManager()
         loadFromKeychain()
         // UI-testing override: treat the session as signed-in so the home feed
-        // renders its full shelves (including the injected Shorts row) without
+        // renders its full shelves without
         // requiring real keychain credentials.
         if ProcessInfo.processInfo.arguments.contains("--uitesting-signed-in") {
             isSignedIn = true

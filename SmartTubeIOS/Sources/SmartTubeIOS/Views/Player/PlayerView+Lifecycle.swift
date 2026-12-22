@@ -123,7 +123,6 @@ extension PlayerView {
                             seekToastMessage = newMode == .fill ? "Fill" : "Fit"  // diagnostic: also set seekToast
                         }
                     },
-                    onTwoFingerTap: { vm.toggleStatsForNerds() },
                     onPanChanged: { dx in
                         guard !isTransitioning else { return }
                         if (dx < 0 && vm.hasNext) || (dx > 0 && vm.hasPrevious) {
@@ -251,13 +250,6 @@ extension PlayerView {
                     )
                     .transition(.opacity)
                     .animation(.easeInOut(duration: 0.25), value: vm.controlsVisible)
-                }
-
-                // Stats for Nerds overlay (toggled by two-finger tap)
-                if vm.statsForNerdsVisible {
-                    StatsForNerdsOverlay(snapshot: vm.statsSnapshot)
-                        .transition(.opacity)
-                        .animation(.easeInOut(duration: 0.2), value: vm.statsForNerdsVisible)
                 }
 
                 // Picker / sheet overlays — see PlayerView+Overlays.swift

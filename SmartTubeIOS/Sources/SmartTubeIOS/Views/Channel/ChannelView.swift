@@ -6,20 +6,11 @@ import SwiftUI
 // Displays channel info, subscriber count and a grid of recent uploads.
 // Mirrors the Android `ChannelFragment`.
 
-// MARK: - ChannelFilter
-
-private enum ChannelFilter: String, CaseIterable {
-    case all = "All"
-    case shorts = "Shorts"
-}
-
 public struct ChannelView: View {
     public let channelId: String
     @State private var vm = ChannelViewModel()
     @State private var selectedVideo: Video?
-    @State private var shortsPresentation: ShortsPresentation?
     @State private var channelDestination: ChannelDestination?
-    @State private var filter: ChannelFilter = .all
     @State private var isFollowedLocally = false
     @Environment(SettingsStore.self) private var store
     @Environment(AuthService.self) private var auth
@@ -54,9 +45,6 @@ public struct ChannelView: View {
             guard let channelId = note.userInfo?["channelId"] as? String, !channelId.isEmpty else { return }
             channelDestination = ChannelDestination(channelId: channelId)
         }
-        .fullScreenCover(item: $shortsPresentation) { target in
-            ShortsPlayerView(videos: target.videos, startIndex: target.startIndex, api: api)
-        }
         .alert("Error", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
             Button("Retry") { vm.load(channelId: channelId) }
             Button("Dismiss", role: .cancel) {}
@@ -90,23 +78,7 @@ public struct ChannelView: View {
                     channelHeader(channel)
                 }
 
-                // All / Shorts filter
-                Picker("Filter", selection: $filter) {
-                    ForEach(ChannelFilter.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 10)
-                .accessibilityIdentifier("channel.filterPicker")
-
-                let filtered = filteredVideos
-                if filter == .shorts {
-                    shortsGrid(filtered)
-                } else {
-                    videosGrid(filtered)
-                }
+                videosGrid(vm.videos)
 
                 if vm.isLoading {
                     ProgressView().frame(maxWidth: .infinity).padding()
@@ -115,15 +87,6 @@ public struct ChannelView: View {
         }
         .refreshable { vm.load(channelId: channelId) }
         .accessibilityIdentifier("channel.view")
-    }
-
-    // MARK: - Filtered data
-
-    private var filteredVideos: [Video] {
-        switch filter {
-        case .all: return vm.videos.filter { !store.settings.hideShorts || !$0.isShort }
-        case .shorts: return vm.shorts
-        }
     }
 
     // MARK: - Grid layouts
@@ -167,24 +130,6 @@ public struct ChannelView: View {
                 .padding()
             }
         }
-    }
-
-    private func shortsGrid(_ videos: [Video]) -> some View {
-        let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-        return LazyVGrid(columns: columns, spacing: 8) {
-            ForEach(videos) { video in
-                VideoCardView(video: video)
-                    .aspectRatio(9 / 16, contentMode: .fit)
-                    .onTapGesture { selectShort(video, from: videos) }
-            }
-        }
-        .padding(.horizontal)
-        .accessibilityIdentifier("channel.videoGrid")
-    }
-
-    private func selectShort(_ video: Video, from videos: [Video]) {
-        let idx = videos.firstIndex(where: { $0.id == video.id }) ?? 0
-        shortsPresentation = ShortsPresentation(videos: videos, startIndex: idx)
     }
 
     private func toggleSponsorBlockExclusion(for channel: Channel) {

@@ -67,12 +67,6 @@ public struct AppSettings: Codable {
     /// analytics domains are DNS-blocked). Read once at process launch like
     /// `disableLiquidGlass` above — takes effect on the *next* launch, not live.
     public var disableAnalytics: Bool
-    /// #126: SHA256 hex digest of the Settings-screen parental-control PIN (see
-    /// `SettingsPINHasher`). `nil` means no PIN is configured and Settings behaves as
-    /// today with no lock. Never stores the raw PIN.
-    public var settingsPINHash: String?
-    public var hideShorts: Bool
-    public var hideLiveShorts: Bool
     public var hideVideoPremieres: Bool
     /// When `true` (default), a per-device `visitorData` token is included in home-feed
     /// requests so YouTube tailors recommendations to this device.
@@ -123,7 +117,7 @@ public struct AppSettings: Codable {
     /// Mirrors Android's `SponsorBlockData.excludedChannels`.
     public var sponsorBlockExcludedChannels: [String: String]
     /// Channels hidden from the feed via "Don't Recommend Channel". Key = channelId, value = channel title.
-    /// Persists across sessions and syncs via iCloud when `iCloudSyncEnabled` is true.
+    /// Persists across sessions.
     public var blockedChannels: [String: String]
 
     /// Convenience: the set of categories whose action is not `.nothing`.
@@ -167,11 +161,6 @@ public struct AppSettings: Codable {
     /// Mirrors Android's `limitVideoCodec("avc1")` opt-in for devices with VP9/AV1
     /// decoder issues. Defaults to `false` (all codecs allowed).
     public var preferH264: Bool
-
-    // MARK: iCloud sync
-    /// When `true`, local user data (subscriptions, RSS feeds, video state, queue) is
-    /// synced to iCloud via `NSUbiquitousKeyValueStore`. Defaults to `false` (opt-in).
-    public var iCloudSyncEnabled: Bool
 
     // MARK: Experimental (macOS / iOS)
     /// When `true` on macOS, the YouTube IFrame-based TOS-compliant player is used
@@ -281,9 +270,6 @@ public struct AppSettings: Codable {
         hideWatchedThreshold = 0.9
         disableLiquidGlass = false
         disableAnalytics = false
-        settingsPINHash = nil
-        hideShorts = false
-        hideLiveShorts = false
         hideVideoPremieres = false
         perDeviceRecommendationsEnabled = true
         themeName = .system
@@ -315,7 +301,6 @@ public struct AppSettings: Codable {
         poTokenServiceURL = nil
         audioOnlyMode = false
         preferH264 = false
-        iCloudSyncEnabled = false
         useTOSPlayerOnMac = false
         settingsVersion = 1
     }
@@ -367,9 +352,6 @@ extension AppSettings {
         case hideWatchedThreshold
         case disableLiquidGlass
         case disableAnalytics
-        case settingsPINHash
-        case hideShorts
-        case hideLiveShorts
         case hideVideoPremieres
         case perDeviceRecommendationsEnabled
         case themeName
@@ -389,7 +371,6 @@ extension AppSettings {
         case poTokenServiceURL
         case audioOnlyMode
         case preferH264
-        case iCloudSyncEnabled
         case useTOSPlayerOnMac
     }
 
@@ -423,9 +404,6 @@ extension AppSettings {
             Double.self, forKey: .hideWatchedThreshold, default: d.hideWatchedThreshold)
         disableLiquidGlass = c.safeDecode(Bool.self, forKey: .disableLiquidGlass, default: d.disableLiquidGlass)
         disableAnalytics = c.safeDecode(Bool.self, forKey: .disableAnalytics, default: d.disableAnalytics)
-        settingsPINHash = c.safeDecode(String?.self, forKey: .settingsPINHash, default: d.settingsPINHash)
-        hideShorts = c.safeDecode(Bool.self, forKey: .hideShorts, default: d.hideShorts)
-        hideLiveShorts = c.safeDecode(Bool.self, forKey: .hideLiveShorts, default: d.hideLiveShorts)
         hideVideoPremieres = c.safeDecode(Bool.self, forKey: .hideVideoPremieres, default: d.hideVideoPremieres)
         perDeviceRecommendationsEnabled = c.safeDecode(
             Bool.self, forKey: .perDeviceRecommendationsEnabled, default: d.perDeviceRecommendationsEnabled)
@@ -442,8 +420,10 @@ extension AppSettings {
                 c.safeDecode(Int.self, forKey: .gridColumnsLandscape, default: d.gridColumnsLandscape),
                 columns.lowerBound),
             columns.upperBound)
+        // Decoded as raw strings so a removed section type (e.g. "shorts") is dropped, not fatal.
         enabledSections = c.safeDecode(
-            [BrowseSection.SectionType].self, forKey: .enabledSections, default: d.enabledSections)
+            [String].self, forKey: .enabledSections, default: d.enabledSections.map(\.rawValue)
+        ).compactMap(BrowseSection.SectionType.init(rawValue:))
         historyState = c.safeDecode(HistoryState.self, forKey: .historyState, default: d.historyState)
         sponsorBlockEnabled = c.safeDecode(Bool.self, forKey: .sponsorBlockEnabled, default: d.sponsorBlockEnabled)
         sponsorBlockActions = c.safeDecode(
@@ -462,7 +442,6 @@ extension AppSettings {
         poTokenServiceURL = c.safeDecode(URL?.self, forKey: .poTokenServiceURL, default: d.poTokenServiceURL)
         audioOnlyMode = c.safeDecode(Bool.self, forKey: .audioOnlyMode, default: d.audioOnlyMode)
         preferH264 = c.safeDecode(Bool.self, forKey: .preferH264, default: d.preferH264)
-        iCloudSyncEnabled = c.safeDecode(Bool.self, forKey: .iCloudSyncEnabled, default: d.iCloudSyncEnabled)
         useTOSPlayerOnMac = c.safeDecode(Bool.self, forKey: .useTOSPlayerOnMac, default: d.useTOSPlayerOnMac)
     }
 }

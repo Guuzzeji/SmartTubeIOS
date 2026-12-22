@@ -121,23 +121,6 @@ final class HomeFeedAndSettingsUITests: XCTestCase {
             "'Playback Speed' row must be visible in the Player section")
     }
 
-    func testHideShortsToggleToggles() {
-        openSettings()
-        let form = app.collectionViews.firstMatch
-        let toggle = form.switches["settings.hideShortsToggle"]
-        UITestHelpers.scrollUntilVisible(toggle, in: form)
-        XCTAssertTrue(
-            toggle.waitForExistence(timeout: 5),
-            "settings.hideShortsToggle must be present in the Interface section")
-        let before = toggle.value as? String
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
-        let after = toggle.value as? String
-        XCTAssertNotEqual(
-            before, after,
-            "Hide Shorts toggle value should change after tapping")
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
-    }
-
     func testVisibleSectionsNavigationLinkOpens() {
         openSettings()
         let form = app.collectionViews.firstMatch

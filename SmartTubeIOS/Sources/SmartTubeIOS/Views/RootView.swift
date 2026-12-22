@@ -102,7 +102,6 @@ struct MainTabView: View {
     @Environment(TOSPlayerStateStore.self) private var tosState
     @Environment(PlayerRouter.self) private var playerRouter
     @Environment(BrowseViewModel.self) private var browseVM
-    @State private var showSrcSwapSpike = false
 
     var body: some View {
         // Read these in body so SwiftUI's @Observable tracker registers the dependency.
@@ -165,17 +164,6 @@ struct MainTabView: View {
             selectedTab = .search
         }
         .onReceive(NotificationCenter.default.publisher(for: .activeChannelDidChange)) { _ in
-            selectedTab = .home
-        }
-        // App Intents / Spotlight (see AppEntry.handleOpenURL).
-        .onReceive(NotificationCenter.default.publisher(for: .smartTubeOpenSearch)) { note in
-            guard let query = note.userInfo?["query"] as? String else { return }
-            selectedTab = .search
-            searchVM.query = query
-            searchVM.search()
-        }
-        // HomeView picks the section itself (it owns the chip selection).
-        .onReceive(NotificationCenter.default.publisher(for: .smartTubeOpenSection)) { _ in
             selectedTab = .home
         }
         // Reserve vertical space so scrollable tab content is not hidden under the
@@ -280,14 +268,6 @@ struct MainTabView: View {
                     Color.clear.frame(width: 44, height: 44)
                 }
                 .accessibilityIdentifier("uitesting.reopenDeeplinkVideoButton")
-            }
-        }
-        .fullScreenCover(isPresented: $showSrcSwapSpike) {
-            ShortsEmbedSrcSwapSpikeView()
-        }
-        .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("--uitesting-shorts-srcswap-spike") {
-                showSrcSwapSpike = true
             }
         }
     }

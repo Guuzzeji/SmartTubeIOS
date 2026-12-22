@@ -1,17 +1,6 @@
 import SmartTubeIOSCore
 import SwiftUI
 
-// MARK: - ShortsPresentation
-//
-// Shared Identifiable wrapper used by BrowseView and ChannelView to present
-// ShortsPlayerView via .fullScreenCover(item:).
-
-struct ShortsPresentation: Identifiable {
-    let id = UUID()
-    let videos: [Video]
-    let startIndex: Int
-}
-
 // MARK: - ChannelDestination
 //
 // Identifiable wrapper used to drive navigationDestination(item:) for channel navigation

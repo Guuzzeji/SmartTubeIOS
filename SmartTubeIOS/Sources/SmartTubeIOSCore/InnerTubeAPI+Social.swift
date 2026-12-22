@@ -292,7 +292,7 @@ extension InnerTubeAPI {
         tubeLog.notice(
             "[parseRelatedVideos] found=\(videos.count, privacy: .public) rendererKeys=\(rendererKeysFound.sorted().joined(separator: ","), privacy: .public)"
         )
-        return Array(videos.prefix(25))
+        return Array(videos.filter { !$0.isShort }.prefix(25))
     }
 
     /// Parses video chapters from a `/next` response.

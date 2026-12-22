@@ -86,11 +86,11 @@ public struct HomeWidgetStore: Sendable {
 
     // MARK: Writing (app)
 
-    /// The videos the widget shows: what the Home page shows, minus Shorts (portrait, and
-    /// hidden when the user hides them), upcoming premieres and duplicates.
+    /// The videos the widget shows: what the Home page shows, minus upcoming premieres
+    /// and duplicates.
     public static func widgetVideos(from videos: [Video]) -> [Video] {
         var seen = Set<String>()
-        return videos.filter { !$0.isShort && !$0.isUpcoming && seen.insert($0.id).inserted }
+        return videos.filter { !$0.isUpcoming && seen.insert($0.id).inserted }
             .prefix(maxItems)
             .map { $0 }
     }

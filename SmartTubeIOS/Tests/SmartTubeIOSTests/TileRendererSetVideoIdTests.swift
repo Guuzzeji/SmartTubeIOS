@@ -55,27 +55,6 @@ struct TileRendererSetVideoIdTests {
         #expect(video.setVideoId == "TOKEN123")
     }
 
-    @Test("extracts setVideoId from reelWatchEndpoint.playlistSetVideoId for Shorts tiles")
-    func extractsFromReelWatchEndpoint() async throws {
-        let tile: [String: Any] = [
-            "contentType": "TILE_CONTENT_TYPE_REEL",
-            "onSelectCommand": [
-                "reelWatchEndpoint": [
-                    "videoId": "reelvidid",
-                    "playlistSetVideoId": "TOKEN456",
-                ]
-            ],
-            "metadata": [
-                "tileMetadataRenderer": ["title": ["simpleText": "Test Short"]]
-            ],
-        ]
-        let response = makeTileRendererResponse(tile)
-        let api = InnerTubeAPI()
-        let group = try await api.parseVideoGroupForTesting(response, title: nil)
-        let video = try #require(group.videos.first)
-        #expect(video.setVideoId == "TOKEN456")
-    }
-
     @Test("nil when the watch endpoint has no playlistSetVideoId (regular feeds, not a playlist)")
     func nilWhenNoPlaylistContext() async throws {
         let tile: [String: Any] = [

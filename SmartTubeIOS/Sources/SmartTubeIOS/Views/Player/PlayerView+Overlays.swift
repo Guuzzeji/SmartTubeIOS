@@ -163,7 +163,6 @@ extension PlayerView {
             moreMenuAudioTrackRow
             moreMenuDescriptionRow
             moreMenuCommentsRow
-            moreMenuStatsForNerdsRow
             moreMenuCancelRow
         }
         .frame(maxWidth: .infinity)
@@ -553,29 +552,6 @@ extension PlayerView {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .accessibilityIdentifier("player.moreMenu.commentsRow")
-        Divider()
-    }
-
-    @ViewBuilder private var moreMenuStatsForNerdsRow: some View {
-        Button {
-            vm.toggleStatsForNerds()
-            showMoreMenu = false
-        } label: {
-            HStack {
-                Label("Stats for Nerds", systemImage: "chart.bar.xaxis")
-                Spacer()
-                if vm.statsForNerdsVisible {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color.accentColor)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .accessibilityIdentifier("player.moreMenu.statsForNerds")
         Divider()
     }
 

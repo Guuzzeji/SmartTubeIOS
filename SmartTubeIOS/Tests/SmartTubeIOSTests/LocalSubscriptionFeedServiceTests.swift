@@ -152,10 +152,10 @@ struct LocalSubscriptionFeedServiceTests {
         #expect(videos.last?.id == "vid-new")
     }
 
-    // MARK: - Shorts RSS enrichment
+    // MARK: - Shorts RSS filtering
 
-    @Test("RSS: video appearing in Shorts playlist feed is marked isShort = true")
-    func rssShortMarkedWhenAppearsInShortsPlaylistFeed() async {
+    @Test("RSS: video appearing in Shorts playlist feed is dropped")
+    func rssShortDroppedWhenAppearsInShortsPlaylistFeed() async {
         let channelId = "UCtest1111111111111111111"
         let store = makeStore()
         let cache = makeCache()
@@ -172,13 +172,10 @@ struct LocalSubscriptionFeedServiceTests {
         defer { RouterURLProtocol.routes = [:] }
         let videos = await service.fetchFeed(store: store, cache: cache, api: api)
 
-        let vid1 = videos.first(where: { $0.id == "vid1" })
-        let vid2 = videos.first(where: { $0.id == "vid2" })
-        #expect(vid1?.isShort == false, "vid1 should not be marked as Short")
-        #expect(vid2?.isShort == true, "vid2 appears in Shorts feed — should be marked isShort")
+        #expect(videos.map(\.id) == ["vid1"], "vid2 appears in Shorts feed — should be dropped")
     }
 
-    @Test("RSS: nil Shorts playlist feed does not crash and leaves isShort unchanged")
+    @Test("RSS: nil Shorts playlist feed does not crash and drops nothing")
     func rssShortNilShortsPlaylistDoesNotCrash() async {
         let channelId = "UCtest2222222222222222222"
         let store = makeStore()
@@ -194,7 +191,7 @@ struct LocalSubscriptionFeedServiceTests {
         defer { RouterURLProtocol.routes = [:] }
         let videos = await service.fetchFeed(store: store, cache: cache, api: api)
 
-        #expect(videos.allSatisfy { !$0.isShort }, "No video should be marked isShort when Shorts feed is unavailable")
+        #expect(videos.count == 2, "No video should be dropped when Shorts feed is unavailable")
     }
 
     // MARK: - RSS XML builder

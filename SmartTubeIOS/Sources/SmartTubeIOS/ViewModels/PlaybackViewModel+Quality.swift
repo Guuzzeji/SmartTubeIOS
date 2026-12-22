@@ -20,7 +20,6 @@ extension PlaybackViewModel {
         // Refresh Stats for Nerds immediately so the overlay shows the new quality
         // without waiting for the next periodic-observer tick (which may not fire
         // while the player is loading the replacement item).
-        if statsForNerdsVisible { updateStatsSnapshot() }
     }
 
     /// Quality cap for recovery/stream-selection paths: the per-video pick when

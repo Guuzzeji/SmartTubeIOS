@@ -45,7 +45,7 @@ public enum YouTubeRSS {
 
     /// Converts a YouTube channel ID ("UCxxxx") to its Shorts playlist ID ("UUSHxxxx").
     /// NOTE: This is undocumented YouTube behaviour — treat as best-effort. If YouTube
-    /// changes the prefix, the Shorts feed returns empty/nil and enrichment is skipped.
+    /// changes the prefix, the Shorts feed returns empty/nil and no Shorts are dropped.
     public static func shortsPlaylistId(from channelId: String) -> String {
         guard channelId.hasPrefix("UC") else { return channelId }
         return "UUSH" + channelId.dropFirst(2)

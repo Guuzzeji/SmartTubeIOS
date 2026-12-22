@@ -174,57 +174,8 @@ final class ChannelViewUITests: XCTestCase {
         }
     }
 
-    func testChannelFilterPickerVisible() throws {
-        try openChannelViaDeeplink()
-        let picker = app.segmentedControls["channel.filterPicker"]
-        guard picker.waitForExistence(timeout: 10) else {
-            try captureAndSkip(
-                "channel.filterPicker did not appear — network unavailable or channel slow to load", in: app)
-        }
-    }
-
-    func testShortsFilterSwitchesContent() throws {
-        try openChannelViaDeeplink()
-        guard UITestHelpers.waitForVideoCards(in: app, timeout: 20) != nil else {
-            try captureAndSkip("No video cards — channel may be empty", in: app)
-        }
-        let picker = app.segmentedControls["channel.filterPicker"]
-        guard picker.waitForExistence(timeout: 10) else {
-            try captureAndSkip("channel.filterPicker not found", in: app)
-        }
-        picker.buttons["Shorts"].tap()
-        // After switching to Shorts, the grid should either show content or be empty.
-        // Key requirement: no crash.
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertEqual(app.state, .runningForeground, "App should not crash when switching to Shorts filter")
-    }
-
-    func testAllFilterRestoresFeed() throws {
-        try openChannelViaDeeplink()
-        guard UITestHelpers.waitForVideoCards(in: app, timeout: 20) != nil else {
-            try captureAndSkip("No video cards", in: app)
-        }
-        let picker = app.segmentedControls["channel.filterPicker"]
-        guard picker.waitForExistence(timeout: 10) else {
-            try captureAndSkip("channel.filterPicker not found", in: app)
-        }
-        picker.buttons["Shorts"].tap()
-        Thread.sleep(forTimeInterval: 1)
-        picker.buttons["All"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        guard let _ = UITestHelpers.waitForVideoCards(in: app, timeout: 10) else {
-            try captureAndSkip("No video cards after switching back to All — channel may only have Shorts", in: app)
-        }
-    }
-
     func testTappingVideoFromChannelOpensPlayer() throws {
         try openChannelViaDeeplink()
-        // A previous test may have left the filter on Shorts; tap All to ensure
-        // regular video cards are visible before trying to open the player.
-        let picker = app.segmentedControls["channel.filterPicker"]
-        if picker.waitForExistence(timeout: 10) {
-            picker.buttons["All"].tap()
-        }
         guard let firstCard = UITestHelpers.waitForVideoCards(in: app, timeout: 20) else {
             try captureAndSkip("No video cards in channel", in: app)
         }

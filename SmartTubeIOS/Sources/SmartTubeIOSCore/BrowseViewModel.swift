@@ -40,9 +40,6 @@ public final class BrowseViewModel {
     public var error: Error?
     /// True when the current section requires authentication and the user is not signed in.
     public private(set) var isAuthRequired: Bool = false
-    /// Shorts fetched from FEshorts for the Recommended section.
-    /// Always empty for all other sections.
-    public private(set) var recommendedShortsVideos: [Video] = []
     /// Keeps track of Most Relevant shelf videos
     public private(set) var mostRelevantVideos: [Video] = []
     /// Timestamp of the last successful content fetch for the current section.
@@ -64,10 +61,6 @@ public final class BrowseViewModel {
     private var enrichTask: Task<Void, Never>?
     /// When `false`, the History section returns empty content rather than fetching from YouTube.
     private var historyEnabled: Bool = true
-    /// Counts consecutive pages fetched for the Shorts chip that produced 0 new unique videos
-    /// (all results were already in the list). After 3 consecutive empty pages we clear the
-    /// nextPageToken so the scroll-trigger sentinel cannot loop forever on a sparse result set.
-    private var consecutiveEmptyShortPages: Int = 0
     /// True when the Recommended section fell back to a `/search?q=popular` result
     /// because the unauthenticated `/browse` home feed returned 0 videos.
     /// In this mode, pagination must also go through `/search` (not `/browse`).
@@ -205,9 +198,7 @@ public final class BrowseViewModel {
         if refresh {
             videoGroups = []
             subscribedChannels = []
-            recommendedShortsVideos = []
             loadedAt = nil
-            consecutiveEmptyShortPages = 0
             enrichTask?.cancel()
             enrichTask = nil
         }
@@ -250,10 +241,10 @@ public final class BrowseViewModel {
     }
 
     public func loadMoreIfNeeded(lastVideo: Video) {
-        // Use `contains` instead of `==` on the raw last video: when "Hide Shorts" is on,
-        // the caller's last visible video may not be the raw last video (the raw last video
-        // might be a Short that was filtered out). The user has reached the end of filtered
-        // content as long as their last visible video appears anywhere in the last raw group.
+        // Use `contains` instead of `==` on the raw last video: the caller's last visible
+        // video may not be the raw last video (e.g. hidden watched videos). The user has
+        // reached the end of filtered content as long as their last visible video appears
+        // anywhere in the last raw group.
         guard let lastGroup = videoGroups.last,
             lastGroup.videos.contains(where: { $0.id == lastVideo.id }),
             lastGroup.nextPageToken != nil,
@@ -407,23 +398,7 @@ public final class BrowseViewModel {
                 break
             }
             let group = try await api.fetchHome()
-            // Fetch Shorts in parallel: dedicated search + subs feed.
-            // FEshorts browseId is deprecated (HTTP 400). The subs TV-browse
-            // (tileRenderer, ustreamerConfig "GgIIBQ==") is the most reliable
-            // source of many Shorts — mirrors HomeViewModel.homeShortsVideos.
-            async let shortsFetch: VideoGroup? = try? api.fetchShorts()
-            async let subsFetch: VideoGroup? = try? api.fetchSubscriptions()
-            let (shortsGroup, subsGroup) = await (shortsFetch, subsFetch)
             if !Task.isCancelled {
-                let searchShorts = shortsGroup?.videos ?? []
-                let subsShorts = (subsGroup?.videos ?? []).filter { $0.isShort }
-                let homeShorts = group.videos.filter { $0.isShort }
-                var seen = Set<String>()
-                recommendedShortsVideos = (searchShorts + subsShorts + homeShorts)
-                    .filter { seen.insert($0.id).inserted }
-                browseLog.notice(
-                    "Recommended: \(recommendedShortsVideos.count) shorts (search=\(searchShorts.count) subs=\(subsShorts.count) home=\(homeShorts.count))"
-                )
                 if group.videos.isEmpty {
                     isAuthRequired = true
                     recommendedUsesSearchFallback = true
@@ -450,7 +425,7 @@ public final class BrowseViewModel {
                     isAuthRequired = group.videos.isEmpty
                     mostRelevantVideos = group.videos.filter(\.isMostRelevant)
                     let initialLoad = group.videos.map {
-                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant),isShort=\($0.isShort)"
+                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant)"
                     }
                     browseLog.debug("fetchSectionBody fetchSubscriptions initialLoad=\(initialLoad)")
                     let hideMostRelevantSection = settingsProvider?.hideMostRelevantSection ?? false
@@ -537,10 +512,6 @@ public final class BrowseViewModel {
                     videoGroups = []
                 }
             }
-
-        case .shorts:
-            let group = try await api.fetchShorts()
-            if !Task.isCancelled { videoGroups = group.videos.isEmpty ? [] : [group] }
 
         case .music:
             let group = try await api.fetchMusic()
@@ -682,7 +653,7 @@ public final class BrowseViewModel {
                     browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
                 } else {
                     let subs = group.videos.map {
-                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant),isShort=\($0.isShort)"
+                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant)"
                     }
                     browseLog.notice(
                         "fetchNextPage success: section=\(section.title) newVideos=\(subs) nextToken=\(group.nextPageToken != nil)"
@@ -722,51 +693,21 @@ public final class BrowseViewModel {
                         "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
                     )
                     mergeIntoFirstGroup(group)
-                    // Auto-chain: when every video on this page is a Short, the view's
-                    // .onAppear sentinel won't re-fire (the visible filtered list doesn't
-                    // grow). Immediately fetch the next page so history keeps loading.
+                    // Auto-chain: when this page is empty (e.g. it held only Shorts, which the
+                    // parser drops), the view's .onAppear sentinel won't re-fire. Immediately
+                    // fetch the next page so history keeps loading.
                     if autoChainDepth < 5,
-                        group.videos.allSatisfy(\.isShort),
+                        group.videos.isEmpty,
                         group.nextPageToken != nil
                     {
                         browseLog.notice(
-                            "fetchNextPage auto-chain (all-Shorts page): section=\(section.title) depth=\(autoChainDepth)"
+                            "fetchNextPage auto-chain (empty page): section=\(section.title) depth=\(autoChainDepth)"
                         )
                         await fetchNextPage(for: section, autoChainDepth: autoChainDepth + 1)
                     }
                 }
             case .channels:
                 break  // channel list doesn't paginate via videoGroups
-            case .shorts:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchShortsMore(continuationToken: token)
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    let before = videoGroups.first?.videos.count ?? 0
-                    mergeIntoFirstGroup(group)
-                    let after = videoGroups.first?.videos.count ?? 0
-                    let added = after - before
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(added) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    if added == 0 {
-                        consecutiveEmptyShortPages += 1
-                        browseLog.notice("fetchNextPage: Shorts empty page #\(consecutiveEmptyShortPages)")
-                        if consecutiveEmptyShortPages >= 3 {
-                            // API is cycling through already-seen or empty results.
-                            // Clear the token so the scroll-trigger sentinel stops looping.
-                            browseLog.notice(
-                                "fetchNextPage: clearing Shorts token after \(consecutiveEmptyShortPages) consecutive empty pages"
-                            )
-                            videoGroups[0].nextPageToken = nil
-                            consecutiveEmptyShortPages = 0
-                        }
-                    } else {
-                        consecutiveEmptyShortPages = 0
-                    }
-                }
             case .music:
                 let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
                     try await api.fetchMusic()

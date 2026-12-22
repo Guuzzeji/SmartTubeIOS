@@ -10,7 +10,7 @@ private let swipeLog = Logger(subsystem: "com.void.smarttube.app", category: "TO
 // mirrors PlayerSwipeGestureOverlay's left/right behaviour for the AVPlayer
 // pipeline (PlayerView+AVLayer.swift: left → playNext(), right → playPrevious()).
 //
-// Reuses PassthroughGestureView (SwipeGestureOverlay.swift) so the pan gesture
+// Uses PassthroughGestureView (below) so the pan gesture
 // recognizer is re-homed onto the window and never blocks touches to the
 // WKWebView's own controls. To avoid stealing YouTube's native bottom
 // scrubber/control-bar drag (which also uses horizontal pans for seeking),
@@ -168,6 +168,28 @@ struct TOSSwipeNavigationOverlay: UIViewRepresentable {
                 onEdgeSwipeExit()
             } else {
                 parent.onSwipeRight()
+            }
+        }
+    }
+}
+
+/// A fully click-through view: `hitTest` always returns `nil` so it never becomes
+/// the hit-tested view, and its `managedGestureRecognizers` are moved onto the
+/// window (rather than kept on this view) once it's installed, so they still
+/// receive touches that hit-test to a sibling view below.
+final class PassthroughGestureView: UIView {
+    var managedGestureRecognizers: [UIGestureRecognizer] = []
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        for gr in managedGestureRecognizers {
+            if let currentView = gr.view, currentView !== window {
+                currentView.removeGestureRecognizer(gr)
+            }
+            if let window, gr.view !== window {
+                window.addGestureRecognizer(gr)
             }
         }
     }

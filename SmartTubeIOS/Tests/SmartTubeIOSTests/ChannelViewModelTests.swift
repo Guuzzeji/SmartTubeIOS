@@ -16,8 +16,8 @@ struct ChannelViewModelTests {
 
     private struct FetchFailure: Error {}
 
-    private func video(_ id: String, isShort: Bool = false) -> Video {
-        Video(id: id, title: "Video \(id)", channelTitle: "Channel", isShort: isShort)
+    private func video(_ id: String) -> Video {
+        Video(id: id, title: "Video \(id)", channelTitle: "Channel")
     }
 
     private func loadedVM(
@@ -71,16 +71,6 @@ struct ChannelViewModelTests {
             "The per-shelf Home token returns no videos and must not be sent")
     }
 
-    @Test("Shorts from the Home shelf land in shorts, not in the paged video list")
-    func shortsComeFromHome() async {
-        let (vm, _) = await loadedVM(
-            home: [video("homeShort1", isShort: true), video("homeVideo1")],
-            videosTab: VideoGroup(title: "V", videos: [video("grid1")], nextPageToken: "grid_p2"))
-
-        #expect(vm.shorts.map(\.id) == ["homeShort1"])
-        #expect(vm.videos.map(\.id) == ["grid1"])
-    }
-
     @Test("An empty Videos tab falls back to the Home videos")
     func emptyVideosTabFallsBackToHome() async {
         let (vm, _) = await loadedVM(
@@ -92,11 +82,10 @@ struct ChannelViewModelTests {
     @Test("A failing Videos tab still shows the Home page and does not raise an error")
     func failingVideosTabFallsBackToHome() async {
         let (vm, _) = await loadedVM(
-            home: [video("homeVideo1"), video("homeShort1", isShort: true)],
+            home: [video("homeVideo1"), video("homeVideo2")],
             videosTab: VideoGroup(title: "V", videos: []), videosTabError: FetchFailure())
 
-        #expect(vm.videos.map(\.id) == ["homeVideo1", "homeShort1"])
-        #expect(vm.shorts.map(\.id) == ["homeShort1"])
+        #expect(vm.videos.map(\.id) == ["homeVideo1", "homeVideo2"])
         #expect(vm.error == nil)
     }
 }

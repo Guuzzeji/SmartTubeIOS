@@ -74,7 +74,6 @@ struct AppSettingsMigrationTests {
         #expect(settings.controlsHideTimeout == 6)
         #expect(settings.videoGravityMode == .fill)
         #expect(settings.loopEnabled == true)
-        #expect(settings.hideShorts == true)
         #expect(settings.themeName == .dark)
         #expect(settings.historyState == .disabled)
         #expect(settings.sponsorBlockEnabled == false)
@@ -82,7 +81,6 @@ struct AppSettingsMigrationTests {
         #expect(settings.deArrowEnabled == true)
         #expect(settings.audioOnlyMode == true)
         #expect(settings.preferH264 == true)
-        #expect(settings.iCloudSyncEnabled == true)
 
         // Missing field must decode to 0 (the pre-migration sentinel)
         #expect(
@@ -161,12 +159,10 @@ struct AppSettingsMigrationTests {
         original.seekForwardSeconds = 60
         original.controlsHideTimeout = 8
         original.videoGravityMode = .fill
-        original.hideShorts = true
         original.themeName = .dark
         original.historyState = .disabled
         original.sponsorBlockEnabled = false
         original.deArrowEnabled = true
-        original.iCloudSyncEnabled = true
         original.settingsVersion = 1
 
         let encoded = try JSONEncoder().encode(original)
@@ -181,12 +177,10 @@ struct AppSettingsMigrationTests {
         #expect(decoded.seekForwardSeconds == original.seekForwardSeconds)
         #expect(decoded.controlsHideTimeout == original.controlsHideTimeout)
         #expect(decoded.videoGravityMode == original.videoGravityMode)
-        #expect(decoded.hideShorts == original.hideShorts)
         #expect(decoded.themeName == original.themeName)
         #expect(decoded.historyState == original.historyState)
         #expect(decoded.sponsorBlockEnabled == original.sponsorBlockEnabled)
         #expect(decoded.deArrowEnabled == original.deArrowEnabled)
-        #expect(decoded.iCloudSyncEnabled == original.iCloudSyncEnabled)
         #expect(decoded.settingsVersion == original.settingsVersion)
     }
 

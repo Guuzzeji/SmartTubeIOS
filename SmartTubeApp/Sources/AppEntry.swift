@@ -1,4 +1,3 @@
-import CoreSpotlight
 import FirebaseCore
 import FirebaseCrashlytics
 import SmartTubeIOS
@@ -77,8 +76,6 @@ struct AppEntry: App {
             ))
         // Task #353: keep the Home Screen widget's snapshot in step with the Home page.
         HomeWidgetPublisher.attach(to: browseViewModel)
-        // Player-control App Intents (play/pause, skip, next) act on these stores.
-        PlayerRemote.attach(playerState: playerStateStore, tosState: tosPlayerStateStore)
 
         // --uitesting-force-stream-method=<method>: restricts exhaustiveRetry to a
         // single named stream-fetching client.  Written here (main thread, before any
@@ -93,27 +90,6 @@ struct AppEntry: App {
         }
     }
 
-    /// When launched with `--uitesting-shorts` the app skips the full navigation
-    /// stack and presents ShortsPlayerView directly with three stub videos so
-    /// XCUITest can exercise swipe-up / swipe-down navigation without a network
-    /// call or sign-in state.
-    private var isShortsUITesting: Bool {
-        ProcessInfo.processInfo.arguments.contains("--uitesting-shorts")
-    }
-
-    /// When launched with `--uitesting-enable-shorts`, ensure the Shorts section
-    /// is present in `enabledSections` so Shorts chip tests can run without
-    /// requiring the user to manually toggle it in Settings.
-    private func enableShortsIfNeeded() {
-        guard ProcessInfo.processInfo.arguments.contains("--uitesting-enable-shorts") else { return }
-        if !settingsStore.settings.enabledSections.contains(.shorts) {
-            let ordered = BrowseSection.allSections
-                .filter { settingsStore.settings.enabledSections.contains($0.type) || $0.type == .shorts }
-                .map(\.type)
-            settingsStore.settings.enabledSections = ordered
-        }
-    }
-
     /// When launched with `--uitesting-sign-out`, clears the in-memory auth session
     /// so UI tests can verify signed-out UI on a simulator with a real account stored
     /// in the keychain. Keychain credentials are preserved and will be used again on
@@ -125,98 +101,70 @@ struct AppEntry: App {
 
     var body: some Scene {
         WindowGroup {
-            if isShortsUITesting {
-                ShortsPlayerView(videos: AppEntry.shortsForUITesting(), startIndex: 0, api: api)
-                    .environment(authService)
-                    .environment(settingsStore)
-                    .environment(\.innerTubeAPI, api)
-                    .environment(playerStateStore)
-            } else {
-                RootView()
-                    .environment(authService)
-                    .environment(browseViewModel)
-                    .environment(settingsStore)
-                    .environment(\.innerTubeAPI, api)
-                    .environment(playerStateStore)
-                    .environment(tosPlayerStateStore)
-                    .environment(playerRouter)
-                    .onChange(of: authService.accessToken, initial: true) { _, newToken in
-                        playerStateStore.vm.updateAuthToken(newToken)
-                        Task {
-                            await api.setAuthToken(newToken)
-                            await browseViewModel.updateAuthToken(newToken)
+            RootView()
+                .environment(authService)
+                .environment(browseViewModel)
+                .environment(settingsStore)
+                .environment(\.innerTubeAPI, api)
+                .environment(playerStateStore)
+                .environment(tosPlayerStateStore)
+                .environment(playerRouter)
+                .onChange(of: authService.accessToken, initial: true) { _, newToken in
+                    playerStateStore.vm.updateAuthToken(newToken)
+                    Task {
+                        await api.setAuthToken(newToken)
+                        await browseViewModel.updateAuthToken(newToken)
+                    }
+                }
+                .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
+                    playerStateStore.vm.updateSAPISID(newSapisid)
+                    Task { await api.setSAPISID(newSapisid) }
+                }
+                .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
+                    browseViewModel.configureSections(newSections)
+                }
+                .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
+                    browseViewModel.updateHistoryEnabled(newState == .enabled)
+                }
+                .onChange(of: settingsStore.settings.perDeviceRecommendationsEnabled) { _, enabled in
+                    Task {
+                        if !enabled { await api.resetVisitorData() }
+                        browseViewModel.loadContent(refresh: true, source: "perDeviceRecommendationsChanged")
+                    }
+                }
+                .onOpenURL { url in handleOpenURL(url) }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase == .active {
+                        consumePendingVideoID()
+                        consumePendingVideoFromLaunchArgs()
+                        consumeDeepLinkFromLaunchArgs()
+                        consumeChannelDeepLinkFromLaunchArgs()
+                        consumeQueueInjectFromLaunchArgs()
+                        consumeBotGuardProbeFromLaunchArgs()
+                        authService.handleForeground()
+                        browseViewModel.refreshIfStale()
+                        consumePendingRSSFeedURL()
+                        consumePendingWatchLaterID()
+                        consumePendingQueueVideoID()
+                        if playerStateStore.presentation == .miniPlayer {
+                            playerStateStore.vm.handleForeground()
+                        }
+                    } else if phase == .background {
+                        if playerStateStore.presentation == .miniPlayer {
+                            playerStateStore.vm.handleBackground()
                         }
                     }
-                    .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
-                        playerStateStore.vm.updateSAPISID(newSapisid)
-                        Task { await api.setSAPISID(newSapisid) }
-                    }
-                    .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
-                        browseViewModel.configureSections(newSections)
-                    }
-                    .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
-                        browseViewModel.updateHistoryEnabled(newState == .enabled)
-                    }
-                    .onChange(of: settingsStore.settings.perDeviceRecommendationsEnabled) { _, enabled in
-                        Task {
-                            if !enabled { await api.resetVisitorData() }
-                            browseViewModel.loadContent(refresh: true, source: "perDeviceRecommendationsChanged")
-                        }
-                    }
-                    .onOpenURL { url in handleOpenURL(url) }
-                    // Spotlight: tapping a video or channel result opens it.
-                    .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                        guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-                            let route = SpotlightIndexer.route(forIdentifier: id)
-                        else { return }
-                        handleOpenURL(route.url)
-                    }
-                    // Spotlight: recently watched videos (removed when history is off or cleared)
-                    // and subscribed channels (removed on sign-out).
-                    .onChange(of: LocalWatchHistoryStore.shared.entries.map(\.video.id), initial: true) { _, _ in
-                        syncSpotlightHistory()
-                    }
-                    .onChange(of: settingsStore.settings.historyState) { _, _ in syncSpotlightHistory() }
-                    .onChange(of: browseViewModel.subscribedChannels) { _, channels in
-                        if !channels.isEmpty { SpotlightIndexer.shared.syncChannels(channels) }
-                    }
-                    .onChange(of: authService.isSignedIn) { _, signedIn in
-                        if !signedIn { SpotlightIndexer.shared.syncChannels([]) }
-                    }
-                    .onChange(of: scenePhase, initial: true) { _, phase in
-                        if phase == .active {
-                            consumePendingVideoID()
-                            consumePendingVideoFromLaunchArgs()
-                            consumeDeepLinkFromLaunchArgs()
-                            consumeChannelDeepLinkFromLaunchArgs()
-                            consumeQueueInjectFromLaunchArgs()
-                            consumeBotGuardProbeFromLaunchArgs()
-                            authService.handleForeground()
-                            browseViewModel.refreshIfStale()
-                            consumePendingRSSFeedURL()
-                            consumePendingWatchLaterID()
-                            consumePendingQueueVideoID()
-                            if playerStateStore.presentation == .miniPlayer {
-                                playerStateStore.vm.handleForeground()
-                            }
-                        } else if phase == .background {
-                            if playerStateStore.presentation == .miniPlayer {
-                                playerStateStore.vm.handleBackground()
-                            }
-                        }
-                    }
-                    .onAppear {
-                        enableShortsIfNeeded()
-                        signOutIfNeeded()
-                    }
-                    .alert(item: $watchLaterAlert) { item in
-                        Alert(
-                            title: Text(item.title),
-                            message: Text(item.message),
-                            dismissButton: .default(Text("OK"))
-                        )
-                    }
-            }
+                }
+                .onAppear {
+                    signOutIfNeeded()
+                }
+                .alert(item: $watchLaterAlert) { item in
+                    Alert(
+                        title: Text(item.title),
+                        message: Text(item.message),
+                        dismissButton: .default(Text("OK"))
+                    )
+                }
         }
     }
 
@@ -225,51 +173,15 @@ struct AppEntry: App {
     @MainActor
     private func handleOpenURL(_ url: URL) {
         // smarttube://video/ID and smarttube://watch?v=ID come from the Share Extension, the
-        // widget and hand-built links (#84); the other routes from App Intents and Spotlight.
-        // See SmartTubeRoute for the full list.
-        guard let route = SmartTubeRoute(url: url) else { return }
+        // widget and hand-built links (#84).
+        guard let videoID = SmartTubeURLScheme.videoID(from: url) else { return }
         os.Logger(subsystem: "com.void.smarttube.app", category: "DeepLink")
             .notice("handleOpenURL \(url.absoluteString, privacy: .public)")
-        switch route {
-        case .video(let videoID):
-            // Use video ID as placeholder title during UI testing so player.titleLabel
-            // has non-empty text and is visible to XCTest in the AX tree from the moment
-            // the player opens, before the API call returns the real title.
-            let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
-            openVideo(Video(id: videoID, title: isUITesting ? videoID : "", channelTitle: ""))
-        case .channel(let channelID):
-            leaveFullScreenPlayer()
-            NotificationCenter.default.post(
-                name: Notification.Name("com.smarttube.openChannel"), object: nil,
-                userInfo: ["channelId": channelID, "channelTitle": ""])
-        case .search(let query):
-            leaveFullScreenPlayer()
-            NotificationCenter.default.post(name: .smartTubeOpenSearch, object: nil, userInfo: ["query": query])
-        case .section(let type):
-            leaveFullScreenPlayer()
-            NotificationCenter.default.post(
-                name: .smartTubeOpenSection, object: nil, userInfo: ["section": type.rawValue])
-        case .playWatchLater:
-            Task { @MainActor in
-                // Needs a signed-in account; otherwise show the Watch Later section, which
-                // explains that.
-                guard let first = try? await api.fetchPlaylistVideos(playlistId: "WL").videos.first else {
-                    handleOpenURL(SmartTubeRoute.section(.watchLater).url)
-                    return
-                }
-                var video = first
-                video.playlistId = "WL"
-                video.playlistIndex = 0
-                openVideo(video)
-            }
-        case .continueWatching:
-            // The player resumes from the saved position (VideoStateStore).
-            if let last = LocalWatchHistoryStore.shared.videos.first {
-                openVideo(last)
-            } else {
-                handleOpenURL(SmartTubeRoute.section(.history).url)
-            }
-        }
+        // Use video ID as placeholder title during UI testing so player.titleLabel
+        // has non-empty text and is visible to XCTest in the AX tree from the moment
+        // the player opens, before the API call returns the real title.
+        let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
+        openVideo(Video(id: videoID, title: isUITesting ? videoID : "", channelTitle: ""))
     }
 
     @MainActor
@@ -292,20 +204,6 @@ struct AppEntry: App {
             defaults.removeObject(forKey: Self.pendingKey)
             defaults.synchronize()
         }
-    }
-
-    @MainActor
-    private func syncSpotlightHistory() {
-        let enabled = settingsStore.settings.historyState == .enabled
-        SpotlightIndexer.shared.syncHistory(enabled ? LocalWatchHistoryStore.shared.videos : [])
-    }
-
-    /// Search, section and channel routes navigate the tabs underneath the player, so a
-    /// full-screen player shrinks to the mini player (playback continues).
-    @MainActor
-    private func leaveFullScreenPlayer() {
-        if tosPlayerStateStore.presentation == .fullScreen { tosPlayerStateStore.minimize() }
-        if playerStateStore.presentation == .fullScreen { playerStateStore.minimize() }
     }
 
     // MARK: - App Group pending video (from Share Extension)
@@ -396,7 +294,7 @@ struct AppEntry: App {
 
     /// Handles `--uitesting-deeplink-video=<id>` launch argument.
     ///
-    /// Simulates `OpenYouTubeVideoIntent.perform()` firing `smarttube://video/<id>`
+    /// Simulates a `smarttube://video/<id>` deep link
     /// by re-opening the URL through `UIApplication.shared.open(_:)`. This goes through
     /// the registered `onOpenURL` handler, which fires after the view hierarchy is
     /// fully set up — avoiding the timing issue of setting `deepLinkedVideo` directly
@@ -560,37 +458,4 @@ struct AppEntry: App {
             }
         }
     }
-
-    // MARK: - Stub data for UI testing
-
-    /// Resolves the `[Video]` list used when launched with `--uitesting-shorts`.
-    ///
-    /// If the launch argument `--uitesting-shorts-ids=ID1,ID2,ID3` is present the
-    /// returned videos use those real YouTube Short video IDs, allowing tests that
-    /// verify actual playback (e.g. no error banner) to load real streams without
-    /// navigating through the full app.
-    ///
-    /// If no custom IDs are provided the default `stubShorts` (fake IDs) are used,
-    /// which is fine for tests that only exercise player UI (index label, swipes,
-    /// controls overlay) and don't care about real video loading.
-    static func shortsForUITesting() -> [Video] {
-        let args = ProcessInfo.processInfo.arguments
-        guard let idsArg = args.first(where: { $0.hasPrefix("--uitesting-shorts-ids=") }) else {
-            return stubShorts
-        }
-        let raw = String(idsArg.dropFirst("--uitesting-shorts-ids=".count))
-        let ids = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
-        guard !ids.isEmpty else { return stubShorts }
-        return ids.enumerated().map { idx, id in
-            Video(
-                id: id, title: "Short \(idx + 1)", channelTitle: "Test Channel",
-                channelId: "UCBcRF18a7Qf58cCRy5xuWwQ", isShort: true)
-        }
-    }
-
-    static let stubShorts: [Video] = [
-        Video(id: "short-1", title: "Short One", channelTitle: "Channel A", isShort: true),
-        Video(id: "short-2", title: "Short Two", channelTitle: "Channel B", isShort: true),
-        Video(id: "short-3", title: "Short Three", channelTitle: "Channel C", isShort: true),
-    ]
 }

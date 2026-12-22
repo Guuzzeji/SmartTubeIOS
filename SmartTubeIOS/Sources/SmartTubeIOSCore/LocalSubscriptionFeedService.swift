@@ -90,8 +90,8 @@ public struct LocalSubscriptionFeedService: Sendable {
         }
 
         // Deduplicate by videoId — preserve the RSS/InnerTube arrival order rather
-        // than sorting by date so both the pinned shorts row and the regular video
-        // grid show videos in the same order as they were fetched from each channel.
+        // than sorting by date so the video grid shows videos in the same order as
+        // they were fetched from each channel.
         var seen = Set<String>()
         return
             allVideos
@@ -125,7 +125,7 @@ public struct LocalSubscriptionFeedService: Sendable {
 
     private static func fetchViaRSS(channel: LocalChannel, session: URLSession) async -> RSSParseResult? {
         // Fetch uploads and Shorts playlist feeds concurrently.
-        // Shorts RSS is best-effort: if unavailable the enrichment step is skipped.
+        // Shorts RSS is best-effort: if unavailable no Shorts are dropped.
         async let uploadsPrimary = fetchRSS(
             url: YouTubeRSS.feedURL(for: channel.id),
             channelId: channel.id,
@@ -153,16 +153,11 @@ public struct LocalSubscriptionFeedService: Sendable {
             return nil
         }
 
+        // Drop Shorts: the uploads feed includes them, the Shorts playlist feed names them.
         let shortIds = Set(shortsFetchResult?.videos.map(\.id) ?? [])
         guard !shortIds.isEmpty else { return uploads }
-
-        let enriched = uploads.videos.map { v -> Video in
-            guard shortIds.contains(v.id) else { return v }
-            var copy = v
-            copy.isShort = true
-            return copy
-        }
-        return RSSParseResult(channelName: uploads.channelName, videos: enriched)
+        return RSSParseResult(
+            channelName: uploads.channelName, videos: uploads.videos.filter { !shortIds.contains($0.id) })
     }
 
     private static func fetchRSS(url: URL, channelId: String, session: URLSession) async -> RSSParseResult? {

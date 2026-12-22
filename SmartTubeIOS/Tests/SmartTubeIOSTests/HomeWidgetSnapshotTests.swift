@@ -21,11 +21,10 @@ private func makePNG(width: Int, height: Int) -> Data {
     return output as Data
 }
 
-private func video(_ id: String, isShort: Bool = false, isUpcoming: Bool = false) -> Video {
+private func video(_ id: String, isUpcoming: Bool = false) -> Video {
     var v = Video(
         id: id, title: "Title \(id)", channelTitle: "Channel",
         thumbnailURL: URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"))
-    v.isShort = isShort
     v.isUpcoming = isUpcoming
     return v
 }
@@ -39,10 +38,10 @@ private func tempStore() -> HomeWidgetStore {
 @Suite("Home widget snapshot (#353)")
 struct HomeWidgetSnapshotTests {
 
-    @Test("widget videos skip Shorts, upcoming premieres and duplicates, capped at maxItems")
+    @Test("widget videos skip upcoming premieres and duplicates, capped at maxItems")
     func widgetVideosFiltering() {
         let videos =
-            [video("a"), video("s", isShort: true), video("u", isUpcoming: true), video("a")]
+            [video("a"), video("u", isUpcoming: true), video("a")]
             + (1...10).map { video("v\($0)") }
         let ids = HomeWidgetStore.widgetVideos(from: videos).map(\.id)
         #expect(ids == ["a", "v1", "v2", "v3", "v4", "v5"])

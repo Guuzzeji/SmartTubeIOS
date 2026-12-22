@@ -185,8 +185,6 @@ public final class PlaybackViewModel {
     public var likeStatus: LikeStatus { likeDislike.likeStatus }
     public func like() { likeDislike.like(videoId: currentVideo?.id) }
     public func dislike() { likeDislike.dislike(videoId: currentVideo?.id) }
-    public internal(set) var statsForNerdsVisible: Bool = false
-    public internal(set) var statsSnapshot: StatsForNerdsSnapshot = .empty
     /// End-screen cards to overlay during the final seconds of the video.
     public internal(set) var endCards: [EndCard] = []
     /// When `true`, the player loads only the audio-only adaptive stream and displays
@@ -260,10 +258,6 @@ public final class PlaybackViewModel {
     var lastSuccessfulStreamType: String = "unknown"
     /// Elapsed ms from `load()` to the first `readyToPlay` (low-quality fast-start frame). 0 = not yet measured.
     var timeToPlayMs: Int = 0
-    /// Elapsed ms from `load()` to the quality-ramp task firing (~readyToPlay + 800 ms). 0 = not yet measured.
-    var timeToHighQualityMs: Int = 0
-    /// Cache hit/miss summary set at load time (e.g. "pi:HIT wkHLS:MISS").
-    var cacheStatusSummary: String = ""
     /// Task running the exhaustive retry loop; cancelled on new load or retryLoad.
     var exhaustiveRetryTask: Task<Void, Never>?
     /// Set after a Cannot-Decode failure on the Auto HLS master — forwarded to qualityManager.
@@ -472,12 +466,6 @@ public final class PlaybackViewModel {
         sbm.player = player
         aqm.delegate = self
         atm.delegate = self
-
-        // Auto-enable Stats for Nerds during UI test runs so tests don't need to
-        // navigate the more menu manually. Activated by `--uitesting-stats-for-nerds`.
-        if ProcessInfo.processInfo.arguments.contains("--uitesting-stats-for-nerds") {
-            statsForNerdsVisible = true
-        }
     }
 
     deinit {

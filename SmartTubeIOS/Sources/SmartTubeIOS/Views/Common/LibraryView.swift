@@ -26,13 +26,12 @@ public struct LibraryView: View {
         case subscriptions = "Subs"
         case history = "History"
         case playlists = "Playlists"
-        case rss = "RSS Feeds"
         case downloads = "Downloads"
 
         // Downloads saves to Photos library — not supported on tvOS, and compiled out of
         // App Store builds (guideline 5.2.3). Exclude the chip by hiding it from allCases.
         static var allCases: [LibrarySection] {
-            [.subscriptions, .history, .playlists, .rss]
+            [.subscriptions, .history, .playlists]
         }
 
         var id: String { rawValue }
@@ -41,7 +40,6 @@ public struct LibraryView: View {
             case .subscriptions: return .subscriptions
             case .history: return .history
             case .playlists: return .playlists
-            case .rss: return .history  // not used — RSS renders its own view
             case .downloads: return .history  // not used — DownloadsView renders its own content
             }
         }
@@ -79,9 +77,7 @@ public struct LibraryView: View {
             .padding()
 
             Group {
-                if selectedSection == .rss {
-                    RSSFeedsView()
-                } else if selectedSection == .downloads {
+                if selectedSection == .downloads {
                     downloadsContent
                 } else if !auth.isSignedIn && selectedSection != .subscriptions {
                     segmentSignInPrompt
@@ -90,9 +86,7 @@ public struct LibraryView: View {
                 } else if browseVM.videoGroups.flatMap({ $0.videos }).isEmpty && !browseVM.isLoading {
                     emptyLibraryView
                 } else {
-                    let applyHideShorts = store.settings.hideShorts && selectedSection != .history
                     let videos = browseVM.videoGroups.flatMap { $0.videos }
-                        .filter { !applyHideShorts || !$0.isShort }
                     ScrollView {
                         // KVO reader — always present; writes to ScrollOffsetStore
                         // without triggering SwiftUI re-renders on every scroll tick.
@@ -144,7 +138,7 @@ public struct LibraryView: View {
             }
         }
         .onChange(of: selectedSection) { _, section in
-            guard section != .rss && section != .downloads else { return }
+            guard section != .downloads else { return }
             browseVM.select(
                 section: BrowseSection(
                     id: section.id,
@@ -171,7 +165,7 @@ public struct LibraryView: View {
         }
         .onAppear {
             browseVM.setSettingsProvider(store)
-            guard selectedSection != .rss && selectedSection != .downloads else { return }
+            guard selectedSection != .downloads else { return }
             browseVM.select(
                 section: BrowseSection(
                     id: selectedSection.id,

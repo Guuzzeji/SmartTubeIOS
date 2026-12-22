@@ -18,8 +18,6 @@ extension PlaybackViewModel {
         videoLoadStartedAt = Date()
         lastSuccessfulStreamType = "unknown"
         timeToPlayMs = 0
-        timeToHighQualityMs = 0
-        cacheStatusSummary = ""
         if currentVideo?.id == video.id, !isLoading {
             playerLog.notice("[load] re-opening same video \(video.id) — stop() may have deactivated AVAudioSession")
         } else if let prev = currentVideo, prev.id != video.id, !isLoading {
@@ -558,9 +556,6 @@ extension PlaybackViewModel {
             } else {
                 playerLog.notice("PREFETCH_MISS: \(video.id) — \(cacheVerdict)")
             }
-            let wkHLSCacheHit = await VideoPreloadCache.shared.cachedWKHLSURL(for: video.id) != nil
-            self.cacheStatusSummary =
-                "pi:\(cached.playerInfo != nil ? "HIT" : "MISS") wkHLS:\(wkHLSCacheHit ? "HIT" : "MISS")"
 
             // Apply cached DeArrow overrides (community title / thumbnail timestamp).
             // Done immediately after consume() so VideoCardView can show the override
@@ -918,7 +913,6 @@ extension PlaybackViewModel {
                             Task { [weak self, weak item] in
                                 try? await Task.sleep(for: .milliseconds(800))
                                 guard let self, !Task.isCancelled else { return }
-                                self.timeToHighQualityMs = Int(Date().timeIntervalSince(self.videoLoadStartedAt) * 1000)
                                 // Reset to system default so scrubbing has a comfortable
                                 // forward buffer after the first frame is on screen.
                                 item?.preferredForwardBufferDuration = 0

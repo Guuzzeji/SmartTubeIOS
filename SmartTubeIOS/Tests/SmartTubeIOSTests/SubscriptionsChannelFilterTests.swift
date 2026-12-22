@@ -6,9 +6,8 @@ import Testing
 //
 // HomeView.feedContent's channel-filter and availableChannels logic lives inline in a
 // SwiftUI computed property, not a standalone function — mirrors this codebase's
-// existing convention for view-local filter predicates (see HideShortsFilterTests,
-// which replicates VideoGridSection's inline hideShorts filter the same way rather
-// than extracting it). This locally reproduces both pieces of #62's logic.
+// existing convention for view-local filter predicates. This locally reproduces both
+// pieces of #62's logic.
 
 @Suite("Subscriptions channel filter (#62)")
 struct SubscriptionsChannelFilterTests {

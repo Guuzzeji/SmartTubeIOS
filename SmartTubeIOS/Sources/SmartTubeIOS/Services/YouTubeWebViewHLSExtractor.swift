@@ -87,9 +87,7 @@ final class YouTubeWebViewHLSExtractor: NSObject {
     ///
     /// Non-queueing: if an extraction is already in progress (`isPreWarming`), returns
     /// immediately. Callers should retry after a delay that exceeds typical extraction time
-    /// (~3 s) so the extractor is idle on the second attempt. Callers must guard
-    /// `!video.isShort` before calling so that Shorts (which never trigger
-    /// `youtubei/v1/player`) don't block the chain with a 40 s timeout.
+    /// (~3 s) so the extractor is idle on the second attempt.
     static func preWarm(videoId: String) async {
         guard !isPreWarming else { return }
         guard await VideoPreloadCache.shared.cachedWKHLSURL(for: videoId) == nil else { return }

@@ -46,18 +46,6 @@ private func makeTileRendererResponse(_ tile: [String: Any]) -> [String: Any] {
     ]
 }
 
-/// Wraps a reelItemRenderer dict in the correct reelShelfRenderer structure
-/// that the video group walker recognises.
-private func makeReelItemResponse(_ reel: [String: Any]) -> [String: Any] {
-    [
-        "contents": [
-            "reelShelfRenderer": [
-                "items": [["reelItemRenderer": reel]]  // must be wrapped in reelItemRenderer key
-            ]
-        ]
-    ]
-}
-
 // MARK: - BUG-001: extractNumber K/M/B suffix
 
 @Suite("QPB Phase 3 Regressions — InnerTubeAPI+TextHelpers")
@@ -115,7 +103,7 @@ struct BUG001ExtractNumberKSuffixTests {
     }
 }
 
-// MARK: - BUG-011: parseLockupViewModel/parseTileRenderer/parseReelItemRenderer viewCount: nil
+// MARK: - BUG-011: parseLockupViewModel/parseTileRenderer viewCount: nil
 
 @Suite("QPB Phase 3 Regressions — VideoRenderers parsers")
 struct BUG011ViewCountParserTests {
@@ -147,23 +135,6 @@ struct BUG011ViewCountParserTests {
         let video = group.videos.first
         #expect(video?.viewCount != nil, "tileRenderer should extract viewCount from metadata lines")
         #expect(video?.viewCount == 1200)
-    }
-
-    @Test("BUG-011 parseReelItemRenderer extracts viewCount from viewCountText")
-    func parseReelItemRenderer_viewCountTextPresent_extractsViewCount() async throws {
-        let reel: [String: Any] = [
-            "videoId": "shortsvid",
-            "headline": ["simpleText": "Shorts Title"],
-            "viewCountText": ["runs": [["text": "1.5K"], ["text": " views"]]],
-            "thumbnail": ["thumbnails": [["url": "https://i.ytimg.com/vi/shortsvid/hqdefault.jpg"]]],
-            "navigationEndpoint": ["reelWatchEndpoint": ["videoId": "shortsvid"]],
-        ]
-        let response = makeReelItemResponse(reel)
-        let api = InnerTubeAPI()
-        let group = try await api.parseVideoGroupForTesting(response, title: nil)
-        let video = group.videos.first
-        #expect(video?.viewCount != nil, "reelItemRenderer should extract viewCount from viewCountText")
-        #expect(video?.viewCount == 1500)
     }
 }
 

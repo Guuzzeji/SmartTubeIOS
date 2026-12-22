@@ -75,14 +75,14 @@ public struct PlaylistView: View {
             if store.settings.compactThumbnails {
 
                 LazyVStack(spacing: 0) {
-                    ForEach(displayVideos) { video in
+                    ForEach(vm.videos) { video in
                         VideoCardView(video: video, compact: true, currentPlaylistId: playlistId)
                             .padding(.horizontal)
                             .padding(.vertical, 6)
                             .accessibilityIdentifier("video.card.\(video.id)")
                             .onTapGesture {
                                 Task { @MainActor in
-                                    let captured = displayVideos
+                                    let captured = vm.videos
                                     await CurrentQueueStore.shared.replaceAll(with: captured)
                                     let startIdx =
                                         video.playlistIndex ?? captured.firstIndex(where: { $0.id == video.id }) ?? 0
@@ -102,12 +102,12 @@ public struct PlaylistView: View {
                     columns: videoGridColumns(store.settings, landscape: isLandscapeLayout),
                     spacing: videoGridRowSpacing
                 ) {
-                    ForEach(displayVideos) { video in
+                    ForEach(vm.videos) { video in
                         VideoCardView(video: video, compact: false, currentPlaylistId: playlistId)
                             .accessibilityIdentifier("video.card.\(video.id)")
                             .onTapGesture {
                                 Task { @MainActor in
-                                    let captured = displayVideos
+                                    let captured = vm.videos
                                     await CurrentQueueStore.shared.replaceAll(with: captured)
                                     let startIdx =
                                         video.playlistIndex ?? captured.firstIndex(where: { $0.id == video.id }) ?? 0
@@ -128,10 +128,6 @@ public struct PlaylistView: View {
         }
         .accessibilityIdentifier("playlistView.feed")
         .refreshable { vm.load(playlistId: playlistId, refresh: true) }
-    }
-
-    private var displayVideos: [Video] {
-        vm.videos.filter { !store.settings.hideShorts || !$0.isShort }
     }
 
     private var emptyState: some View {
