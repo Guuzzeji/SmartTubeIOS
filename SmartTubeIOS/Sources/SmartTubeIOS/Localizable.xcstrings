@@ -5196,7 +5196,7 @@
         }
       }
     },
-    "Copy Code" : {
+    "Copy code" : {
       "comment" : "Sign-in button to copy device activation code",
       "extractionState" : "manual",
       "localizations" : {
@@ -14180,7 +14180,7 @@
         }
       }
     },
-    "Open Activation Page" : {
+    "Open activation page" : {
       "comment" : "Sign-in primary action button — opens the activation URL in the browser with code pre-filled",
       "extractionState" : "manual",
       "localizations" : {
@@ -20590,7 +20590,7 @@
         }
       }
     },
-    "Sign In" : {
+    "Sign in" : {
       "comment" : "Generic sign-in button label used throughout the app",
       "extractionState" : "manual",
       "localizations" : {
@@ -21452,7 +21452,7 @@
         }
       }
     },
-    "Sign-In Failed" : {
+    "Can't sign in" : {
       "comment" : "Sign-in error alert title",
       "extractionState" : "manual",
       "localizations" : {
@@ -24036,7 +24036,7 @@
         }
       }
     },
-    "Try Again" : {
+    "Try again" : {
       "comment" : "Sign-in failure alert retry button",
       "extractionState" : "manual",
       "localizations" : {
@@ -25848,7 +25848,7 @@
         }
       }
     },
-    "Waiting for authorisation…" : {
+    "Waiting for authorization…" : {
       "comment" : "Sign-in polling indicator text",
       "extractionState" : "manual",
       "localizations" : {

@@ -72,22 +72,22 @@ public struct SearchView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
                 .accessibilityIdentifier("search.clearButton")
             }
             Button {
                 showFilterSheet = true
             } label: {
-                Image(
-                    systemName: vm.filter.isDefault
-                        ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill"
-                )
-                .foregroundStyle(vm.filter.isDefault ? .secondary : Color.accentColor)
+                Image(systemName: vm.filter.isDefault ? AppSymbol.filter : AppSymbol.filterActive)
+                    .foregroundStyle(vm.filter.isDefault ? .secondary : .primary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Filters")
             .accessibilityIdentifier("search.filterButton")
         }
-        .padding(10)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
         .padding(.vertical, 8)
     }
@@ -129,7 +129,7 @@ public struct SearchView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
             }
             Divider()
         }
@@ -182,7 +182,7 @@ public struct SearchView: View {
                             isSearchFocused = false
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "clock")
+                                Image(systemName: AppSymbol.clock)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 20)
                                 Text(entry.query)
@@ -232,11 +232,12 @@ public struct SearchView: View {
                             Button {
                                 vm.query = suggestion
                             } label: {
-                                Image(systemName: "arrow.up.left")
+                                Image(systemName: AppSymbol.fillQuery)
                                     .foregroundStyle(.secondary)
                                     .font(.caption)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Fill in \(suggestion)")
                         }
                         .contentShape(Rectangle())
                     }
@@ -278,11 +279,12 @@ private struct FilterChip: View {
                 Image(systemName: AppSymbol.xmark)
                     .font(.caption2)
             }
+            .accessibilityLabel("Remove filter")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.tint.opacity(0.15), in: Capsule())
-        .foregroundStyle(.tint)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .foregroundStyle(.primary)
     }
 }
 

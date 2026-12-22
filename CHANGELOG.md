@@ -4,6 +4,30 @@ All notable changes to SmartTube are documented here.
 
 ---
 
+## Unreleased — iPhone classic fork
+
+A hard fork for iPhone only (iOS 26), modelled on the 2011 iPhone YouTube app (ADR-0010).
+
+### Changed
+- **Platforms** — tvOS, macOS Catalyst and iPad code paths removed; iPhone only.
+- **Content** — Shorts and secondary features (RSS UI, parental controls, chip bar, News and Recommended) removed.
+- **Player** — AVPlayer is the default engine, with PiP, background audio and a "Quality on cellular" cap (default 480p). The TOS embed is only a per-video last resort.
+- **Stream resolution** — a `StreamSource` pipeline (visionos, mweb, websafari, tvembedded, webview-hls) runs before the legacy cascade, ordered and budgeted by a remote `ClientConfig` with bundled defaults. Settings → Playback diagnostics shows per-source success.
+- **Shell** — five tabs (Featured, Popular, Subscriptions, Account, Search), one `VideoRow` everywhere, a portrait watch page with Up next and Comments, and the mini player in the tab bar accessory.
+
+### Added
+- **Multiple Google accounts** — add, switch and sign out per account from the Account tab; tokens and SAPISID are kept per account.
+- **Favorites** — device-only starred videos in the Account tab.
+
+### Fixed
+- A SAPISID cookie fetch that finishes after an account switch is dropped instead of overwriting the new account's session.
+- Polish pass: 4pt spacing, sentence-case labels, one easing, neutral tints (red only for progress and Subscribe), VoiceOver labels on icon-only buttons and one VoiceOver stop per video row.
+
+### Removed
+- UI tests for screens that no longer exist; `ClassicShellSmokeUITests` covers the tab shell.
+
+---
+
 ## [4.5] – 2026-06-11
 
 ### Added

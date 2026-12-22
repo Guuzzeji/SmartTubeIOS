@@ -90,7 +90,7 @@ extension PlayerView {
                         if vm.hasNext {
                             performHorizontalTransition(direction: -1, screenWidth: geo.size.width) { vm.playNext() }
                         } else {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { slideOffset = 0 }
+                            withAnimation(AppMotion.standard) { slideOffset = 0 }
                         }
                     },
                     onSwipeRight: {
@@ -101,7 +101,7 @@ extension PlayerView {
                         if vm.hasPrevious {
                             performHorizontalTransition(direction: 1, screenWidth: geo.size.width) { vm.playPrevious() }
                         } else {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { slideOffset = 0 }
+                            withAnimation(AppMotion.standard) { slideOffset = 0 }
                         }
                     },
                     onTap: {
@@ -132,7 +132,7 @@ extension PlayerView {
                         }
                     },
                     onSwipeCancelled: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { slideOffset = 0 }
+                        withAnimation(AppMotion.standard) { slideOffset = 0 }
                     },
                     onLongPressStart: { vm.beginHoldSpeed() },
                     onLongPressEnd: { vm.endHoldSpeed() },
@@ -157,11 +157,11 @@ extension PlayerView {
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.75))
                                 .transition(.opacity)
-                                .animation(.easeInOut(duration: 0.3), value: vm.retryStatusMessage)
+                                .animation(AppMotion.standard, value: vm.retryStatusMessage)
                         }
                     }
                     .transition(.opacity)
-                    .animation(.easeInOut(duration: 0.2), value: vm.isLoading)
+                    .animation(AppMotion.standard, value: vm.isLoading)
                     .allowsHitTesting(false)
                 }
 
@@ -169,7 +169,7 @@ extension PlayerView {
                 if vm.isHoldingToSpeed {
                     HoldSpeedBadge()
                         .transition(.opacity.combined(with: .scale(scale: 0.85)))
-                        .animation(.easeOut(duration: 0.15), value: vm.isHoldingToSpeed)
+                        .animation(AppMotion.standard, value: vm.isHoldingToSpeed)
                 }
 
                 // Custom overlay controls
@@ -177,7 +177,7 @@ extension PlayerView {
                     makeControlsOverlay(size: geo.size, safeAreaInsets: geo.safeAreaInsets)
                         .ignoresSafeArea()
                         .transition(.opacity)
-                        .animation(.easeInOut(duration: 0.25), value: vm.controlsVisible)
+                        .animation(AppMotion.standard, value: vm.controlsVisible)
                         // Allow horizontal swipe navigation even when the controls overlay is
                         // on screen.  .simultaneousGesture fires alongside button taps so the
                         // controls remain fully interactive; only clear horizontal drags
@@ -224,7 +224,7 @@ extension PlayerView {
                             // occupy ~76pt. Push captions above that area. When controls
                             // are hidden, a small margin from the safe-area bottom is enough.
                             .padding(.bottom, vm.controlsVisible ? 80 : 16)
-                            .animation(.easeInOut(duration: 0.2), value: vm.controlsVisible)
+                            .animation(AppMotion.standard, value: vm.controlsVisible)
                     }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -249,7 +249,7 @@ extension PlayerView {
                         }
                     )
                     .transition(.opacity)
-                    .animation(.easeInOut(duration: 0.25), value: vm.controlsVisible)
+                    .animation(AppMotion.standard, value: vm.controlsVisible)
                 }
             }
             .offset(x: slideOffset)

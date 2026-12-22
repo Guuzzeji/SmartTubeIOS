@@ -28,6 +28,8 @@ extension AuthService {
         // Use validAccessToken() so we refresh an expired token before making API calls.
         // This handles the case where accessToken was cleared at startup (expired) but
         // refreshToken is still valid — common after an overnight Mac restart.
+        // Results for an account the user switched away from mid-flight are dropped.
+        let accountID = activeAccountID
         let token: String
         do {
             token = try await validAccessToken()
@@ -41,7 +43,8 @@ extension AuthService {
         // Diagnostic + gaiaId extraction: tokeninfo returns `sub` (numeric Gaia ID) when `openid`
         // scope is present. Required for the MultiBearer Multilogin request format.
         if let infoURL = URL(string: "https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=\(token)"),
-            let (infoData, _) = try? await URLSession.shared.data(from: infoURL)
+            let (infoData, _) = try? await URLSession.shared.data(from: infoURL),
+            accountID == activeAccountID
         {
             let infoStr = String(data: infoData, encoding: .utf8) ?? "<non-UTF8>"
             authLog.notice("[cookies] tokeninfo=\(infoStr)")
@@ -84,7 +87,7 @@ extension AuthService {
             authLog.notice(
                 "[cookies] OAuthLogin did not redirect (HTTP \(code)) WWW-Authenticate=\(wwwAuth) — trying Multilogin fallback"
             )
-            await fetchSAPISIDViaMultilogin(token: token)
+            await fetchSAPISIDViaMultilogin(token: token, accountID: accountID)
             return
         }
 
@@ -107,6 +110,8 @@ extension AuthService {
             return
         }
 
+        // The user switched accounts while this request was in flight.
+        guard accountID == activeAccountID else { return }
         authLog.notice("[cookies] ✅ SAPISID obtained — WEB_CREATOR SAPISIDHASH auth enabled")
         sapisid = sapisidCookie.value
         // Persist to Keychain so it survives app restarts — no re-fetch needed on next launch.
@@ -123,7 +128,7 @@ extension AuthService {
     /// - Body: " " (space) to force POST — Chromium pattern
     ///
     /// Reference: chromium/src/google_apis/gaia/gaia_auth_fetcher.cc StartOAuthMultilogin()
-    private func fetchSAPISIDViaMultilogin(token: String) async {
+    private func fetchSAPISIDViaMultilogin(token: String, accountID: String?) async {
         guard
             let url = URL(string: "https://accounts.google.com/oauth/multilogin?source=ChromiumBrowser&reuseCookies=0")
         else { return }
@@ -176,6 +181,8 @@ extension AuthService {
             return
         }
 
+        // The user switched accounts while this request was in flight.
+        guard accountID == activeAccountID else { return }
         authLog.notice("[cookies] ✅ SAPISID obtained via Multilogin — WEB_CREATOR SAPISIDHASH auth enabled")
         sapisid = value
         Task { await tokenManager.setSAPISID(value) }

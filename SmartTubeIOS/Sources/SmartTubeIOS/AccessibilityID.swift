@@ -33,6 +33,7 @@ enum AccessibilityID {
         static let playlists = "account.playlists"
         static let favorites = "account.favorites"
         static let channels = "account.channels"
+        static let addAccount = "accounts.addButton"
     }
 
     enum Watch {

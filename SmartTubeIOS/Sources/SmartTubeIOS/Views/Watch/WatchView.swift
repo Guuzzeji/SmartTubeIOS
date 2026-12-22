@@ -190,7 +190,7 @@ private struct WatchInfoView: View {
                 .lineLimit(isDescriptionExpanded ? nil : 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                 .contentShape(Rectangle())
                 .onTapGesture { isDescriptionExpanded.toggle() }
                 .accessibilityHint(isDescriptionExpanded ? "Collapse description" : "Expand description")
@@ -254,7 +254,7 @@ private struct WatchInfoView: View {
                 VideoRow(video: related) { play(related) }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(index == 0 && vm.videoEnded ? Color.secondary.opacity(0.15) : .clear)
+                    .background(index == 0 && vm.videoEnded ? Color(.secondarySystemFill) : .clear)
             }
         }
     }

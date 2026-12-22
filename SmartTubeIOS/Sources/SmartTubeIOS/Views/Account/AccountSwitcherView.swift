@@ -27,7 +27,7 @@ struct AccountSwitcherView: View {
                 } label: {
                     Label("Add account", systemImage: AppSymbol.personAdd)
                 }
-                .accessibilityIdentifier("accounts.addButton")
+                .accessibilityIdentifier(AccessibilityID.Account.addAccount)
             }
             if auth.channels.count > 1 {
                 Section("Channels") {
@@ -66,5 +66,6 @@ struct AccountSwitcherView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(account.id == auth.activeAccountID ? .isSelected : [])
     }
 }

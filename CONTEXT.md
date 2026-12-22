@@ -7,27 +7,36 @@ Naming a new module after a concept not listed here requires adding the term in 
 ## Domain terms
 
 - **Video** — a single YouTube video, the base content unit.
-- **Short** — a vertical, short-form video; classified independently by 7 renderer parsers plus a
-  `duration <= 180` heuristic (a known duplication, `docs/modernization/AUDIT.md` §2.1).
-- **Feed / Feed row / Continuation** — a screen section (Home, Subscriptions, Search results, …)
-  is a *feed*; a horizontal group within it is a *row*; the pagination token to fetch more of a
-  feed is a *continuation*.
+- **Short** — *removed* (ADR-0010): vertical short-form videos are filtered out of every feed;
+  only `isShort` and the link parser still know the word.
+- **Feed / Continuation** — a tab's flat list of videos (Featured, Popular, Subscriptions,
+  Search results, …) is a *feed*; the pagination token to fetch more of it is a *continuation*.
+- **Tab** — one of the five shell tabs: Featured, Popular, Subscriptions, Account, Search.
+- **Account tab** — the 2011 "More" tab: account header (tap to switch accounts or brand
+  channels), History, Watch later, Liked, Playlists, Favorites, Channels, and the Settings gear.
+- **Favorites** — device-only starred videos (`LocalFavoritesStore`), independent of any Google
+  account. *Rejected*: "likes" (that is the YouTube Liked playlist).
+- **Watch page** — the portrait screen with the 16:9 player pinned on top and the video's info,
+  Up next and Comments below (`WatchView`).
 - **Stream source / Stream method** — one way of resolving a playable URL for a video (e.g. iOS
   HLS, DASH composition, embed, yt-dlp-style, n-descrambled). *Rejected*: "playback method",
   "fallback path" — both blur the distinction between a method and the cascade that orders them.
+- **StreamSource pipeline** — `ResolutionPipeline` running an ordered `[any StreamSource]`
+  (visionos, mweb, websafari, tvembedded, webview-hls) within a time budget, last winner first;
+  tried before the legacy cascade.
+- **ClientConfig** — the remotely fetched, validated client versions, user agents, source order
+  and budget (`config/client-config.json`), falling back to bundled defaults.
 - **Client profile** — an InnerTube client context: WEB, iOS, TVHTML5, MWEB, Android, AndroidVR,
   VisionOS, WebSafari, WebCreator. Each has its own auth rules, API key, and available fields.
 - **PoToken / BotGuard** — the proof-of-origin token YouTube requires for some playback requests,
   and the JS-challenge-solving pipeline (`BotGuardWebViewRunner`, `BotGuardClient`) that obtains it.
-- **TOS player** — the WKWebView-hosted YouTube IFrame embed player (`TOSPlayerViewModel`),
-  default on iOS since ADR-0006. "TOS" = terms-of-service-compliant (YouTube's own player, not a
-  stream-extraction pipeline).
-- **AVPlayer path** — the non-TOS playback path: resolve a raw stream URL, hand it to AVPlayer.
-  Still used on tvOS and for some iOS Shorts cases.
-- **Shorts embed player** — the WKWebView/iframe pipeline specifically for Shorts
-  (`ShortsEmbedPlayerViewModel`), distinct from the TOS player though architecturally similar.
-- **Playback session** — planned (WS5, not yet implemented): one interface shared by AVPlayer,
-  TOS, and Shorts players so SponsorBlock/watch-history/Now-Playing wiring isn't tripled.
+- **TOS player** — the WKWebView-hosted YouTube IFrame embed player (`TOSPlayerViewModel`), the
+  per-video last resort once AVPlayer's sources are exhausted (ADR-0010; it was the default
+  under ADR-0006). "TOS" = terms-of-service-compliant (YouTube's own player).
+- **AVPlayer path** — the default playback path: resolve a raw stream URL, hand it to AVPlayer.
+- **Shorts embed player** — *removed* with Shorts.
+- **Playback session** — planned (WS5, not yet implemented): one interface shared by the
+  AVPlayer and TOS players so SponsorBlock/watch-history/Now-Playing wiring isn't doubled.
 - **Player engine** — the underlying playback technology (AVPlayer vs. WKWebView/IFrame) as
   distinct from the view model that drives it.
 - **Queue** — the ordered list of upcoming videos (`CurrentQueueStore`), independent of any one
@@ -43,16 +52,17 @@ Naming a new module after a concept not listed here requires adding the term in 
 - **DeArrow branding** — community-submitted alternative titles/thumbnails from the DeArrow API.
 - **Local subscription** — a followed channel that doesn't require Google sign-in (as opposed to
   a YouTube-account subscription).
-- **RSS feed** — a channel feed added by RSS URL rather than by subscribing via YouTube.
+- **RSS feed** — *removed* as UI; `LocalSubscriptionFeedService` still builds the signed-out
+  Subscriptions feed from local subscriptions.
 - **Quality (ABR hint, cap, override)** — *ABR hint* nudges adaptive bitrate selection; a *cap*
   is a hard ceiling (e.g. "never above 1080p"); an *override* is a per-video manual quality pin.
-  None of these apply on the TOS-player path (YouTube's own player owns ABR there — ADR-0006).
+  On cellular the cap is the "Quality on cellular" setting. None of these apply on the TOS path.
 - **Audio track / Caption track** — a selectable dubbed-audio or subtitle track on a video.
-- **Deep link / Pending action** — a *deep link* is an external entry point (share extension,
-  Siri, Safari extension, URL scheme) that names a video/channel to open; a *pending action* is
+- **Deep link / Pending action** — a *deep link* is an external entry point (share extension, Siri,
+  URL scheme) that names a video/channel to open; a *pending action* is
   the queued intent (e.g. "open this video") waiting for the app to be ready to act on it.
 - **Live suite / Smoke suite** — a *Live* UI-test suite hits real YouTube over the network; a
-  *Smoke* suite (WS3-T3.4, not yet implemented) is hermetic and stubbed, safe to run on every PR.
+  *Smoke* suite is hermetic, safe to run on every PR (`ClassicShellSmokeUITests` so far).
 
 ## Architecture vocabulary
 

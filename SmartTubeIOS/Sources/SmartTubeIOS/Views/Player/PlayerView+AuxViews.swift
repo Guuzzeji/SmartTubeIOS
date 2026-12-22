@@ -88,7 +88,7 @@ struct EndCardOverlay: View {
                     EndCardButton(card: card, width: cardWidth, height: cardHeight, onSelect: onSelect)
                         .offset(x: x, y: y)
                         .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                        .animation(.easeOut(duration: 0.2), value: visibleCards.count)
+                        .animation(AppMotion.standard, value: visibleCards.count)
                 }
             }
             .allowsHitTesting(!visibleCards.isEmpty)

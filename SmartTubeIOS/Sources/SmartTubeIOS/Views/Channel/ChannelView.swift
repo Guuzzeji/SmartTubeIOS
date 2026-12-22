@@ -86,7 +86,7 @@ public struct ChannelView: View {
             AsyncImage(url: channel.thumbnailURL) { img in
                 img.resizable().scaledToFill()
             } placeholder: {
-                Circle().fill(Color.secondary.opacity(0.3))
+                Circle().fill(Color(.tertiarySystemFill))
             }
             .frame(width: 56, height: 56)
             .clipShape(Circle())

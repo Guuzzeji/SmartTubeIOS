@@ -85,11 +85,11 @@ public struct TOSPlayerView: View {
 
     private func showControls() {
         controlsHideTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.2)) { controlsVisible = true }
+        withAnimation(AppMotion.standard) { controlsVisible = true }
         controlsHideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(controlsHideDelay))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.3)) { controlsVisible = false }
+            withAnimation(AppMotion.standard) { controlsVisible = false }
         }
     }
 
@@ -128,7 +128,7 @@ public struct TOSPlayerView: View {
         hudDismissTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.6))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { gestureHUD = nil }
+            withAnimation(AppMotion.standard) { gestureHUD = nil }
         }
     }
 
@@ -296,14 +296,14 @@ public struct TOSPlayerView: View {
                     if showCommentsSheet {
                         commentsOverlay(vm: vm)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .animation(.easeOut(duration: 0.2), value: showCommentsSheet)
+                            .animation(AppMotion.standard, value: showCommentsSheet)
                     }
 
                     // MARK: Chapters overlay (triggered from moreButton)
                     if showChaptersSheet {
                         chaptersOverlay(vm: vm)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .animation(.easeOut(duration: 0.2), value: showChaptersSheet)
+                            .animation(AppMotion.standard, value: showChaptersSheet)
                     }
                 }
             }
@@ -415,7 +415,7 @@ public struct TOSPlayerView: View {
                     showControls()
                 } else {
                     controlsHideTask?.cancel()
-                    withAnimation(.easeInOut(duration: 0.2)) { controlsVisible = false }
+                    withAnimation(AppMotion.standard) { controlsVisible = false }
                 }
             }
             // Show controls briefly whenever a new video loads via swipe navigation
@@ -788,7 +788,7 @@ public struct TOSPlayerView: View {
         }
         .accessibilityIdentifier("tosPlayer.skipToast")
         .transition(.move(edge: .bottom).combined(with: .opacity))
-        .animation(.easeInOut(duration: 0.2), value: vm.currentToastSegment?.start)
+        .animation(AppMotion.standard, value: vm.currentToastSegment?.start)
     }
 
     /// #20: shown briefly after an auto-skip (as opposed to `sponsorToast`, which is
@@ -817,7 +817,7 @@ public struct TOSPlayerView: View {
         }
         .accessibilityIdentifier("tosPlayer.undoAutoSkipToast")
         .transition(.move(edge: .bottom).combined(with: .opacity))
-        .animation(.easeInOut(duration: 0.2), value: vm.recentAutoSkip?.start)
+        .animation(AppMotion.standard, value: vm.recentAutoSkip?.start)
     }
 
     /// Small "flag" icon button shared by both SponsorBlock toasts (#67).

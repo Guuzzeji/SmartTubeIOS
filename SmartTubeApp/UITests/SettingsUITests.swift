@@ -2,13 +2,10 @@ import XCTest
 
 // MARK: - SettingsUITests
 //
-// All tests except testSignInButtonVisibleWhenSignedOut have moved to
-// HomeFeedAndSettingsUITests.swift (combined with HomeFeedNoDuplicatesUITests
-// for a single shared app launch).
-//
-// testSignInButtonVisibleWhenSignedOut is kept here because it deliberately
-// terminates and re-launches the app with --uitesting-sign-out and cannot
-// share state with other tests.
+// testSignInButtonVisibleWhenSignedOut deliberately terminates and re-launches
+// the app with --uitesting-sign-out, so it can't share a launch with other tests.
+// Shell navigation (tabs, Settings from the Account gear) lives in
+// ClassicShellSmokeUITests.
 
 final class SettingsUITests: XCTestCase {
 

@@ -72,6 +72,10 @@ enum AppSymbol {
     static let checkmark = "checkmark"
     static let xmark = "xmark"
     static let xmarkCircle = "xmark.circle.fill"
+    static let filter = "line.3.horizontal.decrease.circle"
+    static let filterActive = "line.3.horizontal.decrease.circle.fill"
+    static let fillQuery = "arrow.up.left"
+    static let openExternal = "arrow.up.right"
     static let share = "square.and.arrow.up"
     static let copyDoc = "doc.on.doc"
     static let watchLater = "clock"
@@ -90,10 +94,18 @@ enum AppSymbol {
     static let qrcode = "qrcode"
 
     // MARK: - People / account
+    static let person = "person.fill"
     static let personRectangle = "person.crop.rectangle"
     static let personAdd = "person.crop.circle.badge.plus"
     static let signOut = "rectangle.portrait.and.arrow.right"
 
     // MARK: - Content
     static let tvMediabox = "tv.and.mediabox"
+}
+
+// MARK: - AppMotion
+
+/// The app's one easing. Use it for every show/hide and slide instead of ad-hoc curves.
+enum AppMotion {
+    static let standard = Animation.easeOut(duration: 0.2)
 }

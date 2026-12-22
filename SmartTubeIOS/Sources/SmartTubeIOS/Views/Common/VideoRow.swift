@@ -175,6 +175,16 @@ struct VideoRowLabel: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
+        // One VoiceOver stop per row: "title, channel, duration".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        let duration = video.duration.map {
+            Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        }
+        return [displayTitle, video.channelTitle, duration ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     private var thumbnail: some View {

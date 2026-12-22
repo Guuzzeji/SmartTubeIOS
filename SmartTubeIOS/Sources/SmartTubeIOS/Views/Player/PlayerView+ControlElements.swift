@@ -104,7 +104,7 @@ struct PlayerControlsOverlay: View {
                         } label: {
                             icon(isPiPActive ? AppSymbol.pipExit : AppSymbol.pipEnter)
                         }
-                        .accessibilityLabel(isPiPActive ? "Stop picture in picture" : "Picture in picture")
+                        .accessibilityLabel(isPiPActive ? "Stop Picture in Picture" : "Picture in Picture")
                         .accessibilityIdentifier("player.pipButton")
                     }
                     if !vm.availableCaptions.isEmpty {
@@ -389,7 +389,7 @@ extension PlayerControlsOverlay {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .frame(width: labelW)
-        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
         .offset(x: x, y: -44)
         .allowsHitTesting(false)
     }
@@ -456,16 +456,16 @@ extension PlayerView {
         // touch-event delivery pass. On iOS 26 the UpdateCycle framework throws when
         // @Observable/@State mutations happen synchronously during event dispatch.
         Task { @MainActor in
-            withAnimation(.easeIn(duration: 0.2)) {
+            withAnimation(AppMotion.standard) {
                 slideOffset = direction * screenWidth
             }
             try? await Task.sleep(for: .milliseconds(220))
             action()  // load new video, clears AVPlayer
             slideOffset = -direction * screenWidth  // snap to opposite side (off-screen)
-            withAnimation(.easeOut(duration: 0.25)) {
+            withAnimation(AppMotion.standard) {
                 slideOffset = 0  // slide new content in
             }
-            try? await Task.sleep(for: .milliseconds(270))
+            try? await Task.sleep(for: .milliseconds(220))
             isTransitioning = false
         }
     }
@@ -481,14 +481,13 @@ extension PlayerView {
                     Button("Skip \(seg.category.displayName)") {
                         vm.skipToastSegment()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(seg.category.color)
+                    .buttonStyle(.glass)
                     .padding()
                     .transition(.move(edge: .trailing))
                 }
             }
         }
-        .animation(.easeInOut, value: vm.currentToastSegment?.id)
+        .animation(AppMotion.standard, value: vm.currentToastSegment?.id)
     }
 
     // Returns true when the error is an IP/VPN block (APIError.ipBlocked).
@@ -500,7 +499,7 @@ extension PlayerView {
     }
 
     // Returns true when the error requires the user to sign in (APIError.signInRequired).
-    // Retrying is futile — show a "Sign In" button instead of "Try Again".
+    // Retrying is futile — show a "Sign in" button instead of "Try again".
     private func isSignInRequiredError(_ err: Error) -> Bool {
         if let apiError = err as? APIError, case .signInRequired = apiError { return true }
         return false
@@ -515,7 +514,7 @@ extension PlayerView {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: AppSymbol.warning)
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(.white)
                 Text(err.localizedDescription)
                     .font(.callout)
                     .foregroundStyle(.white)
@@ -524,7 +523,7 @@ extension PlayerView {
                 Button {
                     vm.retryLoad()
                 } label: {
-                    Text("Try Again")
+                    Text("Try again")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 20)
@@ -540,7 +539,7 @@ extension PlayerView {
         }
         .padding()
         .background(.black.opacity(0.75))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding()
         .accessibilityIdentifier(isIPBlock ? "player.ipBlockBanner" : "player.errorBanner")
     }
@@ -558,7 +557,7 @@ private struct SignInButtonView: View {
         Button {
             showSignIn = true
         } label: {
-            Text("Sign In")
+            Text("Sign in")
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.black)
                 .padding(.horizontal, 20)

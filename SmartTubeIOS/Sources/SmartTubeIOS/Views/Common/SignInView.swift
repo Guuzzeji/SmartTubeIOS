@@ -24,7 +24,7 @@ public struct SignInView: View {
                     loadingView
                 }
             }
-            .navigationTitle("Sign In")
+            .navigationTitle("Sign in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -34,8 +34,8 @@ public struct SignInView: View {
                     }
                 }
             }
-            .alert("Sign-In Failed", isPresented: $showError, presenting: auth.error) { _ in
-                Button("Try Again") { Task { await auth.beginSignIn() } }
+            .alert("Can't sign in", isPresented: $showError, presenting: auth.error) { _ in
+                Button("Try again") { Task { await auth.beginSignIn() } }
                 Button("Cancel", role: .cancel) { auth.error = nil }
             } message: { err in
                 Text(err.localizedDescription)
@@ -84,16 +84,17 @@ public struct SignInView: View {
 
     private func activationView(info: AuthService.ActivationInfo) -> some View {
         ScrollView {
-            VStack(spacing: 28) {
+            VStack(spacing: 24) {
                 Spacer(minLength: 20)
 
                 Image(systemName: AppSymbol.tvMediabox)
                     .font(.system(size: 64))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
 
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Text("Activate SmartTube")
-                        .font(.title2).fontWeight(.bold)
+                        .font(.title2.weight(.semibold))
                     Text(
                         "On this device, tap the button below — the sign-in page opens with your code already filled in."
                     )
@@ -103,12 +104,10 @@ public struct SignInView: View {
                 }
 
                 // Primary CTA: opens the activation URL with user_code pre-filled.
-                // On macOS use ASWebAuthenticationSession so the page opens in an
-                // in-app browser sheet rather than the external default browser.
                 Button {
                     openURL(URL(string: activationQRURL(info: info)) ?? info.verificationURL)
                 } label: {
-                    Label("Open Activation Page", systemImage: "arrow.up.right")
+                    Label("Open activation page", systemImage: AppSymbol.openExternal)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -116,12 +115,12 @@ public struct SignInView: View {
 
                 // ── Or: scan from another device ────────────────────────────
                 HStack(spacing: 8) {
-                    Rectangle().fill(Color.secondary.opacity(0.3)).frame(height: 1)
+                    Rectangle().fill(Color(.separator)).frame(height: 1)
                     Text("Or scan from another device")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize()
-                    Rectangle().fill(Color.secondary.opacity(0.3)).frame(height: 1)
+                    Rectangle().fill(Color(.separator)).frame(height: 1)
                 }
 
                 // QR code — scan to open the activation URL with code pre-filled
@@ -130,7 +129,7 @@ public struct SignInView: View {
                     .padding(8)
                     .background(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+                    .accessibilityLabel("QR code for the activation page")
 
                 Text("Scan to open activation page")
                     .font(.caption)
@@ -138,17 +137,17 @@ public struct SignInView: View {
 
                 // User code box
                 Text(info.userCode)
-                    .font(.system(size: 42, weight: .bold, design: .monospaced))
+                    .font(.system(size: 42, weight: .semibold, design: .monospaced))
                     .tracking(6)
                     .padding(.vertical, 20)
                     .padding(.horizontal, 32)
-                    .background(Color.secondary.opacity(0.12))
+                    .background(Color(.tertiarySystemFill))
                     .clipShape(RoundedRectangle(cornerRadius: 16))
 
                 Button {
                     UIPasteboard.general.string = info.userCode
                 } label: {
-                    Label("Copy Code", systemImage: AppSymbol.copyDoc)
+                    Label("Copy code", systemImage: AppSymbol.copyDoc)
                 }
                 .buttonStyle(.bordered)
 
@@ -160,7 +159,7 @@ public struct SignInView: View {
 
                 VStack(spacing: 8) {
                     ProgressView()
-                    Text("Waiting for authorisation…")
+                    Text("Waiting for authorization…")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -235,12 +234,12 @@ private struct CountdownView: View {
         Group {
             if remaining > 0 {
                 Label(timeString, systemImage: AppSymbol.clock)
-                    .font(.caption)
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             } else {
                 Text("Code expired")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.secondary)
             }
         }
         .task {

@@ -65,7 +65,7 @@ public struct SettingsView: View {
             .accessibilityIdentifier("settings.cellularQualityPicker")
             Toggle("Autoplay next video", isOn: $store.settings.autoplayEnabled)
             Toggle("Background play", isOn: $store.settings.backgroundPlaybackEnabled)
-            Toggle("Picture in picture", isOn: $store.settings.pipEnabled)
+            Toggle("Picture in Picture", isOn: $store.settings.pipEnabled)
         }
     }
 
@@ -103,7 +103,8 @@ public struct SettingsView: View {
                     HStack {
                         Circle()
                             .fill(cat.color)
-                            .frame(width: 10, height: 10)
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
                         Picker(
                             cat.displayName,
                             selection: Binding(
