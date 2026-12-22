@@ -158,24 +158,46 @@ public struct ChannelView: View {
         .accessibilityIdentifier("channel.header")
     }
 
-    /// Full-bleed banner from the very top of the screen, behind the status and
-    /// navigation bars. Without a banner, the avatar blurred stands in.
+    /// Hero from the very top of the screen, behind the status and navigation bars.
+    /// The whole banner shows, centered and edge to edge below the bars; a blurred,
+    /// zoomed copy fills the rest (banners are about 6:1, too wide to fill the hero).
+    /// Without a banner, the avatar blurred stands in.
     private func heroBanner(_ channel: Channel) -> some View {
-        let visibleHeight: CGFloat = 120
-        return Color(.secondarySystemFill)
+        let visibleHeight: CGFloat = 150
+        let url = channel.bannerURL ?? channel.thumbnailURL
+        return Color.clear
             .overlay {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill().blur(radius: 30).scaleEffect(1.4)
+                } placeholder: {
+                    Color(.secondarySystemFill)
+                }
+                // The frosted backdrop dissolves into the page instead of ending on a line.
+                .mask {
+                    LinearGradient(
+                        stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+                        startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .overlay(alignment: .top) {
                 if let banner = channel.bannerURL {
                     AsyncImage(url: banner) {
-                        $0.resizable().scaledToFill()
+                        $0.resizable().scaledToFit()
+                            // Soft top and bottom edges so it melts into the frosted backdrop.
+                            .mask {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+                                        .init(color: .black, location: 0.7), .init(color: .clear, location: 1),
+                                    ],
+                                    startPoint: .top, endPoint: .bottom)
+                            }
                     } placeholder: {
                         Color.clear
                     }
-                } else {
-                    AsyncImage(url: channel.thumbnailURL) {
-                        $0.resizable().scaledToFill().blur(radius: 40)
-                    } placeholder: {
-                        Color.clear
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: visibleHeight)
+                    .frame(height: visibleHeight)
+                    .padding(.top, topInset)
                 }
             }
             // A neutral scrim keeps the status bar and back button legible on light banners.
