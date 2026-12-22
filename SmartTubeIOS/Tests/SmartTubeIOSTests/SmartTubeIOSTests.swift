@@ -642,6 +642,83 @@ struct AudioTrackTests {
 @Suite("InnerTube API Parsing Gaps")
 struct InnerTubeAPIParsingGapsTests {
 
+    // MARK: - WEB topic channels
+
+    private func lockup(_ id: String) -> [String: Any] {
+        [
+            "richItemRenderer": [
+                "content": [
+                    "lockupViewModel": [
+                        "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                        "rendererContext": [
+                            "commandContext": ["onTap": ["innertubeCommand": ["watchEndpoint": ["videoId": id]]]]
+                        ],
+                        "metadata": ["lockupMetadataViewModel": ["title": ["content": "Video \(id)"]]],
+                        "contentImage": [
+                            "thumbnailViewModel": [
+                                "overlays": [
+                                    [
+                                        "thumbnailBottomOverlayViewModel": [
+                                            "badges": [["thumbnailBadgeViewModel": ["text": "3:51"]]]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ],
+                    ]
+                ]
+            ]
+        ]
+    }
+
+    @Test("Topic channel: richGridRenderer next to sectionListRenderer is still walked, at depth > 16")
+    func topicChannelRichGridBesideSectionList() async throws {
+        // Mirrors the Music topic channel: tabs → tabRenderer → content holds both renderers.
+        let shelf: [String: Any] = [
+            "richSectionRenderer": ["content": ["richShelfRenderer": ["contents": [lockup("musicVid001")]]]]
+        ]
+        let json: [String: Any] = [
+            "contents": [
+                "twoColumnBrowseResultsRenderer": [
+                    "tabs": [
+                        [
+                            "tabRenderer": [
+                                "content": [
+                                    "sectionListRenderer": ["contents": [[String: Any]]()],
+                                    "richGridRenderer": ["contents": [shelf]],
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        let group = try await InnerTubeAPI().parseVideoGroupForTesting(json, title: "Music")
+        #expect(group.videos.map(\.id) == ["musicVid001"])
+        #expect(group.videos.first?.duration == 231)
+    }
+
+    @Test("Topic channel: videoCardRenderer (Gaming) parses as a video")
+    func topicChannelVideoCardRenderer() async throws {
+        let json: [String: Any] = [
+            "contents": [
+                "videoCardRenderer": [
+                    "videoId": "gamingVid01",
+                    "title": ["runs": [["text": "A game"]]],
+                    "lengthText": ["simpleText": "12:34"],
+                    "bylineText": ["runs": [["text": "Gamer Robot"]]],
+                    "metadataText": ["simpleText": "4.9M views · 15 hours ago"],
+                ]
+            ]
+        ]
+        let group = try await InnerTubeAPI().parseVideoGroupForTesting(json, title: "Gaming")
+        let video = try #require(group.videos.first)
+        #expect(video.id == "gamingVid01")
+        #expect(video.channelTitle == "Gamer Robot")
+        #expect(video.viewCount == 4_900_000)
+        #expect(video.publishedAt != nil)
+    }
+
     // MARK: - Shorts tagging
 
     @Test("tileRenderer with TILE_STYLE_YTLR_SHORTS style is detected as a Short and dropped")

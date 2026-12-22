@@ -186,7 +186,32 @@ extension InnerTubeAPI {
 
     // MARK: - Category sections
 
+    /// YouTube's public topic channels. They browse anonymously on WEB and return the
+    /// curated shelves; the TV category browse IDs below return HTTP 400 when signed out.
+    enum TopicChannel {
+        static let music = "UC-9-kyTW8ZkZNDHQJ6FgpwQ"
+        static let gaming = "UCOpNcN46UbXVtpKMrmU4Abg"
+        static let live = "UC4R8DWoMoI7CAwX8_LjQHig"
+        static let sports = "UCEgdi0XIXXZ-qJOFPf4JSKw"
+    }
+
+    /// nil when the topic page fails or has no videos, so callers fall through.
+    func fetchTopicChannel(_ channelId: String, title: String) async -> VideoGroup? {
+        var body = makeBody(client: webClientContext)
+        body["browseId"] = channelId
+        do {
+            var group = try parseVideoGroup(from: try await post(endpoint: "browse", body: body), title: title)
+            var seen = Set<String>()
+            group.videos = group.videos.filter { seen.insert($0.id).inserted }
+            return group.videos.isEmpty ? nil : group
+        } catch {
+            tubeLog.notice("topic channel \(title, privacy: .public) failed: \(error, privacy: .public)")
+            return nil
+        }
+    }
+
     public func fetchMusic() async throws -> VideoGroup {
+        if let group = await fetchTopicChannel(TopicChannel.music, title: "Music") { return group }
         do {
             // FEmusic_home is the TVHTML5 browse ID for the music category page.
             var body = makeBody(client: tvClientContext)
@@ -201,6 +226,7 @@ extension InnerTubeAPI {
     }
 
     public func fetchGaming() async throws -> VideoGroup {
+        if let group = await fetchTopicChannel(TopicChannel.gaming, title: "Gaming") { return group }
         do {
             // FEgaming requires TVHTML5 context on www.youtube.com (not googleapis.com).
             var body = makeBody(client: tvClientContext)
@@ -220,6 +246,7 @@ extension InnerTubeAPI {
     }
 
     public func fetchLive() async throws -> VideoGroup {
+        if let group = await fetchTopicChannel(TopicChannel.live, title: "Live") { return group }
         do {
             var body = makeBody(client: tvClientContext)
             body["browseId"] = "FElive_home"
@@ -233,6 +260,7 @@ extension InnerTubeAPI {
     }
 
     public func fetchSports() async throws -> VideoGroup {
+        if let group = await fetchTopicChannel(TopicChannel.sports, title: "Sports") { return group }
         do {
             // FEsportsau is the known TVHTML5 browse ID for the sports category.
             var body = makeBody(client: tvClientContext)

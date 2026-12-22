@@ -48,7 +48,10 @@ struct AppEntry: App {
         // methods know to skip Crashlytics.crashlytics() instead of hitting the fatal
         // "default app not configured" error.
         let settingsStore = SettingsStore()
-        CrashlyticsLogger.isEnabled = !settingsStore.settings.disableAnalytics
+        // A build from a fresh clone ships the .example plist, whose placeholder app ID
+        // makes FirebaseApp.configure() throw at launch.
+        let hasFirebaseConfig = FirebaseOptions.defaultOptions()?.googleAppID.contains("YOUR_") == false
+        CrashlyticsLogger.isEnabled = !settingsStore.settings.disableAnalytics && hasFirebaseConfig
         if CrashlyticsLogger.isEnabled {
             FirebaseApp.configure()
         }

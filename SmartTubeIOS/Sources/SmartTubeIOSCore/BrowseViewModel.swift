@@ -240,6 +240,21 @@ public final class BrowseViewModel {
         fetchTask = Task { await fetchSection(target) }
     }
 
+    /// Signed out there is no home feed, so Featured mixes the Popular topics round-robin.
+    /// A single page: `nextPageToken` is nil, so pagination stops.
+    private func signedOutFeatured() async throws -> VideoGroup {
+        async let music = api.fetchMusic()
+        async let gaming = api.fetchGaming()
+        async let sports = api.fetchSports()
+        let lists = [try? await music, try? await gaming, try? await sports].compactMap { $0?.videos }
+        var mixed: [Video] = []
+        for index in 0..<(lists.map(\.count).max() ?? 0) {
+            for list in lists where index < list.count { mixed.append(list[index]) }
+        }
+        if mixed.isEmpty { return try await api.search(query: "popular") }
+        return VideoGroup(title: BrowseSection.SectionType.home.defaultTitle, videos: deduplicated(mixed))
+    }
+
     /// Waits for the current load or pagination task. Lets tests await instead of sleeping.
     func awaitFetch() async { await fetchTask?.value }
 
@@ -364,10 +379,7 @@ public final class BrowseViewModel {
                 usesSearchFallback = rows.flatMap({ $0.videos }).isEmpty
                 if usesSearchFallback {
                     isAuthRequired = true
-                    let popular = try await api.search(query: "popular")
-                    var deduped = popular
-                    deduped.videos = deduplicated(popular.videos)
-                    videoGroups = [deduped]
+                    videoGroups = [try await signedOutFeatured()]
                 } else {
                     isAuthRequired = false
                     // Dedup within each row — YouTube can return the same video ID

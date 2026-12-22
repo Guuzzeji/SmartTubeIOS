@@ -179,9 +179,9 @@ extension InnerTubeAPI {
             // home/history reach depth ~8, and the real FEsubscriptions response — which wraps
             // every tileRenderer inside an extra tvSecondaryNavRenderer/tvSecondaryNavSectionRenderer
             // "tabs" layer (one tab per subscribed channel) — needs depth 13 to reach tileRenderer.
-            // 16 leaves a little headroom above that.
-            guard depth < 16 else {
-                tubeLog.warning("parseVideoGroup: walk depth limit (16) reached — skipping subtree")
+            // WEB topic channels (Music) nest richShelf → richItem → lockupViewModel deeper than 16.
+            guard depth < 32 else {
+                tubeLog.warning("parseVideoGroup: walk depth limit (32) reached — skipping subtree")
                 return
             }
             if let dict = obj as? [String: Any] {
@@ -262,6 +262,9 @@ extension InnerTubeAPI {
                     } else {
                         walk(r["contents"] as Any, depth: depth + 1)
                     }
+                    // WEB topic channels (Music) put a sectionListRenderer next to the
+                    // richGridRenderer that holds the videos.
+                    if let grid = dict["richGridRenderer"] { walk(grid, depth: depth + 1) }
                     return
                 }
                 if let r = dict["shelfRenderer"] as? [String: Any] {
@@ -326,6 +329,20 @@ extension InnerTubeAPI {
                         rendererHits["gridVideoRenderer", default: 0] += 1
                     } else {
                         rendererMisses["gridVideoRenderer", default: 0] += 1
+                    }
+                } else if var renderer = dict["videoCardRenderer"] as? [String: Any] {
+                    // WEB Gaming topic channel: map its fields onto the videoRenderer names.
+                    renderer["shortBylineText"] = renderer["bylineText"]
+                    if let meta = (renderer["metadataText"] as? [String: Any]).flatMap({ extractText($0) }) {
+                        let parts = meta.components(separatedBy: " · ")
+                        renderer["viewCountText"] = ["simpleText": parts[0]]
+                        if parts.count > 1 { renderer["publishedTimeText"] = ["simpleText": parts[1]] }
+                    }
+                    if let v = parseVideoRenderer(renderer) {
+                        videos.append(v)
+                        rendererHits["videoCardRenderer", default: 0] += 1
+                    } else {
+                        rendererMisses["videoCardRenderer", default: 0] += 1
                     }
                 } else if let renderer = dict["richItemRenderer"] as? [String: Any],
                     let content = renderer["content"] as? [String: Any]
@@ -831,6 +848,12 @@ extension InnerTubeAPI {
         let thumbnails = (thumbVM?["image"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
         let thumbURL = thumbnails?.last.flatMap { $0["url"] as? String }.flatMap { URL(string: $0) }
 
+        // duration: thumbnail badge text, e.g. "3:51" ("LIVE" parses to nil)
+        let duration = ((thumbVM?["overlays"] as? [[String: Any]]) ?? [])
+            .flatMap { ($0["thumbnailBottomOverlayViewModel"] as? [String: Any])?["badges"] as? [[String: Any]] ?? [] }
+            .compactMap { ($0["thumbnailBadgeViewModel"] as? [String: Any])?["text"] as? String }
+            .lazy.compactMap { self.parseDuration($0) }.first
+
         // isShort: only one signal currently (reelWatchEndpoint) — unlike parseVideoRenderer's
         // four signals. GitHub #41 ("Hide Shorts" still leaking through in Home/Subscriptions,
         // confirmed on 4.7) is suspected to be Shorts arriving here via a regular watchEndpoint
@@ -877,7 +900,7 @@ extension InnerTubeAPI {
 
         return Video(
             id: videoId, title: title, channelTitle: channelTitle, channelId: channelId,
-            thumbnailURL: thumbURL, duration: nil,
+            thumbnailURL: thumbURL, duration: duration,
             viewCount: {
                 // BUG-011 fix: extract viewCount from contentMetadataViewModel metadataRows.
                 // Row index 1 (second row) often contains "N views" or compact count.

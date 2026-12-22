@@ -277,6 +277,23 @@ struct BrowseViewModelTests {
         #expect(received == [])
     }
 
+    @Test("Signed-out Featured mixes music, gaming and sports round-robin")
+    func signedOutFeaturedMixesTopics() async {
+        let mock = MockInnerTubeAPI()
+        mock.homeRowsResult = []
+        mock.musicResult = VideoGroup(title: "Music", videos: [makeVideo("music_00001"), makeVideo("music_00002")])
+        mock.gamingResult = VideoGroup(title: "Gaming", videos: [makeVideo("gaming_0001")])
+        mock.sportsResult = VideoGroup(title: "Sports", videos: [makeVideo("sports_0001"), makeVideo("music_00001")])
+        let section = BrowseSection(id: "home", title: "Home", type: .home)
+        let vm = BrowseViewModel(api: mock, initialSection: section)
+        vm.loadContent(for: section, refresh: true, source: "test")
+        await vm.awaitFetch()
+
+        #expect(
+            vm.videoGroups.first?.videos.map(\.id) == ["music_00001", "gaming_0001", "sports_0001", "music_00002"])
+        #expect(!mock.calls.contains { $0.method == "search" })
+    }
+
     @Test("loadContent for .history calls fetchHistory")
     func loadHistoryCallsFetch() async {
         let mock = MockInnerTubeAPI()
