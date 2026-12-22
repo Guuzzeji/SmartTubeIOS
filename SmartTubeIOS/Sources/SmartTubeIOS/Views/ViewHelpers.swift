@@ -81,7 +81,6 @@ enum AppSymbol {
     static let fillQuery = "arrow.up.left"
     static let openExternal = "arrow.up.right"
     static let share = "square.and.arrow.up"
-    static let copyDoc = "doc.on.doc"
     static let watchLater = "clock"
     static let addToPlaylist = "text.badge.plus"
     static let favorite = "star"

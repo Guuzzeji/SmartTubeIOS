@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - SignInView
 //
-// Google Device Authorization Grant sign-in, phone first, in three steps: copy the
-// code, open the activation page and sign in with Google, come back. The app polls
+// Google Device Authorization Grant sign-in, phone first, in two steps: open the
+// activation page (the code is pre-filled) and sign in with Google, come back. The app polls
 // in the background and closes this sheet when the account is linked.
 
 public struct SignInView: View {
@@ -11,7 +11,6 @@ public struct SignInView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var showError = false
-    @State private var didCopy = false
 
     public init() {}
 
@@ -77,54 +76,19 @@ public struct SignInView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Sign in with Google")
                         .font(.largeTitle.bold())
-                    Text("Sync your subscriptions, playlists and Watch later. It takes three steps.")
+                    Text("Sync your subscriptions, playlists and Watch later. It takes two steps.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                 }
 
-                step(1, "Copy your code") {
+                step(1, "Open the page and sign in with Google") {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(info.userCode)
-                            .font(.system(size: 30, weight: .semibold, design: .monospaced))
-                            .tracking(2)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .padding(.horizontal, 12)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .background(
-                                Color(.secondarySystemBackground),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Code \(info.userCode.map(String.init).joined(separator: " "))")
-                            .accessibilityIdentifier("signIn.code")
-                        Button {
-                            UIPasteboard.general.string = info.userCode
-                            withAnimation(AppMotion.standard) { didCopy = true }
-                        } label: {
-                            Label(
-                                didCopy ? "Copied" : "Copy code",
-                                systemImage: didCopy ? AppSymbol.checkmark : AppSymbol.copyDoc
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.large)
-                        .tint(.primary)
-                        .accessibilityIdentifier("signIn.copyButton")
-                    }
-                }
-
-                step(2, "Open the page and sign in with Google") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Paste the code if it isn't filled in, then choose your Google account and allow access.")
+                        Text("Choose your Google account and allow access. Your code is already filled in.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
+                            // Also on the clipboard, in case the page asks for the code.
                             UIPasteboard.general.string = info.userCode
-                            didCopy = true
                             openURL(activationURL(info: info))
                         } label: {
                             Label("Open sign-in page", systemImage: AppSymbol.openExternal)
@@ -140,7 +104,7 @@ public struct SignInView: View {
                     }
                 }
 
-                step(3, "Come back here") {
+                step(2, "Come back here") {
                     HStack(spacing: 12) {
                         ProgressView()
                         Text("This closes by itself once you're signed in. Then go watch some videos.")
@@ -155,7 +119,6 @@ public struct SignInView: View {
                         Task { await auth.beginSignIn() }
                     }
                     Button("Get a new code") {
-                        didCopy = false
                         Task { await auth.beginSignIn() }
                     }
                     .font(.footnote)
