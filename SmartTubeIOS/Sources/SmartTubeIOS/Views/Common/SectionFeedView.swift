@@ -11,6 +11,8 @@ struct SectionFeedView: View {
     let accessibilityID: String
     let empty: FeedEmptyState.Content
     var showsSearchShortcut = false
+    /// Tab root: the title is the feed's first row instead of a navigation bar.
+    var isTabRoot = false
 
     @State private var vm: BrowseViewModel
     /// Token the feed was last loaded for; `.none` until the first load. Keeps tab
@@ -21,19 +23,20 @@ struct SectionFeedView: View {
 
     init(
         _ section: BrowseSection.SectionType, title: String, accessibilityID: String, api: InnerTubeAPI,
-        empty: FeedEmptyState.Content, showsSearchShortcut: Bool = false
+        empty: FeedEmptyState.Content, showsSearchShortcut: Bool = false, isTabRoot: Bool = false
     ) {
         self.title = title
         self.accessibilityID = accessibilityID
         self.empty = empty
         self.showsSearchShortcut = showsSearchShortcut
+        self.isTabRoot = isTabRoot
         _vm = State(initialValue: BrowseViewModel(api: api, initialSection: BrowseSection(type: section)))
     }
 
     var body: some View {
         BrowseFeedList(
             vm: vm, accessibilityID: accessibilityID, empty: empty,
-            showsSearchShortcut: showsSearchShortcut
+            showsSearchShortcut: showsSearchShortcut, header: isTabRoot ? title : nil
         )
         .navigationTitle(title)
         .task(id: auth.accessToken) {

@@ -16,8 +16,6 @@ struct SubscriptionsView: View {
                 title: "No subscriptions yet",
                 text: "New videos from channels you subscribe to appear here",
                 symbol: AppSymbol.subscriptions),
-            showsSearchShortcut: true
-        )
-        .compactTabTitle("Subscriptions")
+            showsSearchShortcut: true, isTabRoot: true)
     }
 }

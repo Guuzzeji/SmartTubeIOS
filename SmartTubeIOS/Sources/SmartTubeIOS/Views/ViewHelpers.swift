@@ -117,23 +117,3 @@ enum AppMotion {
     /// Physical moves the finger drives (the mini player snapping to a corner).
     static let snap = Animation.spring(response: 0.35, dampingFraction: 0.85)
 }
-
-extension View {
-    /// Tab root header: the title sits at the leading edge of a compact bar instead of
-    /// a large title, so content starts right under the status bar.
-    func compactTabTitle(_ title: String) -> some View {
-        navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text(title)
-                        .font(.title2.weight(.semibold))
-                        .fixedSize()
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .sharedBackgroundVisibility(.hidden)
-                // Hides the centered inline title; `navigationTitle` still names the back button.
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-            }
-    }
-}
