@@ -48,27 +48,6 @@ public struct ChannelView: View {
         .toolbar {
             // The name shows large under the avatar; keep the bar clear over the banner.
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-            if let channel = vm.channel {
-                ToolbarItem(placement: .topBarTrailing) {
-                    let isExcluded = store.settings.sponsorBlockExcludedChannels[channel.id] != nil
-                    Menu {
-                        Button(isExcluded ? "Use SponsorBlock on this channel" : "Exclude from SponsorBlock") {
-                            if isExcluded {
-                                store.settings.sponsorBlockExcludedChannels.removeValue(forKey: channel.id)
-                            } else {
-                                store.settings.sponsorBlockExcludedChannels[channel.id] = channel.title
-                            }
-                        }
-                        if let url = URL(string: "https://www.youtube.com/channel/\(channel.id)") {
-                            ShareLink(item: url) { Label("Share", systemImage: AppSymbol.share) }
-                        }
-                    } label: {
-                        Image(systemName: AppSymbol.more)
-                    }
-                    .accessibilityLabel("More")
-                    .accessibilityIdentifier("channel.sponsorBlockButton")
-                }
-            }
         }
         .sheet(isPresented: $showDescription) {
             if let channel = vm.channel { ChannelAboutSheet(channel: channel) }
@@ -143,6 +122,31 @@ public struct ChannelView: View {
         .accessibilityIdentifier("channel.floatingTabs")
     }
 
+    private func moreMenu(_ channel: Channel) -> some View {
+        let isExcluded = store.settings.sponsorBlockExcludedChannels[channel.id] != nil
+        return Menu {
+            Button(isExcluded ? "Use SponsorBlock on this channel" : "Exclude from SponsorBlock") {
+                if isExcluded {
+                    store.settings.sponsorBlockExcludedChannels.removeValue(forKey: channel.id)
+                } else {
+                    store.settings.sponsorBlockExcludedChannels[channel.id] = channel.title
+                }
+            }
+            if let url = URL(string: "https://www.youtube.com/channel/\(channel.id)") {
+                ShareLink(item: url) { Label("Share", systemImage: AppSymbol.share) }
+            }
+        } label: {
+            Image(systemName: AppSymbol.more)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .tint(.primary)
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("channel.sponsorBlockButton")
+    }
+
     // MARK: - Header
 
     private func header(_ channel: Channel) -> some View {
@@ -150,9 +154,17 @@ public struct ChannelView: View {
             heroBanner(channel)
             VStack(alignment: .leading, spacing: 16) {
                 // The avatar overlaps the banner's bottom edge.
-                AvatarImage(url: channel.thumbnailURL, name: channel.title, size: 88)
-                    .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
-                    .padding(.top, -44)
+                HStack(alignment: .top) {
+                    AvatarImage(url: channel.thumbnailURL, name: channel.title, size: 88)
+                        .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
+                    Spacer(minLength: 0)
+                    // In the white space beside the avatar: 16pt below the banner (the
+                    // avatar's top half overlaps the banner by 44pt), matching the 16pt
+                    // side margin.
+                    moreMenu(channel)
+                        .padding(.top, 44 + 16)
+                }
+                .padding(.top, -44)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(channel.title)
                         .font(.title.weight(.bold))
