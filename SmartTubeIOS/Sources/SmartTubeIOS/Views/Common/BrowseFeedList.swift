@@ -51,9 +51,9 @@ struct BrowseFeedList: View {
                     .padding(.bottom, 24)
                 }
                 .accessibilityIdentifier(accessibilityID)
-                // An empty bar gives the status bar the system's soft scroll-edge blur.
-                .safeAreaBar(edge: .top, spacing: 0) {
-                    if header != nil { Color.clear.frame(height: 0) }
+                // No navigation bar here, so no system scroll-edge effect: fade it ourselves.
+                .overlay(alignment: .top) {
+                    if header != nil { StatusBarFade() }
                 }
             }
         }

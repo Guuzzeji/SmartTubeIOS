@@ -117,3 +117,28 @@ enum AppMotion {
     /// Physical moves the finger drives (the mini player snapping to a corner).
     static let snap = Animation.spring(response: 0.35, dampingFraction: 0.85)
 }
+
+// MARK: - StatusBarFade
+
+/// Fades content that scrolls under the status bar on screens without a navigation
+/// bar, standing in for the system's scroll-edge effect. Place it in a top overlay.
+struct StatusBarFade: View {
+    var body: some View {
+        GeometryReader { geo in
+            let inset = geo.safeAreaInsets.top
+            LinearGradient(
+                stops: [
+                    .init(color: Color(.systemBackground), location: 0),
+                    .init(color: Color(.systemBackground), location: inset / (inset + 24)),
+                    .init(color: Color(.systemBackground).opacity(0), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: inset + 24)
+            .offset(y: -inset)
+        }
+        .frame(height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
