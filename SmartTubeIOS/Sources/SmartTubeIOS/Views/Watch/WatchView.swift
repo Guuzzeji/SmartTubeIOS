@@ -268,34 +268,30 @@ private struct WatchInfoView: View {
 
     // MARK: - Chapters
 
-    /// Collapsed like Comments: the current chapter, tap for the full list.
+    /// One collapsed row like Comments: the current chapter, tap for the full list.
     @ViewBuilder private var chapters: some View {
         if !vm.chapters.isEmpty {
             Button {
                 showChapters = true
             } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Chapters")
-                            .font(.subheadline.weight(.semibold))
-                        Text("\(vm.chapters.count)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Image(systemName: AppSymbol.chevronRight)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.tertiary)
-                    }
-                    let current = vm.currentChapter ?? vm.chapters[0]
-                    HStack(spacing: 8) {
-                        Text(formatDuration(current.startTime))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Text(current.title)
-                            .font(.footnote)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                    }
+                // One line: "Chapter 3 · 7:02 · End-to-end action".
+                let current = vm.currentChapter ?? vm.chapters[0]
+                let number = (vm.chapters.firstIndex { $0.id == current.id } ?? 0) + 1
+                HStack(spacing: 6) {
+                    Text("Chapter \(number)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("· \(formatDuration(current.startTime)) ·")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text(current.title)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: AppSymbol.chevronRight)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.tertiary)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
