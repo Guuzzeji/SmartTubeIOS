@@ -54,8 +54,9 @@ struct BrowseFeedList: View {
         .toolbar {
             if let header {
                 ToolbarItem(placement: .topBarLeading) {
+                    // Large-title size, like Account and Search, inside the compact bar.
                     Text(header)
-                        .font(.title2.weight(.semibold))
+                        .font(.largeTitle.bold())
                         .fixedSize()
                         .accessibilityAddTraits(.isHeader)
                 }
