@@ -8,7 +8,7 @@ import UIKit
 /// Floating in-app player shown while the AVPlayer video is minimized: the live video
 /// (the shared PersistentPlayerHostView) in a 16:9 window above the tabs. Drag it to
 /// any corner, fling it off the side to close, pinch to resize, tap to reopen the
-/// watch page. Size and corner persist per device.
+/// watch page, which has the controls. Size and corner persist per device.
 struct MiniPlayerView: View {
     enum Corner: String { case topLeading, topTrailing, bottomLeading, bottomTrailing }
 
@@ -51,35 +51,15 @@ struct MiniPlayerView: View {
             }
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                glassButton(AppSymbol.xmark, label: "Close") { playerState.stop() }
-                    .accessibilityIdentifier("miniPlayer.closeButton")
-            }
-            .overlay(alignment: .bottomLeading) {
-                glassButton(vm.isPlaying ? AppSymbol.pause : AppSymbol.play, label: vm.isPlaying ? "Pause" : "Play") {
-                    vm.togglePlayPause()
-                }
-                .accessibilityIdentifier("miniPlayer.playPauseButton")
-            }
             .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .onTapGesture { playerState.expand() }
-            .accessibilityElement(children: .contain)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(playerState.playingVideo?.title ?? "Mini player")
-            .accessibilityAction(named: "Open") { playerState.expand() }
+            .accessibilityHint("Opens the video")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Close") { playerState.stop() }
             .accessibilityIdentifier("miniPlayer.bar")
-    }
-
-    private func glassButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.footnote.weight(.semibold))
-                .frame(width: 32, height: 32)
-                .glassEffect(.regular.interactive(), in: .circle)
-        }
-        .buttonStyle(.plain)
-        .padding(6)
-        .accessibilityLabel(label)
     }
 
     // MARK: - Placement

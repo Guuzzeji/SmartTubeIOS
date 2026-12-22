@@ -174,8 +174,11 @@ extension PlayerView {
 
                 // Custom overlay controls
                 if vm.controlsVisible {
-                    makeControlsOverlay(size: geo.size, safeAreaInsets: geo.safeAreaInsets)
-                        .ignoresSafeArea()
+                    // Inline (portrait) the controls stay inside the 16:9 frame; only full
+                    // screen spreads them to the safe-area edges.
+                    let isInline = verticalSizeClass != .compact
+                    makeControlsOverlay(size: geo.size, safeAreaInsets: isInline ? EdgeInsets() : geo.safeAreaInsets)
+                        .ignoresSafeArea(edges: isInline ? [] : .all)
                         .transition(.opacity)
                         .animation(AppMotion.standard, value: vm.controlsVisible)
                         // Allow horizontal swipe navigation even when the controls overlay is

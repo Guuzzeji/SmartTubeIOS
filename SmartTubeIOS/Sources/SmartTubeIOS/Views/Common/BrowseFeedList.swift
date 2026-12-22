@@ -13,6 +13,8 @@ struct BrowseFeedList: View {
     var empty = FeedEmptyState.Content(title: "No videos yet", text: "", symbol: AppSymbol.playRectangle)
     /// Adds a Search button to the empty state (Subscriptions).
     var showsSearchShortcut = false
+    /// Hides the navigation bar while scrolling down, like the tab bar.
+    @State private var isBarHidden = false
 
     var body: some View {
         let videos = vm.videoGroups.flattenedUniqueVideos
@@ -43,6 +45,16 @@ struct BrowseFeedList: View {
                     .padding(.bottom, 24)
                 }
                 .accessibilityIdentifier(accessibilityID)
+                // Distance scrolled from the top; unaffected by the bar's own inset change.
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.contentOffset.y + $0.contentInsets.top
+                } action: {
+                    old, new in
+                    guard abs(new - old) > 6 else { return }
+                    let hide = new > old && new > 80
+                    if hide != isBarHidden { withAnimation(AppMotion.standard) { isBarHidden = hide } }
+                }
+                .toolbarVisibility(isBarHidden ? .hidden : .visible, for: .navigationBar)
             }
         }
         .refreshable { vm.loadContent(refresh: true, source: "pullToRefresh") }

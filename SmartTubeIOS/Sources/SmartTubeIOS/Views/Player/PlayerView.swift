@@ -16,6 +16,8 @@ public struct PlayerView: View {
     @Environment(PlayerStateStore.self) var playerState
     var vm: PlaybackViewModel { playerState.vm }
     @Environment(\.scenePhase) var scenePhase
+    /// `.compact` in landscape full screen; portrait is the inline watch-page player.
+    @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(SettingsStore.self) var store
     @Environment(AuthService.self) var authService
     @State var slideOffset: CGFloat = 0
