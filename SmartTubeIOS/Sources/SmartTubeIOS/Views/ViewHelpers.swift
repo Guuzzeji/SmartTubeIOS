@@ -58,6 +58,8 @@ enum AppSymbol {
     static let exitFullScreen = "arrow.down.right.and.arrow.up.left"
     static let thumbsUp = "hand.thumbsup"
     static let thumbsDown = "hand.thumbsdown"
+    static let thumbsUpFilled = "hand.thumbsup.fill"
+    static let thumbsDownFilled = "hand.thumbsdown.fill"
     static let speed = "speedometer"
     static let quality = "film.stack"
     static let audioTrack = "waveform"

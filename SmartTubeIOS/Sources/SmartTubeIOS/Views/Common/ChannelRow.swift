@@ -41,6 +41,9 @@ struct ChannelRow: View {
 /// Round 40 pt avatar with a person placeholder.
 struct AvatarImage: View {
     let url: URL?
+    /// Shown as a monogram while the image loads or when there is no URL.
+    var name: String? = nil
+    var size: CGFloat = 40
 
     var body: some View {
         AsyncImage(url: url) { phase in
@@ -48,10 +51,18 @@ struct AvatarImage: View {
                 image.resizable().scaledToFill()
             } else {
                 Circle().fill(Color(.tertiarySystemFill))
-                    .overlay(Image(systemName: AppSymbol.person).foregroundStyle(.secondary))
+                    .overlay {
+                        if let initial = name?.first {
+                            Text(String(initial).uppercased())
+                                .font(.system(size: size * 0.42, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Image(systemName: AppSymbol.person).foregroundStyle(.secondary)
+                        }
+                    }
             }
         }
-        .frame(width: 40, height: 40)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
     }

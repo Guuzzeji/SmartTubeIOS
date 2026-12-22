@@ -671,7 +671,7 @@ struct InnerTubeAPIParsingGapsTests {
         ]
     }
 
-    @Test("Topic channel: richGridRenderer next to sectionListRenderer is still walked, at depth > 16")
+    @Test("Topic channel: richGridRenderer next to sectionListRenderer is still walked")
     func topicChannelRichGridBesideSectionList() async throws {
         // Mirrors the Music topic channel: tabs → tabRenderer → content holds both renderers.
         let shelf: [String: Any] = [

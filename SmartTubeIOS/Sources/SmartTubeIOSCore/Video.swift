@@ -38,6 +38,8 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     // MARK: DeArrow overrides (applied from VideoPreloadCache after cache consume)
     public var deArrowTitle: String?
     public var deArrowThumbnailTimestamp: Double?
+    /// Channel avatar from the feed item, when the renderer carries one (WEB feeds).
+    public var channelAvatarURL: URL? = nil
     // MARK: Local playback (in-app downloads — never persisted to cache JSON)
     /// Transient local file URL set when playing a downloaded video.
     /// Excluded from `CodingKeys` — never persisted to JSON cache.
@@ -50,7 +52,7 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
         case viewCount, publishedAt, publishedTimeText, isLive, isUpcoming, isShort
         case watchProgress, playlistId, playlistIndex, setVideoId, badges
         case notInterestedToken, dontLikeToken, hideChannelToken
-        case deArrowTitle, deArrowThumbnailTimestamp
+        case deArrowTitle, deArrowThumbnailTimestamp, channelAvatarURL
         // localFileURL intentionally omitted — runtime only, never persisted to cache JSON
     }
 

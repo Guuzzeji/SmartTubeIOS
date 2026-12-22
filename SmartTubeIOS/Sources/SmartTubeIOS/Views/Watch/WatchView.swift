@@ -18,15 +18,19 @@ struct WatchView: View {
     var body: some View {
         GeometryReader { geo in
             let isLandscape = geo.size.width > geo.size.height
+            // The hosting controller can report a zero top inset; the window's is reliable.
+            let topInset = max(geo.safeAreaInsets.top, Self.windowTopInset)
             // One VStack in both orientations keeps PlayerView's identity (and its
             // state, such as the full screen lock) across rotation.
             VStack(spacing: 0) {
                 if !isLandscape {
                     // Black band under the status bar so the 16:9 player starts below it.
-                    Color.black.frame(height: geo.safeAreaInsets.top)
+                    Color.black.frame(height: topInset)
                 }
                 PlayerView(video: video, api: api)
                     .frame(height: isLandscape ? nil : geo.size.width * 9 / 16)
+                    // The player's layers ignore the safe area; keep them out of the band.
+                    .clipped()
                 if !isLandscape {
                     WatchInfoView(video: playerState.vm.playerInfo?.video ?? video)
                 }
@@ -36,19 +40,25 @@ struct WatchView: View {
         .background(Color(.systemBackground))
         .accessibilityIdentifier(AccessibilityID.Watch.page)
     }
+
+    private static var windowTopInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets.top ?? 0
+    }
 }
 
 // MARK: - WatchInfoView
 
-/// Everything below the player: title and stats, channel, actions, description,
-/// chapters, Up next and the Comments row.
+/// Everything below the player: title (opens the description sheet), channel,
+/// action chips, chapters, a comments preview and Up next.
 private struct WatchInfoView: View {
     let video: Video
 
     @Environment(PlayerStateStore.self) private var playerState
     @Environment(AuthService.self) private var auth
     @Environment(\.innerTubeAPI) private var api
-    @State private var isDescriptionExpanded = false
+    @State private var showDescription = false
     @State private var showComments = false
     @State private var showPlaylistPicker = false
     @State private var channelAvatarURL: URL?
@@ -57,19 +67,25 @@ private struct WatchInfoView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 titleBlock
                 channelRow
-                actionRow
-                description
+                actionChips
                 chapters
+                commentsCard
                 upNext
-                commentsRow
             }
-            .padding(.bottom, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
         }
         // Back to the top whenever another video loads in place.
         .id(video.id)
+        .sheet(isPresented: $showDescription) {
+            DescriptionSheet(video: video, chapters: vm.chapters) { seconds in
+                vm.seek(to: seconds)
+                showDescription = false
+            }
+        }
         .sheet(isPresented: $showComments) {
             CommentsSheet(controller: vm.comments)
         }
@@ -78,29 +94,48 @@ private struct WatchInfoView: View {
                 mode: .copy, video: video, sourcePlaylistId: nil, api: api, onFinished: { _ in })
         }
         .task(id: video.channelId) {
+            channelAvatarURL = video.channelAvatarURL
             guard let channelId = video.channelId, !channelId.isEmpty else { return }
-            channelAvatarURL = try? await api.fetchChannel(channelId: channelId).channel.thumbnailURL
+            if let url = try? await api.fetchChannel(channelId: channelId).channel.thumbnailURL {
+                channelAvatarURL = url
+            }
         }
+        .task(id: video.id) { vm.comments.load(videoId: video.id) }
     }
 
     // MARK: - Title and stats
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(video.title)
-                .font(.title3.weight(.medium))
-                .accessibilityIdentifier(AccessibilityID.Watch.title)
-            let stats = [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
-            if !stats.isEmpty {
-                Text(stats.joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier(AccessibilityID.Watch.stats)
+        Button {
+            showDescription = true
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                    .accessibilityIdentifier(AccessibilityID.Watch.title)
+                HStack(spacing: 4) {
+                    let stats = [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
+                    if !stats.isEmpty {
+                        Text(stats.joined(separator: " · "))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier(AccessibilityID.Watch.stats)
+                    }
+                    Text("more")
+                        .foregroundStyle(.primary)
+                        .fontWeight(.medium)
+                }
+                .font(.footnote)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
+        .accessibilityHint("Shows the description")
+        .accessibilityIdentifier(AccessibilityID.Watch.description)
     }
 
     // MARK: - Channel
@@ -111,9 +146,9 @@ private struct WatchInfoView: View {
                 openChannel()
             } label: {
                 HStack(spacing: 12) {
-                    AvatarImage(url: channelAvatarURL)
+                    AvatarImage(url: channelAvatarURL, name: video.channelTitle, size: 40)
                     Text(video.channelTitle)
-                        .font(.subheadline.weight(.medium))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                 }
@@ -129,7 +164,6 @@ private struct WatchInfoView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
     }
 
     /// Minimizes first so the tab's stack, not the cover, shows the channel.
@@ -141,106 +175,142 @@ private struct WatchInfoView: View {
             userInfo: ["channelId": channelId, "channelTitle": video.channelTitle])
     }
 
-    // MARK: - Actions
+    // MARK: - Action chips
 
-    private var actionRow: some View {
+    private var actionChips: some View {
         let favorites = LocalFavoritesStore.shared
         let isFavorite = favorites.contains(video.id)
-        return HStack(spacing: 8) {
-            Button {
-                favorites.toggle(video)
-            } label: {
-                actionLabel(
-                    isFavorite ? "Favorited" : "Favorite", isFavorite ? AppSymbol.favoriteFilled : AppSymbol.favorite)
-            }
-            .accessibilityIdentifier(AccessibilityID.Watch.favoriteButton)
-            if auth.isSignedIn {
+        return ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if auth.isSignedIn {
+                    Button {
+                        vm.like()
+                    } label: {
+                        chip("Like", vm.likeStatus == .like ? AppSymbol.thumbsUpFilled : AppSymbol.thumbsUp)
+                    }
+                    Button {
+                        vm.dislike()
+                    } label: {
+                        chip(
+                            "Dislike",
+                            vm.likeStatus == .dislike ? AppSymbol.thumbsDownFilled : AppSymbol.thumbsDown)
+                    }
+                }
                 Button {
-                    showPlaylistPicker = true
+                    favorites.toggle(video)
                 } label: {
-                    actionLabel("Save", AppSymbol.addToPlaylist)
+                    chip(
+                        isFavorite ? "Favorited" : "Favorite",
+                        isFavorite ? AppSymbol.favoriteFilled : AppSymbol.favorite)
                 }
-                .accessibilityIdentifier(AccessibilityID.Watch.playlistButton)
-            }
-            if let url = video.shareURL {
-                ShareLink(item: url) {
-                    actionLabel("Share", AppSymbol.share)
+                .accessibilityIdentifier(AccessibilityID.Watch.favoriteButton)
+                if let url = video.shareURL {
+                    ShareLink(item: url) {
+                        chip("Share", AppSymbol.share)
+                    }
+                    .accessibilityIdentifier(AccessibilityID.Watch.shareButton)
                 }
-                .accessibilityIdentifier(AccessibilityID.Watch.shareButton)
+                if auth.isSignedIn {
+                    Button {
+                        showPlaylistPicker = true
+                    } label: {
+                        chip("Save", AppSymbol.addToPlaylist)
+                    }
+                    .accessibilityIdentifier(AccessibilityID.Watch.playlistButton)
+                }
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .tint(.primary)
+            .padding(.horizontal, 16)
         }
-        .buttonStyle(.bordered)
-        .tint(.primary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .scrollIndicators(.hidden)
     }
 
-    private func actionLabel(_ title: String, _ symbol: String) -> some View {
+    private func chip(_ title: String, _ symbol: String) -> some View {
         Label(title, systemImage: symbol)
             .font(.subheadline.weight(.medium))
-            .frame(maxWidth: .infinity)
-    }
-
-    // MARK: - Description
-
-    @ViewBuilder private var description: some View {
-        if let text = video.description, !text.isEmpty {
-            Text(descriptionAttributedString(text))
-                .font(.subheadline)
-                .lineLimit(isDescriptionExpanded ? nil : 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
-                .onTapGesture { isDescriptionExpanded.toggle() }
-                .accessibilityHint(isDescriptionExpanded ? "Collapse description" : "Expand description")
-                .accessibilityIdentifier(AccessibilityID.Watch.description)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                // smarttube://seek/<seconds> links from timestamps seek the player.
-                .environment(
-                    \.openURL,
-                    OpenURLAction { url in
-                        if url.scheme == "smarttube", url.host == "seek",
-                            let seconds = TimeInterval(url.lastPathComponent)
-                        {
-                            vm.seek(to: seconds)
-                            return .handled
-                        }
-                        return .systemAction
-                    })
-        }
     }
 
     // MARK: - Chapters
 
     @ViewBuilder private var chapters: some View {
         if !vm.chapters.isEmpty {
-            sectionHeader("Chapters")
-            VStack(spacing: 0) {
-                ForEach(vm.chapters) { chapter in
-                    Button {
-                        vm.seek(to: chapter.startTime)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text(formatDuration(chapter.startTime))
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                            Text(chapter.title)
-                                .font(.subheadline)
-                                .foregroundStyle(vm.currentChapter?.id == chapter.id ? .primary : .secondary)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 8) {
+                sectionHeader("Chapters")
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(vm.chapters) { chapter in
+                            let isCurrent = vm.currentChapter?.id == chapter.id
+                            Button {
+                                vm.seek(to: chapter.startTime)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(formatDuration(chapter.startTime))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(isCurrent ? Color.red : .secondary)
+                                    Text(chapter.title)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .frame(width: 160, alignment: .topLeading)
+                                .padding(12)
+                                .background(
+                                    Color(isCurrent ? .tertiarySystemFill : .quaternarySystemFill),
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
                 }
+                .scrollIndicators(.hidden)
             }
             .accessibilityIdentifier(AccessibilityID.Watch.chapters)
         }
+    }
+
+    // MARK: - Comments
+
+    private var commentsCard: some View {
+        Button {
+            vm.comments.load(videoId: video.id)
+            showComments = true
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Comments")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: AppSymbol.chevronRight)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.tertiary)
+                }
+                if let first = vm.comments.comments.first {
+                    HStack(alignment: .top, spacing: 8) {
+                        AvatarImage(url: first.authorAvatarURL, name: first.author, size: 24)
+                        Text(first.text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                } else {
+                    Text(vm.comments.isLoading ? "Loading" : "Tap to read comments")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .accessibilityIdentifier(AccessibilityID.Watch.commentsRow)
     }
 
     // MARK: - Up next
@@ -250,11 +320,15 @@ private struct WatchInfoView: View {
             sectionHeader("Up next")
                 .accessibilityIdentifier(AccessibilityID.Watch.upNext)
             ForEach(Array(vm.relatedVideos.enumerated()), id: \.element.id) { index, related in
-                // No autoplay countdown: when a video ends, the first row is highlighted.
-                VideoRow(video: related) { play(related) }
+                // No autoplay countdown: when a video ends, the first card is highlighted.
+                VideoRow(video: related, style: .card) { play(related) }
+                    .padding(index == 0 && vm.videoEnded ? 8 : 0)
+                    .background(
+                        index == 0 && vm.videoEnded ? Color(.secondarySystemFill) : .clear,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(index == 0 && vm.videoEnded ? Color(.secondarySystemFill) : .clear)
+                    .padding(.bottom, 12)
             }
         }
     }
@@ -265,35 +339,86 @@ private struct WatchInfoView: View {
         vm.load(video: related)
     }
 
-    // MARK: - Comments
-
-    private var commentsRow: some View {
-        Button {
-            vm.comments.load(videoId: video.id)
-            showComments = true
-        } label: {
-            HStack {
-                Text("Comments")
-                    .font(.headline.weight(.medium))
-                Spacer()
-                Image(systemName: AppSymbol.chevronRight)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(AccessibilityID.Watch.commentsRow)
-    }
-
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.headline.weight(.medium))
+            .font(.headline.weight(.semibold))
             .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 4)
+    }
+}
+
+// MARK: - DescriptionSheet
+
+/// Full title, stats, linked description and chapter list.
+private struct DescriptionSheet: View {
+    let video: Video
+    let chapters: [Chapter]
+    let onSeek: (TimeInterval) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(video.title)
+                        .font(.title3.weight(.semibold))
+                    let stats = [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
+                    if !stats.isEmpty {
+                        Text(stats.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let text = video.description, !text.isEmpty {
+                        Text(descriptionAttributedString(text))
+                            .font(.subheadline)
+                            .textSelection(.enabled)
+                    }
+                    if !chapters.isEmpty {
+                        Text("Chapters")
+                            .font(.headline.weight(.semibold))
+                        ForEach(chapters) { chapter in
+                            Button {
+                                onSeek(chapter.startTime)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(formatDuration(chapter.startTime))
+                                        .font(.subheadline.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                    Text(chapter.title)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.primary)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("Description")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            // smarttube://seek/<seconds> links from timestamps seek the player.
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    if url.scheme == "smarttube", url.host == "seek",
+                        let seconds = TimeInterval(url.lastPathComponent)
+                    {
+                        onSeek(seconds)
+                        return .handled
+                    }
+                    return .systemAction
+                })
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

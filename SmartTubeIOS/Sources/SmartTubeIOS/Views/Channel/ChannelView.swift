@@ -67,8 +67,10 @@ public struct ChannelView: View {
                     .listRowSeparator(.hidden)
             }
             ForEach(vm.videos) { video in
-                VideoRow(video: video)
+                VideoRow(video: video, style: .card)
                     .onAppear { if video.id == vm.videos.last?.id { vm.loadMore() } }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
             }
             if vm.isLoading {
                 ProgressView()
@@ -136,6 +138,7 @@ struct SubscribeButton: View {
                 }
             }
             .font(.subheadline.weight(.medium))
+            .buttonBorderShape(.capsule)
             .accessibilityIdentifier("channel.followButton")
             .task(id: channelId) { isSubscribed = await LocalSubscriptionStore.shared.isFollowing(channelId) }
         }

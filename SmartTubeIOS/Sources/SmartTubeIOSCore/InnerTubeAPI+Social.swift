@@ -281,6 +281,13 @@ extension InnerTubeAPI {
                     let v = parseVideoRenderer(r)
                 {
                     videos.append(v)
+                } else if let lockup = dict["lockupViewModel"] as? [String: Any] {
+                    // WEB secondaryResults since 2025; skip mixes and playlists.
+                    if lockup["contentType"] as? String == "LOCKUP_CONTENT_TYPE_VIDEO",
+                        let v = parseLockupViewModel(lockup)
+                    {
+                        videos.append(v)
+                    }
                 } else {
                     for value in dict.values { walk(value, depth: depth + 1) }
                 }
@@ -336,7 +343,9 @@ extension InnerTubeAPI {
             }
         }
         walk(json)
-        return chapters.sorted { $0.startTime < $1.startTime }
+        // The same chapters can appear in more than one engagement panel.
+        var seen = Set<TimeInterval>()
+        return chapters.sorted { $0.startTime < $1.startTime }.filter { seen.insert($0.startTime).inserted }
     }
 
     /// Finds the comments continuation token inside the `engagementPanels` of a

@@ -143,7 +143,7 @@ public struct SearchView: View {
             .filter { !hideVideoPremieres || !$0.isUpcoming }
         return List {
             ForEach(displayResults) { video in
-                VideoRow(video: video) {
+                VideoRow(video: video, style: .card) {
                     let captured = displayResults
                     Task { @MainActor in
                         await CurrentQueueStore.shared.replaceAll(with: captured)
@@ -155,6 +155,8 @@ public struct SearchView: View {
                 .onAppear {
                     if video.id == displayResults.last?.id { vm.loadMore() }
                 }
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
             }
             if vm.isLoading {
                 ProgressView()

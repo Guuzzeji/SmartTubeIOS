@@ -14,13 +14,18 @@ extension Notification.Name {
 
 // MARK: - VideoRow
 //
-// The one list row used everywhere: a 120pt 16:9 thumbnail with its duration, a
-// two-line title and one "channel · 1.2M views · 3 days ago" line. Tapping plays the
-// video through PlayerRouter (or `onTap` when the caller owns playback, e.g. Up next);
-// the context menu carries the secondary actions.
+// The one video item used everywhere, in two styles:
+// - `.card` (feeds, search, Up next): a full-width 16:9 thumbnail, then the channel
+//   avatar, a two-line title and "channel · 1.2M views · 3 days ago", with a ⋯ menu.
+// - `.row` (library lists): a 120pt thumbnail next to the title and metadata.
+// Tapping plays the video through PlayerRouter (or `onTap` when the caller owns
+// playback, e.g. Up next); the menu and context menu carry the secondary actions.
 
 struct VideoRow: View {
+    enum Style { case row, card }
+
     let video: Video
+    var style: Style = .row
     /// Set inside a playlist so Watch later rows offer removal instead of saving.
     var currentPlaylistId: String? = nil
     /// Replaces the default PlayerRouter.open tap.
@@ -37,39 +42,101 @@ struct VideoRow: View {
     private var playlistId: String? { currentPlaylistId ?? video.playlistId }
 
     var body: some View {
-        Button {
-            if let onTap { onTap() } else { playerRouter.open(video: video, api: api) }
-        } label: {
-            VideoRowLabel(video: video, progress: progress)
-        }
-        .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .accessibilityIdentifier("video.card.\(video.id)")
-        .contextMenu { menu }
-        .task(id: video.id) {
-            progress = await VideoStateStore.shared.state(for: video.id)?.watchedFraction
-            await VideoPreloadCache.shared.prefetch(
-                videoId: video.id,
-                sponsorCategories: store.settings.activeSponsorCategories,
-                authToken: auth.accessToken,
-                priority: .visible
-            )
-            // Idempotent; readies the BotGuard WebView (and its SOCS cookie) before a tap.
-            await BotGuardWebViewRunner.shared.prepare()
-        }
-        .alert(item: $alert) { item in
-            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
-        }
-        .sheet(isPresented: $showPlaylistPicker) {
-            PlaylistPickerSheet(
-                mode: .copy, video: video, sourcePlaylistId: playlistId, api: api,
-                onFinished: { result in
-                    if case .failure(let error) = result {
-                        alert = DownloadAlertItem(title: "Can't add to playlist", message: error.localizedDescription)
+        content
+            .accessibilityIdentifier("video.card.\(video.id)")
+            .contextMenu { menu }
+            .task(id: video.id) {
+                progress = await VideoStateStore.shared.state(for: video.id)?.watchedFraction
+                await VideoPreloadCache.shared.prefetch(
+                    videoId: video.id,
+                    sponsorCategories: store.settings.activeSponsorCategories,
+                    authToken: auth.accessToken,
+                    priority: .visible
+                )
+                // Idempotent; readies the BotGuard WebView (and its SOCS cookie) before a tap.
+                await BotGuardWebViewRunner.shared.prepare()
+            }
+            .alert(item: $alert) { item in
+                Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
+            }
+            .sheet(isPresented: $showPlaylistPicker) {
+                PlaylistPickerSheet(
+                    mode: .copy, video: video, sourcePlaylistId: playlistId, api: api,
+                    onFinished: { result in
+                        if case .failure(let error) = result {
+                            alert = DownloadAlertItem(
+                                title: "Can't add to playlist", message: error.localizedDescription)
+                        }
                     }
+                )
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch style {
+        case .row:
+            Button(action: play) {
+                VideoRowLabel(video: video, progress: progress)
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        case .card:
+            VStack(alignment: .leading, spacing: 12) {
+                Button(action: play) {
+                    VideoThumbnail(video: video, progress: progress, cornerRadius: 12)
                 }
-            )
+                .buttonStyle(.plain)
+                .accessibilityLabel(VideoRowLabel.accessibilityText(for: video))
+                HStack(alignment: .top, spacing: 12) {
+                    Button(action: openChannel) {
+                        AvatarImage(url: video.channelAvatarURL, name: video.channelTitle, size: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(video.channelId?.isEmpty ?? true)
+                    .accessibilityHidden(true)
+                    Button(action: play) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(VideoRowLabel.displayTitle(for: video, settings: store.settings))
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .accessibilityIdentifier("video.card.title")
+                            Text(video.metadataLine())
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHidden(true)
+                    Menu {
+                        menu
+                    } label: {
+                        Image(systemName: AppSymbol.more)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .tint(.secondary)
+                    .accessibilityLabel("More actions")
+                }
+            }
         }
+    }
+
+    private func play() {
+        if let onTap { onTap() } else { playerRouter.open(video: video, api: api) }
+    }
+
+    private func openChannel() {
+        guard let channelId = video.channelId, !channelId.isEmpty else { return }
+        NotificationCenter.default.post(
+            name: .openChannel, object: nil,
+            userInfo: ["channelId": channelId, "channelTitle": video.channelTitle])
     }
 
     // MARK: - Context menu
@@ -110,11 +177,7 @@ struct VideoRow: View {
             }
         }
         if let channelId = video.channelId, !channelId.isEmpty {
-            Button {
-                NotificationCenter.default.post(
-                    name: .openChannel, object: nil,
-                    userInfo: ["channelId": channelId, "channelTitle": video.channelTitle])
-            } label: {
+            Button(action: openChannel) {
                 Label("Go to channel", systemImage: AppSymbol.personRectangle)
             }
         }
@@ -156,13 +219,12 @@ struct VideoRowLabel: View {
 
     @Environment(SettingsStore.self) private var store
 
-    private static let thumbnailWidth: CGFloat = 120
-
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            thumbnail
+            VideoThumbnail(video: video, progress: progress, cornerRadius: 8)
+                .frame(width: 140)
             VStack(alignment: .leading, spacing: 4) {
-                Text(displayTitle)
+                Text(Self.displayTitle(for: video, settings: store.settings))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
@@ -170,63 +232,79 @@ struct VideoRowLabel: View {
                 Text(video.metadataLine())
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
         // One VoiceOver stop per row: "title, channel, duration".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
+        .accessibilityLabel(Self.accessibilityText(for: video))
     }
 
-    private var accessibilityText: String {
+    static func displayTitle(for video: Video, settings: AppSettings) -> String {
+        if settings.deArrowEnabled, let title = video.deArrowTitle { return title }
+        return video.title
+    }
+
+    static func accessibilityText(for video: Video) -> String {
         let duration = video.duration.map {
             Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
         }
-        return [displayTitle, video.channelTitle, duration ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [video.title, video.channelTitle, duration ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
+}
 
-    private var thumbnail: some View {
+// MARK: - VideoThumbnail
+
+/// 16:9 thumbnail with the duration (or Live) badge and the watched-progress bar.
+/// Fills the width it is given.
+struct VideoThumbnail: View {
+    let video: Video
+    var progress: Double? = nil
+    var cornerRadius: CGFloat = 12
+
+    @Environment(SettingsStore.self) private var store
+
+    var body: some View {
         // DeArrow, then high-res, then the API URL; ThumbnailFillView walks the fallbacks.
         let highRes = store.settings.highResThumbnails && video.playlistId != video.id
         let fallbacks = highRes ? video.highResThumbnailFallbackURLs : video.thumbnailFallbackURLs
         let primary = deArrowThumbnailURL ?? (highRes ? video.maxResThumbnailURL : video.thumbnailURL)
-        return ThumbnailFillView(primaryURL: primary ?? fallbacks.first, fallbackURLs: fallbacks)
-            .frame(width: Self.thumbnailWidth, height: Self.thumbnailWidth * 9 / 16)
+        Color(.secondarySystemFill)
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay { ThumbnailFillView(primaryURL: primary ?? fallbacks.first, fallbackURLs: fallbacks) }
             .overlay(alignment: .bottom) {
                 if let progress, progress > 0 {
                     GeometryReader { geo in
-                        Color.red.frame(width: geo.size.width * progress, height: 2)
+                        ZStack(alignment: .leading) {
+                            Color.white.opacity(0.35)
+                            Color.red.frame(width: geo.size.width * min(progress, 1))
+                        }
                     }
-                    .frame(height: 2)
+                    .frame(height: 3)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(alignment: .bottomTrailing) {
-                let duration = video.formattedDuration
-                if !duration.isEmpty {
-                    Text(duration)
-                        .font(.caption2.weight(.medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 2))
-                        .padding(4)
-                }
-            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(alignment: .bottomTrailing) { badge.padding(cornerRadius > 8 ? 8 : 4) }
             .accessibilityHidden(true)
     }
 
-    // MARK: - DeArrow
+    @ViewBuilder private var badge: some View {
+        let text = video.isLive ? "Live" : video.formattedDuration
+        if !text.isEmpty {
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+    }
 
     private var deArrowThumbnailURL: URL? {
         guard store.settings.deArrowEnabled, let ts = video.deArrowThumbnailTimestamp else { return nil }
         return URL(string: "https://i.ytimg.com/vi/\(video.id)/\(Int(ts)).jpg")
-    }
-
-    private var displayTitle: String {
-        if store.settings.deArrowEnabled, let title = video.deArrowTitle { return title }
-        return video.title
     }
 }

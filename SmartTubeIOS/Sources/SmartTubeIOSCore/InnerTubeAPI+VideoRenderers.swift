@@ -179,9 +179,10 @@ extension InnerTubeAPI {
             // home/history reach depth ~8, and the real FEsubscriptions response — which wraps
             // every tileRenderer inside an extra tvSecondaryNavRenderer/tvSecondaryNavSectionRenderer
             // "tabs" layer (one tab per subscribed channel) — needs depth 13 to reach tileRenderer.
-            // WEB topic channels (Music) nest richShelf → richItem → lockupViewModel deeper than 16.
-            guard depth < 32 else {
-                tubeLog.warning("parseVideoGroup: walk depth limit (32) reached — skipping subtree")
+            // 16 leaves a little headroom above that. Do not raise it: each level is a large
+            // stack frame, and a deeper walk overflows the 512 KB stack of a background thread.
+            guard depth < 16 else {
+                tubeLog.warning("parseVideoGroup: walk depth limit (16) reached — skipping subtree")
                 return
             }
             if let dict = obj as? [String: Any] {
@@ -779,7 +780,7 @@ extension InnerTubeAPI {
 
     // MARK: – WEB lockupViewModel parser (Android LockupItem methodology)
     // Mirrors: LockupItem.getVideoId(), getTitle(), getThumbnails() in CommonHelper.kt
-    private func parseLockupViewModel(_ lockup: [String: Any]) -> Video? {
+    func parseLockupViewModel(_ lockup: [String: Any]) -> Video? {
         // videoId: rendererContext.commandContext.onTap.innertubeCommand.{watchEndpoint|reelWatchEndpoint}.videoId
         // Shorts use reelWatchEndpoint; regular videos use watchEndpoint.
         guard let rendererContext = lockup["rendererContext"] as? [String: Any],
@@ -845,7 +846,8 @@ extension InnerTubeAPI {
 
         // thumbnail: contentImage.thumbnailViewModel.image.thumbnails
         let thumbVM = (lockup["contentImage"] as? [String: Any])?["thumbnailViewModel"] as? [String: Any]
-        let thumbnails = (thumbVM?["image"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
+        let thumbImage = thumbVM?["image"] as? [String: Any]
+        let thumbnails = (thumbImage?["thumbnails"] ?? thumbImage?["sources"]) as? [[String: Any]]
         let thumbURL = thumbnails?.last.flatMap { $0["url"] as? String }.flatMap { URL(string: $0) }
 
         // duration: thumbnail badge text, e.g. "3:51" ("LIVE" parses to nil)
@@ -898,7 +900,7 @@ extension InnerTubeAPI {
             return nil
         }()
 
-        return Video(
+        var video = Video(
             id: videoId, title: title, channelTitle: channelTitle, channelId: channelId,
             thumbnailURL: thumbURL, duration: duration,
             viewCount: {
@@ -918,6 +920,9 @@ extension InnerTubeAPI {
             publishedAt: publishedAt,
             isLive: false, isShort: isShort, badges: []
         )
+        video.channelAvatarURL = avatarURL(
+            fromDecorated: (lockupMeta?["image"] as? [String: Any])?["decoratedAvatarViewModel"])
+        return video
     }
 
     // MARK: – WEB videoRenderer parser
@@ -1059,7 +1064,7 @@ extension InnerTubeAPI {
         let _ptv = publishedTimeText ?? "nil"
         tubeLog.notice("videoRenderer id=\(videoId, privacy: .public) publishedTimeText='\(_ptv, privacy: .public)'")
 
-        return Video(
+        var video = Video(
             id: videoId,
             title: title,
             channelTitle: channelTitle,
@@ -1077,6 +1082,21 @@ extension InnerTubeAPI {
             dontLikeToken: feedbackTokens["DISLIKE"],
             hideChannelToken: feedbackTokens["BLOCK_CHANNEL"]
         )
+        let linkedThumbnail =
+            ((r["channelThumbnailSupportedRenderers"] as? [String: Any])?["channelThumbnailWithLinkRenderer"]
+            as? [String: Any])?["thumbnail"] as? [String: Any]
+        let linkedURL = (linkedThumbnail?["thumbnails"] as? [[String: Any]])?.last?["url"] as? String
+        video.channelAvatarURL =
+            linkedURL.flatMap(URL.init(string:))
+            ?? avatarURL(fromDecorated: (r["avatar"] as? [String: Any])?["decoratedAvatarViewModel"])
+        return video
+    }
+
+    /// decoratedAvatarViewModel.avatar.avatarViewModel.image.sources.last.url
+    func avatarURL(fromDecorated decorated: Any?) -> URL? {
+        let avatar = ((decorated as? [String: Any])?["avatar"] as? [String: Any])?["avatarViewModel"] as? [String: Any]
+        let sources = (avatar?["image"] as? [String: Any])?["sources"] as? [[String: Any]]
+        return (sources?.last?["url"] as? String).flatMap(URL.init(string:))
     }
 
     // MARK: – WEB playlistVideoRenderer parser (BUG-012 fix)
