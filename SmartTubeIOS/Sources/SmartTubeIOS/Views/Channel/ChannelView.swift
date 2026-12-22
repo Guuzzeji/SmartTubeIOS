@@ -60,9 +60,11 @@ public struct ChannelView: View {
                 .overlay(alignment: .bottomTrailing) {
                     if isPickerScrolledAway {
                         floatingTabButtons { item in
+                            // Scroll to the switch first, then swap the list: swapping a long
+                            // list for a short one while far down left the page past the end
+                            // of the new content (a blank screen).
+                            proxy.scrollTo(Self.pickerID, anchor: .top)
                             tab = item
-                            // Show the start of the new list, with the switch at the top.
-                            withAnimation(AppMotion.standard) { proxy.scrollTo(Self.pickerID, anchor: .top) }
                         }
                     }
                 }
@@ -73,7 +75,9 @@ public struct ChannelView: View {
 
     private var scrollContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            // Not lazy: the header and switch must always exist so the floating buttons can
+            // scroll back to the switch. The lists inside are lazy.
+            VStack(alignment: .leading, spacing: 0) {
                 if let channel = vm.channel {
                     header(channel)
                 }
@@ -118,9 +122,9 @@ public struct ChannelView: View {
                         select(item)
                     } label: {
                         Image(systemName: item == .videos ? AppSymbol.playRectangle : AppSymbol.playlists)
-                            .font(.title3.weight(.medium))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(tab == item ? Color.white : Color.primary)
-                            .frame(width: 62, height: 62)
+                            .frame(width: 48, height: 48)
                             // The whole circle takes the tap, not just the glyph; otherwise
                             // taps fell through to the video card underneath.
                             .contentShape(Circle())
@@ -133,9 +137,9 @@ public struct ChannelView: View {
                 }
             }
         }
-        // Same size as, and centered over, the tab bar's search button (measured: its
-        // center sits 52pt from the trailing edge).
-        .padding(.trailing, 21)
+        // These only show after scrolling down, when the tab bar has minimized: same size
+        // as its search button then (48pt), centered over it (52pt from the trailing edge).
+        .padding(.trailing, 28)
         .padding(.bottom, 8)
         .transition(.scale(scale: 0.8, anchor: .bottomTrailing).combined(with: .opacity))
         .accessibilityIdentifier("channel.floatingTabs")
