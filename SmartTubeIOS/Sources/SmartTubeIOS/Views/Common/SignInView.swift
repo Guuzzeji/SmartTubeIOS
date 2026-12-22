@@ -1,17 +1,17 @@
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 // MARK: - SignInView
 //
-// Google Device Authorization Grant sign-in UI (mirrors Android's equivalent).
-// No browser redirect — the user enters a short code at youtube.com/activate.
+// Google Device Authorization Grant sign-in, phone first, in three steps: copy the
+// code, open the activation page and sign in with Google, come back. The app polls
+// in the background and closes this sheet when the account is linked.
 
 public struct SignInView: View {
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var showError = false
+    @State private var didCopy = false
 
     public init() {}
 
@@ -24,7 +24,7 @@ public struct SignInView: View {
                     loadingView
                 }
             }
-            .navigationTitle("Sign in")
+            // The page has its own large title; the bar only holds Cancel.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -62,7 +62,7 @@ public struct SignInView: View {
         VStack(spacing: 16) {
             ProgressView()
                 .controlSize(.large)
-            Text("Connecting to Google…")
+            Text("Getting your sign-in code")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -71,154 +71,128 @@ public struct SignInView: View {
 
     // MARK: - Activation code screen
 
-    /// Builds the URL that Google accepts to auto-fill the user code:
-    /// https://www.google.com/device?user_code=XXXX-XXXX
-    private func activationQRURL(info: AuthService.ActivationInfo) -> String {
-        guard var components = URLComponents(url: info.verificationURL, resolvingAgainstBaseURL: false) else {
-            return info.verificationURL.absoluteString
-        }
-        let existing = components.queryItems ?? []
-        components.queryItems = existing + [URLQueryItem(name: "user_code", value: info.userCode)]
-        return components.url?.absoluteString ?? info.verificationURL.absoluteString
-    }
-
     private func activationView(info: AuthService.ActivationInfo) -> some View {
         ScrollView {
-            VStack(spacing: 24) {
-                Spacer(minLength: 20)
-
-                Image(systemName: AppSymbol.tvMediabox)
-                    .font(.system(size: 64))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-
-                VStack(spacing: 8) {
-                    Text("Activate SmartTube")
-                        .font(.title2.weight(.semibold))
-                    Text(
-                        "On this device, tap the button below — the sign-in page opens with your code already filled in."
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                }
-
-                // Primary CTA: opens the activation URL with user_code pre-filled.
-                Button {
-                    openURL(URL(string: activationQRURL(info: info)) ?? info.verificationURL)
-                } label: {
-                    Label("Open activation page", systemImage: AppSymbol.openExternal)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                // ── Or: scan from another device ────────────────────────────
-                HStack(spacing: 8) {
-                    Rectangle().fill(Color(.separator)).frame(height: 1)
-                    Text("Or scan from another device")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                    Rectangle().fill(Color(.separator)).frame(height: 1)
-                }
-
-                // QR code — scan to open the activation URL with code pre-filled
-                QRCodeView(content: activationQRURL(info: info))
-                    .frame(width: 180, height: 180)
-                    .padding(8)
-                    .background(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .accessibilityLabel("QR code for the activation page")
-
-                Text("Scan to open activation page")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                // User code box
-                Text(info.userCode)
-                    .font(.system(size: 42, weight: .semibold, design: .monospaced))
-                    .tracking(6)
-                    .padding(.vertical, 20)
-                    .padding(.horizontal, 32)
-                    .background(Color(.tertiarySystemFill))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-
-                Button {
-                    UIPasteboard.general.string = info.userCode
-                } label: {
-                    Label("Copy code", systemImage: AppSymbol.copyDoc)
-                }
-                .buttonStyle(.bordered)
-
-                // Countdown
-                CountdownView(expiresAt: info.expiresAt) {
-                    // Code expired — restart
-                    Task { await auth.beginSignIn() }
-                }
-
-                VStack(spacing: 8) {
-                    ProgressView()
-                    Text("Waiting for authorization…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.top, 8)
-
-                Button(role: .cancel) {
-                    auth.cancelSignIn()
-                } label: {
-                    Text("Use a different account")
-                        .font(.subheadline)
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Sign in with Google")
+                        .font(.largeTitle.bold())
+                    Text("Sync your subscriptions, playlists and Watch later. It takes three steps.")
+                        .font(.body)
                         .foregroundStyle(.secondary)
                 }
 
-                Spacer(minLength: 20)
+                step(1, "Copy your code") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(info.userCode)
+                            .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                            .tracking(2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .padding(.horizontal, 12)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(
+                                Color(.secondarySystemBackground),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Code \(info.userCode.map(String.init).joined(separator: " "))")
+                            .accessibilityIdentifier("signIn.code")
+                        Button {
+                            UIPasteboard.general.string = info.userCode
+                            withAnimation(AppMotion.standard) { didCopy = true }
+                        } label: {
+                            Label(
+                                didCopy ? "Copied" : "Copy code",
+                                systemImage: didCopy ? AppSymbol.checkmark : AppSymbol.copyDoc
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .tint(.primary)
+                        .accessibilityIdentifier("signIn.copyButton")
+                    }
+                }
+
+                step(2, "Open the page and sign in with Google") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Paste the code if it isn't filled in, then choose your Google account and allow access.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Button {
+                            UIPasteboard.general.string = info.userCode
+                            didCopy = true
+                            openURL(activationURL(info: info))
+                        } label: {
+                            Label("Open sign-in page", systemImage: AppSymbol.openExternal)
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .tint(.primary)
+                        .foregroundStyle(Color(.systemBackground))
+                        .accessibilityIdentifier("signIn.openPageButton")
+                    }
+                }
+
+                step(3, "Come back here") {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("This closes by itself once you're signed in. Then go watch some videos.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    CountdownView(expiresAt: info.expiresAt) {
+                        // Code expired — restart
+                        Task { await auth.beginSignIn() }
+                    }
+                    Button("Get a new code") {
+                        didCopy = false
+                        Task { await auth.beginSignIn() }
+                    }
+                    .font(.footnote)
+                    .tint(.secondary)
+                }
             }
-            .padding()
-        }
-    }
-}
-
-// MARK: - QRCodeView
-
-struct QRCodeView: View {
-    let content: String
-
-    var body: some View {
-        if let img = makeQRImage() {
-            GeometryReader { geo in
-                img
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: geo.size.width, height: geo.size.height)
-            }
-        } else {
-            Image(systemName: AppSymbol.qrcode)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(.secondary)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
         }
     }
 
-    private func makeQRImage() -> Image? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.correctionLevel = "M"
-        guard let data = content.data(using: .utf8) else { return nil }
-        filter.message = data
+    /// Activation page with the code pre-filled (Google's device page accepts user_code).
+    private func activationURL(info: AuthService.ActivationInfo) -> URL {
+        guard var components = URLComponents(url: info.verificationURL, resolvingAgainstBaseURL: false) else {
+            return info.verificationURL
+        }
+        components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "user_code", value: info.userCode)]
+        return components.url ?? info.verificationURL
+    }
 
-        guard let ciImage = filter.outputImage else { return nil }
-
-        // Scale up so the QR is crisp at any display size
-        let scale = CGAffineTransform(scaleX: 10, y: 10)
-        let scaled = ciImage.transformed(by: scale)
-
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-
-        let uiImage = UIImage(cgImage: cgImage)
-        return Image(uiImage: uiImage)
+    /// A numbered step: a filled number badge, the title, then its content.
+    private func step(_ number: Int, _ title: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Text("\(number)")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(Color(.systemBackground))
+                .frame(width: 32, height: 32)
+                .background(Color.primary, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title)
+                    .font(.headline)
+                    .padding(.top, 5)
+                    .accessibilityLabel("Step \(number): \(title)")
+                content()
+            }
+        }
     }
 }
 

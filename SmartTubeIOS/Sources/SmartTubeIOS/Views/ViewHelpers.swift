@@ -95,7 +95,6 @@ enum AppSymbol {
     // MARK: - Status / info
     static let warning = "exclamationmark.triangle.fill"
     static let clock = "clock"
-    static let qrcode = "qrcode"
 
     // MARK: - People / account
     static let person = "person.fill"
@@ -104,7 +103,6 @@ enum AppSymbol {
     static let signOut = "rectangle.portrait.and.arrow.right"
 
     // MARK: - Content
-    static let tvMediabox = "tv.and.mediabox"
     static let playRectangle = "play.rectangle"
     static let offline = "wifi.exclamationmark"
 }
