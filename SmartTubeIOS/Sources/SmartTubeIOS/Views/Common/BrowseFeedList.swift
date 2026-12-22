@@ -13,29 +13,26 @@ struct BrowseFeedList: View {
     var empty = FeedEmptyState.Content(title: "No videos yet", text: "", symbol: AppSymbol.playRectangle)
     /// Adds a Search button to the empty state (Subscriptions).
     var showsSearchShortcut = false
-    /// Tab roots (Featured, Subscriptions): the title is the feed's first row and the
-    /// navigation bar is hidden, so the title scrolls away with the content. Toggling
-    /// the bar on scroll changed the safe area mid-scroll and made the feed jump.
+    /// Tab roots (Featured, Subscriptions): the title sits at the leading edge of a
+    /// compact, always-visible bar, which also gives the native scroll-edge fade. (A
+    /// bar toggled on scroll changed the safe area mid-scroll and made the feed jump;
+    /// a large title left a tall empty band above the feed.)
     var header: String? = nil
 
     var body: some View {
         let videos = vm.videoGroups.flattenedUniqueVideos
         Group {
             if videos.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    headerView
-                    if vm.isLoading {
-                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        FeedEmptyState(
-                            content: vm.error == nil ? empty : .loadFailed,
-                            showsSearchShortcut: showsSearchShortcut && vm.error == nil)
-                    }
+                if vm.isLoading {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    FeedEmptyState(
+                        content: vm.error == nil ? empty : .loadFailed,
+                        showsSearchShortcut: showsSearchShortcut && vm.error == nil)
                 }
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 28) {
-                        headerView
                         ForEach(videos) { video in
                             item(video)
                                 .onAppear {
@@ -46,7 +43,7 @@ struct BrowseFeedList: View {
                             ProgressView().frame(maxWidth: .infinity)
                         }
                     }
-                    // Cards are full bleed; the header and playlist rows pad themselves.
+                    // Cards are full bleed; playlist rows pad themselves.
                     .padding(.top, 8)
                     .padding(.bottom, 24)
                 }
@@ -54,17 +51,20 @@ struct BrowseFeedList: View {
             }
         }
         .refreshable { vm.loadContent(refresh: true, source: "pullToRefresh") }
-        .toolbarVisibility(header == nil ? .automatic : .hidden, for: .navigationBar)
-    }
-
-    @ViewBuilder private var headerView: some View {
-        if let header {
-            Text(header)
-                .font(.title.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-                // The VStack's 28pt gap supplies the space below.
-                .padding(.horizontal, 16)
+        .toolbar {
+            if let header {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(header)
+                        .font(.title2.weight(.semibold))
+                        .fixedSize()
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                // Hides the centered inline title; navigationTitle still names the back button.
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+            }
         }
+        .navigationBarTitleDisplayMode(header == nil ? .automatic : .inline)
     }
 
     @ViewBuilder private func item(_ video: Video) -> some View {
