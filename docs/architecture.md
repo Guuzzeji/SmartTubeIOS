@@ -1,5 +1,9 @@
 # Architecture overview
 
+> **Fork status (ADR-0010):** this branch is moving to iPhone-only (iOS 26), no Shorts, with AVPlayer as
+> the default player. Sections below still describe the pre-fork system until each phase of
+> `docs/superpowers/plans/2026-12-22-iphone-classic-fork.md` lands.
+
 > How to update this doc: regenerate the module table's line counts with `just metrics`;
 > update the target list whenever WS8 changes `Package.swift` targets. This doc describes
 > the system as it is, not the target state — see `docs/modernization/PLAN.md` for that.
