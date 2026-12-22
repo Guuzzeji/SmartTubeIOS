@@ -12,7 +12,7 @@ struct FeaturedView: View {
 
     var body: some View {
         BrowseFeedList(vm: vm, accessibilityID: AccessibilityID.Feed.featured)
-            .navigationTitle("Featured")
+            .compactTabTitle("Featured")
             .task {
                 if vm.videoGroups.isEmpty, !vm.isLoading { vm.loadContent(source: "featured") }
             }

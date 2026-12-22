@@ -7,7 +7,7 @@ private let rootLog = Logger(subsystem: "com.void.smarttube.app", category: "Roo
 // MARK: - RootView
 //
 // The app shell: five tabs (Featured, Popular, Subscriptions, Account, Search), each
-// with its own NavigationStack, the mini player in the tab bar's bottom accessory,
+// with its own NavigationStack, the floating mini player (MiniPlayerView) over them,
 // and the full-screen covers that host the watch page (AVPlayer) or the TOS player.
 
 public struct RootView: View {
@@ -92,6 +92,13 @@ struct MainTabView: View {
             }
             .accessibilityIdentifier(AccessibilityID.Tab.search)
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .overlay {
+            if playerState.presentation == .miniPlayer {
+                MiniPlayerView()
+            }
+        }
+        .animation(AppMotion.standard, value: playerState.presentation == .miniPlayer)
         .modifier(MiniPlayerAccessory())
         .environment(searchVM)
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSearch)) { _ in
@@ -169,12 +176,10 @@ struct MainTabView: View {
 /// Shows the mini player in the tab bar's bottom accessory only while a video is
 /// minimized. AVPlayer and TOS are mutually exclusive, so at most one bar shows.
 private struct MiniPlayerAccessory: ViewModifier {
-    @Environment(PlayerStateStore.self) private var playerState
     @Environment(TOSPlayerStateStore.self) private var tosState
 
-    private var isMinimized: Bool {
-        playerState.presentation == .miniPlayer || tosState.presentation == .miniPlayer
-    }
+    /// The AVPlayer floats in MiniPlayerView; only the TOS fallback uses the accessory.
+    private var isMinimized: Bool { tosState.presentation == .miniPlayer }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
@@ -187,9 +192,7 @@ private struct MiniPlayerAccessory: ViewModifier {
     }
 
     @ViewBuilder private var bar: some View {
-        if playerState.presentation == .miniPlayer {
-            MiniPlayerView()
-        } else if tosState.presentation == .miniPlayer {
+        if tosState.presentation == .miniPlayer {
             TOSMiniPlayerView()
         }
     }
