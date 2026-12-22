@@ -70,6 +70,14 @@ public final class WatchLaterMembershipStore {
         persist()
     }
 
+    /// Forgets every saved video; Watch Later belongs to the account that was signed in.
+    public func removeAll() {
+        videoIds = []
+        savedAt = [:]
+        savedVideos = [:]
+        persist()
+    }
+
     /// A video saved this session, as it should appear in the Watch Later list.
     public func savedVideo(_ videoId: String) -> Video? {
         savedVideos[videoId]

@@ -84,7 +84,9 @@ extension AuthService {
                 continue
             } catch {
                 authLog.error("❌ Poll error: \(String(describing: error))")
-                if isSignedIn { return }
+                // A duplicate poll after a completed sign-in; adding another account keeps
+                // pendingActivation set, so its errors still surface.
+                if isSignedIn && pendingActivation == nil { return }
                 self.error = error
                 pendingActivation = nil
                 pollTask = nil
@@ -125,6 +127,7 @@ extension AuthService {
 
         guard (200..<300).contains(statusCode) else { throw AuthError.tokenExchangeFailed }
 
+        await activateSignedInAccount(idToken: json["id_token"] as? String)
         accessToken = json["access_token"] as? String
         if let r = json["refresh_token"] as? String { refreshToken = r }
         if let exp = json["expires_in"] as? TimeInterval {

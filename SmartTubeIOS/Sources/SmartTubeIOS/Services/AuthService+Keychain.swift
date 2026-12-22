@@ -19,17 +19,22 @@ extension AuthService {
                 accountName: name,
                 avatarURL: avatar
             )
+            accounts = await tokenManager.currentAccounts()
+            activeAccountID = await tokenManager.currentAccountID()
         }
     }
 
-    func loadFromKeychain() {
-        let snap = tokenManager.initialSnapshot
+    /// Loads the active account of `snap` into the observable state.
+    /// `keepSAPISID: false` after the cookie jar was wiped, so SAPISID is fetched again.
+    func apply(_ snap: TokenManager.Snapshot, keepSAPISID: Bool = true) {
+        accounts = snap.accounts
+        activeAccountID = snap.activeAccountID
         accessToken = snap.accessToken
         refreshToken = snap.refreshToken
         tokenExpiry = snap.tokenExpiry
         accountName = snap.accountName
         accountAvatarURL = snap.accountAvatarURL
-        sapisid = snap.sapisid
+        sapisid = keepSAPISID ? snap.sapisid : nil
         activePageId = snap.pageId
         ActiveChannel.shared.set(pageId: snap.pageId)
         // If the stored access token has already expired, clear it so that
@@ -51,6 +56,8 @@ extension AuthService {
     }
 
     func clearKeychain() {
+        accounts = []
+        activeAccountID = nil
         Task { await tokenManager.clearToken() }
     }
 }

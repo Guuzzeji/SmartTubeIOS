@@ -33,8 +33,8 @@ struct ChannelSwitcherView: View {
                     )
                 }
             } else {
-                List(auth.channels.filter(\.isPrimary) + auth.channels.filter { !$0.isPrimary }) { channel in
-                    channelRow(channel)
+                List(auth.orderedChannels) { channel in
+                    ChannelRow(channel: channel)
                 }
             }
         }
@@ -46,22 +46,21 @@ struct ChannelSwitcherView: View {
             isLoading = false
         }
     }
+}
 
-    private func channelRow(_ channel: YouTubeChannel) -> some View {
+// MARK: - ChannelRow
+
+/// One channel of the active account; tapping it makes it the active channel.
+struct ChannelRow: View {
+    @Environment(AuthService.self) private var auth
+    let channel: YouTubeChannel
+
+    var body: some View {
         Button {
             auth.selectChannel(channel)
         } label: {
             HStack(spacing: 12) {
-                AsyncImage(url: channel.avatarURL) { phase in
-                    if case .success(let image) = phase {
-                        image.resizable().scaledToFill()
-                    } else {
-                        Circle().fill(Color.secondary.opacity(0.3))
-                            .overlay(Image(systemName: "person.fill").foregroundStyle(.secondary))
-                    }
-                }
-                .frame(width: 40, height: 40)
-                .clipShape(Circle())
+                AvatarImage(url: channel.avatarURL)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(channel.name)
                         .foregroundStyle(.primary)
@@ -80,5 +79,25 @@ struct ChannelSwitcherView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - AvatarImage
+
+/// Round 40 pt avatar with a person placeholder.
+struct AvatarImage: View {
+    let url: URL?
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            if case .success(let image) = phase {
+                image.resizable().scaledToFill()
+            } else {
+                Circle().fill(Color.secondary.opacity(0.3))
+                    .overlay(Image(systemName: "person.fill").foregroundStyle(.secondary))
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(Circle())
     }
 }

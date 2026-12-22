@@ -16,7 +16,10 @@ extension AuthService {
             "grant_type": "refresh_token",
         ])
 
+        let accountID = activeAccountID
         let (data, response) = try await URLSession.shared.data(for: req)
+        // The user switched accounts while this request was in flight.
+        guard accountID == activeAccountID else { throw AuthError.tokenExchangeFailed }
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
 
         // Detect permanent refresh-token failures (revoked, expired, invalid credentials).

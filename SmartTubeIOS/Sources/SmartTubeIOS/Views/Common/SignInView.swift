@@ -50,6 +50,10 @@ public struct SignInView: View {
         .onChange(of: auth.isSignedIn) { _, signedIn in
             if signedIn { dismiss() }
         }
+        // Adding another account keeps isSignedIn true; the new account becoming active ends the flow.
+        .onChange(of: auth.activeAccountID) { _, id in
+            if id != nil { dismiss() }
+        }
     }
 
     // MARK: - Loading screen

@@ -1,17 +1,81 @@
 import Foundation
 
+// MARK: - StoredAccount
+
+/// One signed-in Google account. Secrets (tokens, SAPISID) live in separate
+/// keychain items keyed `<key>.<id>`; this index holds only display data.
+public struct StoredAccount: Codable, Sendable, Identifiable, Equatable {
+    /// Google account ID (OIDC `sub`) when known, otherwise a UUID assigned at sign-in.
+    public let id: String
+    public var name: String?
+    public var avatarURL: URL?
+    /// Selected Brand Account of this account (nil = primary).
+    public var lastPageId: String?
+
+    public init(id: String, name: String? = nil, avatarURL: URL? = nil, lastPageId: String? = nil) {
+        self.id = id
+        self.name = name
+        self.avatarURL = avatarURL
+        self.lastPageId = lastPageId
+    }
+}
+
+// MARK: - KeychainStore
+
+/// String key/value seam over the keychain so tests can use an in-memory fake.
+public protocol KeychainStore: Sendable {
+    func string(forKey key: String) -> String?
+    /// nil deletes the item.
+    func set(_ value: String?, forKey key: String)
+}
+
+public struct SystemKeychain: KeychainStore {
+    let service: String
+
+    public init(service: String) { self.service = service }
+
+    public func string(forKey key: String) -> String? {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: key,
+            kSecReturnData: true,
+            kSecMatchLimit: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+            let data = result as? Data
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    public func set(_ value: String?, forKey key: String) {
+        let deleteQuery: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: key,
+        ]
+        SecItemDelete(deleteQuery as CFDictionary)
+        guard let value, let data = value.data(using: .utf8) else { return }
+        let addQuery: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: key,
+            kSecValueData: data,
+            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
+        ]
+        SecItemAdd(addQuery as CFDictionary, nil)
+    }
+}
+
 // MARK: - TokenManager
 //
-// Actor that owns all Keychain storage for OAuth tokens.
+// Actor that owns all Keychain storage for OAuth tokens of every signed-in account.
 //
 // AuthService creates and holds a TokenManager, reading initial token state
 // via `initialSnapshot` (nonisolated — safe from synchronous init).
 // Consumers that want to react to future token changes subscribe to `updates`.
-//
-// Conservative scope (task #62): AuthService delegates Keychain I/O here but
-// still maintains its own @Observable stored vars for UI binding. The
-// AsyncStream is available for future consumer migration but not yet consumed
-// by InnerTubeAPI / VideoPreloadCache.
+// The `current*` reads and the setters always act on the active account.
 
 public actor TokenManager {
 
@@ -32,19 +96,35 @@ public actor TokenManager {
         public let sapisid: String?
         /// Selected Brand Account (nil = primary account).
         public let pageId: String?
+        public let accounts: [StoredAccount]
+        public let activeAccountID: String?
     }
+
+    private struct Secrets {
+        var access: String?
+        var refresh: String?
+        var expiry: Date?
+        var sapisid: String?
+    }
+
+    // MARK: - Keys
+
+    private static let indexKey = "st_accounts"
+    private static let activeKey = "st_active_account"
+    private static let accessKey = "st_access_token"
+    private static let refreshKey = "st_refresh_token"
+    private static let expiryKey = "st_token_expiry"
+    private static let sapisidKey = "st_sapisid"
+    private static let secretKeys = [accessKey, refreshKey, expiryKey, sapisidKey]
+    /// Pre-multi-account items, migrated once into the first StoredAccount.
+    private static let legacyKeys = secretKeys + ["st_account_name", "st_avatar_url", "st_page_id"]
 
     // MARK: - State
 
-    private var accessToken: String?
-    private var refreshToken: String?
-    private var tokenExpiry: Date?
-    private var accountName: String?
-    private var accountAvatarURL: URL?
-    private var sapisid: String?
-    private var pageId: String?
-
-    private let service: String
+    private let keychain: any KeychainStore
+    private var accounts: [StoredAccount]
+    private var activeID: String?
+    private var secrets: Secrets
 
     // MARK: - Stream
 
@@ -56,55 +136,48 @@ public actor TokenManager {
 
     // MARK: - Initial snapshot
 
-    /// Snapshot of Keychain values at init time.
+    /// Snapshot of the active account's Keychain values at init time.
     /// `nonisolated let` — AuthService.init() reads this without `await`.
     public nonisolated let initialSnapshot: Snapshot
 
     // MARK: - Init
 
     public init(keychainService: String = "com.smarttube.auth") {
-        service = keychainService
+        self.init(keychain: SystemKeychain(service: keychainService))
+    }
+
+    public init(keychain: any KeychainStore) {
+        self.keychain = keychain
 
         var cont: AsyncStream<Update>.Continuation!
         let stream = AsyncStream<Update> { cont = $0 }
         updates = stream
         continuation = cont
 
-        let snap = Snapshot(
-            accessToken: Self.kcGet(service: keychainService, key: "st_access_token"),
-            refreshToken: Self.kcGet(service: keychainService, key: "st_refresh_token"),
-            tokenExpiry: {
-                guard let s = Self.kcGet(service: keychainService, key: "st_token_expiry")
-                else { return nil }
-                return ISO8601DateFormatter().date(from: s)
-            }(),
-            accountName: Self.kcGet(service: keychainService, key: "st_account_name"),
-            accountAvatarURL: Self.kcGet(service: keychainService, key: "st_avatar_url")
-                .flatMap(URL.init(string:)),
-            sapisid: Self.kcGet(service: keychainService, key: "st_sapisid"),
-            pageId: Self.kcGet(service: keychainService, key: "st_page_id")
-        )
-        initialSnapshot = snap
-        accessToken = snap.accessToken
-        refreshToken = snap.refreshToken
-        tokenExpiry = snap.tokenExpiry
-        accountName = snap.accountName
-        accountAvatarURL = snap.accountAvatarURL
-        sapisid = snap.sapisid
-        pageId = snap.pageId
+        Self.migrateLegacy(keychain)
+        let accounts = Self.loadIndex(keychain)
+        let stored = keychain.string(forKey: Self.activeKey)
+        let activeID = accounts.contains { $0.id == stored } ? stored : accounts.first?.id
+        let secrets = Self.loadSecrets(keychain, id: activeID)
+        self.accounts = accounts
+        self.activeID = activeID
+        self.secrets = secrets
+        initialSnapshot = Self.snapshot(accounts, activeID, secrets)
     }
 
     // MARK: - Reads
 
-    public func currentAccessToken() -> String? { accessToken }
-    public func currentRefreshToken() -> String? { refreshToken }
-    public func currentTokenExpiry() -> Date? { tokenExpiry }
-    public func currentAccountName() -> String? { accountName }
-    public func currentAvatarURL() -> URL? { accountAvatarURL }
-    public func currentPageId() -> String? { pageId }
-    public func isSignedIn() -> Bool { accessToken != nil }
+    public func currentAccessToken() -> String? { secrets.access }
+    public func currentRefreshToken() -> String? { secrets.refresh }
+    public func currentTokenExpiry() -> Date? { secrets.expiry }
+    public func currentAccountName() -> String? { activeAccount?.name }
+    public func currentAvatarURL() -> URL? { activeAccount?.avatarURL }
+    public func currentPageId() -> String? { activeAccount?.lastPageId }
+    public func isSignedIn() -> Bool { secrets.access != nil }
+    public func currentAccounts() -> [StoredAccount] { accounts }
+    public func currentAccountID() -> String? { activeID }
 
-    // MARK: - Mutations
+    // MARK: - Mutations (active account)
 
     public func setToken(
         access: String?,
@@ -113,101 +186,166 @@ public actor TokenManager {
         accountName: String?,
         avatarURL: URL?
     ) {
-        self.accessToken = access
-        self.refreshToken = refresh
-        self.tokenExpiry = expiry
-        self.accountName = accountName
-        self.accountAvatarURL = avatarURL
-        persistToKeychain()
+        if activeID == nil { activate(UUID().uuidString) }
+        secrets.access = access
+        secrets.refresh = refresh
+        secrets.expiry = expiry
+        updateActive {
+            $0.name = accountName
+            $0.avatarURL = avatarURL
+        }
+        saveSecrets()
         continuation?.yield(.refreshed(token: access, expiresAt: expiry))
     }
 
     /// Persists the SAPISID cookie to Keychain so it survives app restarts and
     /// is available on the next launch without requiring a fresh cookie exchange.
     public func setSAPISID(_ value: String?) {
-        sapisid = value
-        Self.kcSet(service: service, key: "st_sapisid", value: value)
+        secrets.sapisid = value
+        saveSecrets()
     }
 
     public func setPageId(_ value: String?) {
-        pageId = value
-        Self.kcSet(service: service, key: "st_page_id", value: value)
+        updateActive { $0.lastPageId = value }
     }
 
+    // MARK: - Mutations (account list)
+
+    /// Adds `id` (no-op if already stored) and makes it active.
+    public func addAccount(id: String) -> Snapshot {
+        activate(id)
+        return snapshot()
+    }
+
+    /// Makes a stored account active; nil if `id` is unknown.
+    public func switchAccount(id: String) -> Snapshot? {
+        guard accounts.contains(where: { $0.id == id }) else { return nil }
+        activate(id)
+        continuation?.yield(.refreshed(token: secrets.access, expiresAt: secrets.expiry))
+        return snapshot()
+    }
+
+    /// Removes one account. If it was active, the first remaining account becomes active.
+    public func removeAccount(id: String) -> Snapshot {
+        deleteSecrets(id: id)
+        accounts.removeAll { $0.id == id }
+        saveIndex()
+        if id == activeID {
+            activeID = nil
+            secrets = Secrets()
+            if let next = accounts.first?.id {
+                activate(next)
+                continuation?.yield(.refreshed(token: secrets.access, expiresAt: secrets.expiry))
+            } else {
+                keychain.set(nil, forKey: Self.activeKey)
+                continuation?.yield(.signedOut)
+            }
+        }
+        return snapshot()
+    }
+
+    /// Removes every account.
     public func clearToken() {
-        accessToken = nil
-        refreshToken = nil
-        tokenExpiry = nil
-        accountName = nil
-        accountAvatarURL = nil
-        sapisid = nil
-        pageId = nil
-        deleteFromKeychain()
+        for account in accounts { deleteSecrets(id: account.id) }
+        accounts = []
+        activeID = nil
+        secrets = Secrets()
+        keychain.set(nil, forKey: Self.indexKey)
+        keychain.set(nil, forKey: Self.activeKey)
         continuation?.yield(.signedOut)
     }
 
-    // MARK: - Private Keychain I/O
+    // MARK: - Private
 
-    private func persistToKeychain() {
-        let fmt = ISO8601DateFormatter()
-        Self.kcSet(service: service, key: "st_access_token", value: accessToken)
-        Self.kcSet(service: service, key: "st_refresh_token", value: refreshToken)
-        Self.kcSet(service: service, key: "st_token_expiry", value: tokenExpiry.map { fmt.string(from: $0) })
-        Self.kcSet(service: service, key: "st_account_name", value: accountName)
-        Self.kcSet(service: service, key: "st_avatar_url", value: accountAvatarURL?.absoluteString)
+    private var activeAccount: StoredAccount? {
+        accounts.first { $0.id == activeID }
     }
 
-    private func deleteFromKeychain() {
-        for key in [
-            "st_access_token", "st_refresh_token", "st_token_expiry",
-            "st_account_name", "st_avatar_url", "st_sapisid", "st_page_id",
-        ] {
-            Self.kcDelete(service: service, key: key)
+    private func snapshot() -> Snapshot { Self.snapshot(accounts, activeID, secrets) }
+
+    private func activate(_ id: String) {
+        if !accounts.contains(where: { $0.id == id }) {
+            accounts.append(StoredAccount(id: id))
+            saveIndex()
         }
+        activeID = id
+        keychain.set(id, forKey: Self.activeKey)
+        secrets = Self.loadSecrets(keychain, id: id)
     }
 
-    // MARK: - Static (nonisolated) Keychain helpers
-    // Static methods are nonisolated — safe to call from actor init.
-
-    private static func kcGet(service: String, key: String) -> String? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: key,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-            let data = result as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
+    private func updateActive(_ change: (inout StoredAccount) -> Void) {
+        guard let index = accounts.firstIndex(where: { $0.id == activeID }) else { return }
+        change(&accounts[index])
+        saveIndex()
     }
 
-    private static func kcSet(service: String, key: String, value: String?) {
-        let deleteQuery: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: key,
-        ]
-        SecItemDelete(deleteQuery as CFDictionary)
-        guard let value, let data = value.data(using: .utf8) else { return }
-        let addQuery: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: key,
-            kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
-        ]
-        SecItemAdd(addQuery as CFDictionary, nil)
+    private func saveIndex() {
+        let json = (try? JSONEncoder().encode(accounts)).flatMap { String(data: $0, encoding: .utf8) }
+        keychain.set(accounts.isEmpty ? nil : json, forKey: Self.indexKey)
     }
 
-    private static func kcDelete(service: String, key: String) {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: key,
-        ]
-        SecItemDelete(query as CFDictionary)
+    private func saveSecrets() {
+        guard let id = activeID else { return }
+        keychain.set(secrets.access, forKey: "\(Self.accessKey).\(id)")
+        keychain.set(secrets.refresh, forKey: "\(Self.refreshKey).\(id)")
+        keychain.set(
+            secrets.expiry.map { ISO8601DateFormatter().string(from: $0) }, forKey: "\(Self.expiryKey).\(id)")
+        keychain.set(secrets.sapisid, forKey: "\(Self.sapisidKey).\(id)")
+    }
+
+    private func deleteSecrets(id: String) {
+        for key in Self.secretKeys { keychain.set(nil, forKey: "\(key).\(id)") }
+    }
+
+    // MARK: - Static helpers (nonisolated — safe to call from init)
+
+    private static func snapshot(_ accounts: [StoredAccount], _ activeID: String?, _ s: Secrets) -> Snapshot {
+        let active = accounts.first { $0.id == activeID }
+        return Snapshot(
+            accessToken: s.access,
+            refreshToken: s.refresh,
+            tokenExpiry: s.expiry,
+            accountName: active?.name,
+            accountAvatarURL: active?.avatarURL,
+            sapisid: s.sapisid,
+            pageId: active?.lastPageId,
+            accounts: accounts,
+            activeAccountID: activeID
+        )
+    }
+
+    private static func loadIndex(_ keychain: any KeychainStore) -> [StoredAccount] {
+        guard let json = keychain.string(forKey: indexKey), let data = json.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([StoredAccount].self, from: data)) ?? []
+    }
+
+    private static func loadSecrets(_ keychain: any KeychainStore, id: String?) -> Secrets {
+        guard let id else { return Secrets() }
+        return Secrets(
+            access: keychain.string(forKey: "\(accessKey).\(id)"),
+            refresh: keychain.string(forKey: "\(refreshKey).\(id)"),
+            expiry: keychain.string(forKey: "\(expiryKey).\(id)").flatMap { ISO8601DateFormatter().date(from: $0) },
+            sapisid: keychain.string(forKey: "\(sapisidKey).\(id)")
+        )
+    }
+
+    /// One-time move of the single-account fixed keys into a StoredAccount.
+    /// The legacy account gets a UUID: its Google ID isn't stored anywhere.
+    private static func migrateLegacy(_ keychain: any KeychainStore) {
+        guard keychain.string(forKey: indexKey) == nil,
+            keychain.string(forKey: accessKey) != nil || keychain.string(forKey: refreshKey) != nil
+        else { return }
+        let id = UUID().uuidString
+        let account = StoredAccount(
+            id: id,
+            name: keychain.string(forKey: "st_account_name"),
+            avatarURL: keychain.string(forKey: "st_avatar_url").flatMap(URL.init(string:)),
+            lastPageId: keychain.string(forKey: "st_page_id")
+        )
+        for key in secretKeys { keychain.set(keychain.string(forKey: key), forKey: "\(key).\(id)") }
+        let json = (try? JSONEncoder().encode([account])).flatMap { String(data: $0, encoding: .utf8) }
+        keychain.set(json, forKey: indexKey)
+        keychain.set(id, forKey: activeKey)
+        for key in legacyKeys { keychain.set(nil, forKey: key) }
     }
 }

@@ -5,6 +5,11 @@ extension AuthService {
 
     // MARK: - Channels (Brand Accounts)
 
+    /// Primary account first, then Brand Accounts.
+    public var orderedChannels: [YouTubeChannel] {
+        channels.filter(\.isPrimary) + channels.filter { !$0.isPrimary }
+    }
+
     public var activeChannel: YouTubeChannel? {
         channels.first { $0.pageId == activePageId }
     }

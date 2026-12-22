@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 import SmartTubeIOSCore
-import WebKit
 import os
 
 let authLog = CrashlyticsLogger(category: "Auth")
@@ -35,6 +34,9 @@ public final class AuthService {
     public internal(set) var channels: [YouTubeChannel] = []
     /// Selected Brand Account; nil = primary account. Mirrored into ActiveChannel.shared.
     public internal(set) var activePageId: String?
+    /// Every signed-in Google account; `activeAccountID` is the one requests use.
+    public internal(set) var accounts: [StoredAccount] = []
+    public internal(set) var activeAccountID: String?
     public var error: Error?
 
     /// Non-nil while waiting for the user to enter the code at youtube.com/activate.
@@ -97,9 +99,9 @@ public final class AuthService {
     static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
     static let accountsListURL = URL(string: "https://www.youtube.com/youtubei/v1/account/accounts_list")!
 
-    public init() {
-        tokenManager = TokenManager()
-        loadFromKeychain()
+    public init(tokenManager: TokenManager = TokenManager()) {
+        self.tokenManager = tokenManager
+        apply(tokenManager.initialSnapshot)
         // UI-testing override: treat the session as signed-in so the home feed
         // renders its full shelves without
         // requiring real keychain credentials.
@@ -194,7 +196,6 @@ public final class AuthService {
 
     /// Call when the app returns to the foreground while a sign-in is in progress.
     public func handleForeground() {
-        guard !isSignedIn, accessToken == nil else { return }
         guard let pending = pendingActivation, pending.expiresAt > Date() else { return }
         guard let deviceCode = currentDeviceCode, let creds = currentCreds else { return }
         authLog.notice("handleForeground() — restarting poll immediately")
@@ -224,21 +225,15 @@ public final class AuthService {
         }
     }
 
+    /// Signs out of the active account; another stored account becomes active.
     public func signOut() {
-        pollTask?.cancel()
-        pollTask = nil
-        tokenRefreshTask?.cancel()
-        tokenRefreshTask = nil
-        accessToken = nil
-        sapisid = nil
-        refreshToken = nil
-        tokenExpiry = nil
-        accountName = nil
-        accountAvatarURL = nil
-        resetChannels()
-        isSignedIn = false
-        pendingActivation = nil
-        clearKeychain()
+        guard let id = activeAccountID else {
+            clearSession()
+            clearKeychain()
+            return
+        }
+        clearSession()
+        Task { await signOut(id: id) }
     }
 
     /// Clears the in-memory auth session without touching the keychain.
@@ -247,17 +242,23 @@ public final class AuthService {
     public func clearSession() {
         pollTask?.cancel()
         pollTask = nil
+        resetAccountState()
+        isSignedIn = false
+        pendingActivation = nil
+    }
+
+    /// Drops the in-memory state of the current account (tokens, SAPISID, channels).
+    func resetAccountState() {
         tokenRefreshTask?.cancel()
         tokenRefreshTask = nil
         accessToken = nil
         sapisid = nil
+        gaiaId = nil
         refreshToken = nil
         tokenExpiry = nil
         accountName = nil
         accountAvatarURL = nil
         resetChannels()
-        isSignedIn = false
-        pendingActivation = nil
     }
 
     /// Clears EVERYTHING (in-memory + keychain + cookies). Used by the test
@@ -268,22 +269,7 @@ public final class AuthService {
     public func clearAllForTest() {
         clearSession()
         clearKeychain()
-        // Wipe both cookie stores (URLSession's binarycookies + WKWebView's
-        // origin index). Without this, the IFrame would still see stale
-        // cookies from the previous sign-in.
-        if let cookies = HTTPCookieStorage.shared.cookies {
-            for cookie in cookies {
-                HTTPCookieStorage.shared.deleteCookie(cookie)
-            }
-        }
-        // WKWebsiteDataStore is only available where WebKit ships (iOS, macOS,
-        // visionOS, iPadOS). tvOS has no WebKit framework at all, so skip the
-        // WKWebView-side cookie wipe there — the URLSession/HTTPCookieStorage
-        // wipe above is the only one that exists.
-        let dataStore = WKWebsiteDataStore.default()
-        dataStore.removeData(ofTypes: [WKWebsiteDataTypeCookies], modifiedSince: Date(timeIntervalSince1970: 0)) {
-            authLog.notice("[clearAllForTest] WKWebsiteDataStore cookies removed")
-        }
+        Task { await clearWebCookies() }
         authLog.notice("[clearAllForTest] cleared in-memory + keychain + HTTPCookieStorage + WKWebsiteDataStore")
     }
 

@@ -32,7 +32,10 @@ extension AuthService {
             ],
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let accountID = activeAccountID
         let (data, response) = try await URLSession.shared.data(for: req)
+        // The user switched accounts while this request was in flight.
+        guard accountID == activeAccountID else { return }
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         authLog.notice("fetchUserInfo() — HTTP \(statusCode)")
         if let bodyStr = String(data: data, encoding: .utf8) {

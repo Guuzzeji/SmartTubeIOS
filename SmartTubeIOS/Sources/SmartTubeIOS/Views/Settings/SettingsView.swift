@@ -59,6 +59,8 @@ public struct SettingsView: View {
                     LabeledContent("Channel", value: auth.activeChannel?.name ?? "")
                 }
                 .accessibilityIdentifier("settings.channelLink")
+                NavigationLink("Accounts") { AccountSwitcherView() }
+                    .accessibilityIdentifier("settings.accountsLink")
                 Button("Sign Out", role: .destructive) { auth.signOut() }
             } else {
                 Button("Sign in with Google") { showSignIn = true }
