@@ -51,10 +51,6 @@ struct BrowseFeedList: View {
                     .padding(.bottom, 24)
                 }
                 .accessibilityIdentifier(accessibilityID)
-                // No navigation bar here, so no system scroll-edge effect: fade it ourselves.
-                .overlay(alignment: .top) {
-                    if header != nil { StatusBarFade() }
-                }
             }
         }
         .refreshable { vm.loadContent(refresh: true, source: "pullToRefresh") }
