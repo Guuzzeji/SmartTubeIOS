@@ -53,6 +53,8 @@ enum AppSymbol {
     static let pipEnter = "pip.enter"
     static let pipExit = "pip.exit"
     static let captions = "captions.bubble"
+    static let captionsOn = "captions.bubble.fill"
+    static let playbackOptions = "slider.horizontal.3"
     static let more = "ellipsis"
     static let enterFullScreen = "arrow.up.left.and.arrow.down.right"
     static let exitFullScreen = "arrow.down.right.and.arrow.up.left"

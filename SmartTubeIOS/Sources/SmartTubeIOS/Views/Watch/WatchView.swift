@@ -57,6 +57,7 @@ private struct WatchInfoView: View {
 
     @Environment(PlayerStateStore.self) private var playerState
     @Environment(AuthService.self) private var auth
+    @Environment(SettingsStore.self) private var store
     @Environment(\.innerTubeAPI) private var api
     @State private var showDescription = false
     @State private var showComments = false
@@ -218,7 +219,33 @@ private struct WatchInfoView: View {
                     }
                     .accessibilityIdentifier(AccessibilityID.Watch.playlistButton)
                 }
+                // Player options live here, not on the inline player.
+                if !vm.availableCaptions.isEmpty {
+                    Menu {
+                        CaptionsMenuContent(vm: vm)
+                    } label: {
+                        chip("Captions", vm.selectedCaption == nil ? AppSymbol.captions : AppSymbol.captionsOn)
+                    }
+                    .accessibilityIdentifier(AccessibilityID.Player.captionsMenu)
+                }
+                Menu {
+                    PlaybackOptionsMenuContent(vm: vm)
+                } label: {
+                    chip("Speed & quality", AppSymbol.playbackOptions)
+                }
+                // Warm every quality tier while the menu is up so a pick switches quickly.
+                .simultaneousGesture(TapGesture().onEnded { Task { await vm.prefetchAllQualityTracks() } })
+                .accessibilityIdentifier("player.moreButton")
+                if store.settings.pipEnabled, let pip = playerState.pipController {
+                    Button {
+                        if playerState.isPiPActive { pip.stopPictureInPicture() } else { pip.startPictureInPicture() }
+                    } label: {
+                        chip("Picture in Picture", playerState.isPiPActive ? AppSymbol.pipExit : AppSymbol.pipEnter)
+                    }
+                    .accessibilityIdentifier("player.pipButton")
+                }
             }
+            .menuStyle(.button)
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .tint(.primary)

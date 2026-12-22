@@ -18,6 +18,10 @@ public struct PlayerView: View {
     @Environment(\.scenePhase) var scenePhase
     /// `.compact` in landscape full screen; portrait is the inline watch-page player.
     @Environment(\.verticalSizeClass) var verticalSizeClass
+
+    /// Full screen (landscape) draws edge to edge; the inline watch-page player keeps
+    /// every layer inside its 16:9 frame, or the video centers on a taller box and crops.
+    var fullScreenEdges: Edge.Set { verticalSizeClass == .compact ? .all : [] }
     @Environment(SettingsStore.self) var store
     @Environment(AuthService.self) var authService
     @State var slideOffset: CGFloat = 0

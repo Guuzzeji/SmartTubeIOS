@@ -63,7 +63,7 @@ extension PlayerView {
     private var playerContentView: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black.ignoresSafeArea()
+                Color.black.ignoresSafeArea(edges: fullScreenEdges)
 
                 // FullScreenPlayerLayerView: wraps PersistentPlayerHostView so the AVPlayerLayer
                 // survives PlayerView dismiss/re-present cycles (mini-player feature).
@@ -71,7 +71,7 @@ extension PlayerView {
                     hostView: playerState.playerHostView,
                     videoGravity: store.settings.videoGravityMode.avGravity
                 )
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: fullScreenEdges)
                 .accessibilityHidden(true)
                 // Audio-only mode: overlay the thumbnail over the (hidden) player layer.
                 // The AVPlayerLayer stays in the hierarchy so PiP attachment is undisturbed.
@@ -142,7 +142,7 @@ extension PlayerView {
                     // receive touches directly without UIKit gesture interference.
                     isEnabled: !vm.isScrubbing && !vm.controlsVisible
                 )
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: fullScreenEdges)
                 .accessibilityHidden(true)
 
                 // Loading spinner
@@ -176,38 +176,39 @@ extension PlayerView {
                 if vm.controlsVisible {
                     // Inline (portrait) the controls stay inside the 16:9 frame; only full
                     // screen spreads them to the safe-area edges.
-                    let isInline = verticalSizeClass != .compact
-                    makeControlsOverlay(size: geo.size, safeAreaInsets: isInline ? EdgeInsets() : geo.safeAreaInsets)
-                        .ignoresSafeArea(edges: isInline ? [] : .all)
-                        .transition(.opacity)
-                        .animation(AppMotion.standard, value: vm.controlsVisible)
-                        // Allow horizontal swipe navigation even when the controls overlay is
-                        // on screen.  .simultaneousGesture fires alongside button taps so the
-                        // controls remain fully interactive; only clear horizontal drags
-                        // (abs(dx) > abs(dy), distance > 50 pt) trigger navigation.
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 50, coordinateSpace: .global)
-                                .onEnded { value in
-                                    let dx = value.translation.width
-                                    let dy = value.translation.height
-                                    guard !isTransitioning, !vm.isScrubbing else { return }
-                                    // Swipe-down → minimize to mini-player (or stop if disabled)
-                                    if dy > 50, abs(dy) > abs(dx) {
-                                        store.settings.miniPlayerEnabled ? playerState.minimize() : playerState.stop()
-                                        return
+                    makeControlsOverlay(
+                        size: geo.size, safeAreaInsets: fullScreenEdges.isEmpty ? EdgeInsets() : geo.safeAreaInsets
+                    )
+                    .ignoresSafeArea(edges: fullScreenEdges)
+                    .transition(.opacity)
+                    .animation(AppMotion.standard, value: vm.controlsVisible)
+                    // Allow horizontal swipe navigation even when the controls overlay is
+                    // on screen.  .simultaneousGesture fires alongside button taps so the
+                    // controls remain fully interactive; only clear horizontal drags
+                    // (abs(dx) > abs(dy), distance > 50 pt) trigger navigation.
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 50, coordinateSpace: .global)
+                            .onEnded { value in
+                                let dx = value.translation.width
+                                let dy = value.translation.height
+                                guard !isTransitioning, !vm.isScrubbing else { return }
+                                // Swipe-down → minimize to mini-player (or stop if disabled)
+                                if dy > 50, abs(dy) > abs(dx) {
+                                    store.settings.miniPlayerEnabled ? playerState.minimize() : playerState.stop()
+                                    return
+                                }
+                                guard abs(dx) > abs(dy) else { return }
+                                if dx < 0, vm.hasNext {
+                                    performHorizontalTransition(direction: -1, screenWidth: geo.size.width) {
+                                        vm.playNext()
                                     }
-                                    guard abs(dx) > abs(dy) else { return }
-                                    if dx < 0, vm.hasNext {
-                                        performHorizontalTransition(direction: -1, screenWidth: geo.size.width) {
-                                            vm.playNext()
-                                        }
-                                    } else if dx > 0, vm.hasPrevious {
-                                        performHorizontalTransition(direction: 1, screenWidth: geo.size.width) {
-                                            vm.playPrevious()
-                                        }
+                                } else if dx > 0, vm.hasPrevious {
+                                    performHorizontalTransition(direction: 1, screenWidth: geo.size.width) {
+                                        vm.playPrevious()
                                     }
                                 }
-                        )
+                            }
+                    )
                 }
 
                 // Error banner
@@ -229,7 +230,7 @@ extension PlayerView {
                             .padding(.bottom, vm.controlsVisible ? 80 : 16)
                             .animation(AppMotion.standard, value: vm.controlsVisible)
                     }
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(edges: fullScreenEdges)
                     .allowsHitTesting(false)
                 }
 
@@ -257,7 +258,7 @@ extension PlayerView {
             }
             .offset(x: slideOffset)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.black.ignoresSafeArea(edges: fullScreenEdges))
         .toast(message: $scaleToast)
         .toast(message: $seekToastMessage)
         .toast(message: Binding(get: { vm.toastMessage }, set: { vm.toastMessage = $0 }))
@@ -475,7 +476,7 @@ extension PlayerView {
     @ViewBuilder
     var audioOnlyThumbnailOverlay: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.black.ignoresSafeArea(edges: fullScreenEdges)
             if let thumb = vm.playerInfo?.video.thumbnailURL {
                 AsyncImage(url: thumb) { phase in
                     switch phase {
@@ -500,7 +501,7 @@ extension PlayerView {
                     .foregroundStyle(.white.opacity(0.6))
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: fullScreenEdges)
         .accessibilityLabel("Audio only — thumbnail")
         .accessibilityIdentifier("player.audioOnlyOverlay")
     }
