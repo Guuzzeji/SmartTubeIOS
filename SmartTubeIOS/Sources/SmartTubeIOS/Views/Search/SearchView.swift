@@ -10,8 +10,6 @@ public struct SearchView: View {
     @Environment(SearchViewModel.self) private var vm
     @Environment(\.innerTubeAPI) private var api
     @Environment(SettingsStore.self) private var store
-    @State private var selectedVideo: Video?
-    @State private var channelDestination: ChannelDestination?
     @State private var showFilterSheet = false
     @FocusState private var isSearchFocused: Bool
     @Environment(PlayerRouter.self) private var playerRouter
@@ -38,13 +36,6 @@ public struct SearchView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .navigationDestination(item: $channelDestination) { dest in
-            ChannelView(channelId: dest.channelId)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openChannel)) { note in
-            guard let channelId = note.userInfo?["channelId"] as? String, !channelId.isEmpty else { return }
-            channelDestination = ChannelDestination(channelId: channelId)
-        }
         .sheet(isPresented: $showFilterSheet) {
             SearchFilterSheet(current: vm.filter) { newFilter in
                 vm.applyFilter(newFilter)
@@ -150,13 +141,9 @@ public struct SearchView: View {
         let hideVideoPremieres = store.settings.hideVideoPremieres
         let displayResults = vm.results
             .filter { !hideVideoPremieres || !$0.isUpcoming }
-        return ScrollView {
-            if vm.isLoading && vm.results.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).padding()
-            }
-            VideoGridSection(
-                videos: displayResults,
-                onSelect: { video in
+        return List {
+            ForEach(displayResults) { video in
+                VideoRow(video: video) {
                     let captured = displayResults
                     Task { @MainActor in
                         await CurrentQueueStore.shared.replaceAll(with: captured)
@@ -164,17 +151,20 @@ public struct SearchView: View {
                         let toPlay = await CurrentQueueStore.shared.videoAt(index: startIdx) ?? video
                         playerRouter.open(video: toPlay, api: api)
                     }
-                },
-                loadMore: vm.loadMore
-            )
-            if vm.isLoading && !vm.results.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).padding()
+                }
+                .onAppear {
+                    if video.id == displayResults.last?.id { vm.loadMore() }
+                }
+            }
+            if vm.isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
             }
         }
+        .listStyle(.plain)
         .accessibilityIdentifier("search.results")
         .scrollDismissesKeyboard(.immediately)
-        .contentShape(Rectangle())
-        .onTapGesture { isSearchFocused = false }
     }
 
     // MARK: - Suggestions list (history + recommended/live)
@@ -216,7 +206,7 @@ public struct SearchView: View {
                     Button(role: .destructive) {
                         vm.clearHistory()
                     } label: {
-                        Text("Clear History")
+                        Text("Clear history")
                             .font(.subheadline)
                             .frame(maxWidth: .infinity)
                     }
@@ -264,33 +254,13 @@ public struct SearchView: View {
         .onTapGesture { isSearchFocused = false }
     }
 
-    private var placeholderView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: AppSymbol.search)
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
-            Text("Search for videos, channels & playlists")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-    }
-
     private var noResultsView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: AppSymbol.questionCircle)
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
-            Text("No results for \"\(vm.query)\"")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-        .contentShape(Rectangle())
-        .onTapGesture { isSearchFocused = false }
+        Text("No results for \"\(vm.query)\"")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(16)
+            .contentShape(Rectangle())
+            .onTapGesture { isSearchFocused = false }
     }
 }
 

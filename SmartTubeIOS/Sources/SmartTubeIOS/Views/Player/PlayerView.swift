@@ -7,36 +7,23 @@ import os
 
 // MARK: - PlayerView
 //
-// Full-screen video player.  Wraps AVKit's `VideoPlayer` and overlays
-// custom controls, chapter markers, and SponsorBlock skip toasts.
-// Mirrors the Android `PlaybackFragment`.
+// The AVPlayer surface: the persistent player layer plus gestures, glass controls,
+// captions, end cards and SponsorBlock toasts. WatchView hosts it as the 16:9 player
+// pinned atop the watch page, and full screen in landscape.
 
 public struct PlayerView: View {
     public let video: Video
     @Environment(PlayerStateStore.self) var playerState
     var vm: PlaybackViewModel { playerState.vm }
     @Environment(\.scenePhase) var scenePhase
-    @Environment(\.dismiss) var dismiss
     @Environment(SettingsStore.self) var store
     @Environment(AuthService.self) var authService
-    @State var showSpeedPicker = false
-    @State var showQualityPicker = false
-    @State var showCaptionPicker = false
-    @State var showAudioTrackPicker = false
-    @State var showSleepTimerPicker = false
-    @State var showMoreMenu = false
-    @State var moreMenuContentHeight: CGFloat = 0
-    @State var showDescriptionSheet = false
-    @State var showCommentsSheet = false
     @State var slideOffset: CGFloat = 0
     @State var isTransitioning = false
-    @State var channelDestination: ChannelDestination?
-    @State var downloadAlertItem: DownloadAlertItem?
     var pipController: AVPictureInPictureController? { playerState.pipController }
     var isPiPActive: Bool { playerState.isPiPActive }
     @State var isLandscapeLocked = false
     var playerLayer: AVPlayerLayer { playerState.playerHostView.playerLayer }
-    @Environment(\.verticalSizeClass) var verticalSizeClass
     /// True while the app is backgrounded. Prevents `onDisappear` from calling
     /// `suspend()` when iOS fires it as a side-effect of backgrounding rather
     /// than actual navigation away from the player.
@@ -49,8 +36,6 @@ public struct PlayerView: View {
     @State var scaleToast: String?
     /// Drives the brief seek-direction toast shown after a double-tap in the left/right zone.
     @State var seekToastMessage: String?
-    /// Drives the quality-change toast shown after the user picks a resolution.
-    @State var qualityToastMessage: String?
 
     public init(video: Video, api: InnerTubeAPI) {
         self.video = video
@@ -60,16 +45,6 @@ public struct PlayerView: View {
         bodyWithLifecycleModifiers
     }
 
-    // MARK: - Lifecycle + full player body
-    // bodyWithLifecycleModifiers, makeControlsOverlay
-    // → PlayerView+Lifecycle.swift
-
-    // MARK: - Control elements
-    // PlayerControlsOverlay (playPauseButton, seekButton, progressBar, etc.)
-    // → PlayerView+ControlElements.swift
-
-    // MARK: - Picker overlays + share sheet
-    // qualityPickerOverlay / speedPickerOverlay / sleepTimerPickerOverlay
-    // captionPickerOverlay / audioTrackPickerOverlay / presentShareSheet(url:)
-    // → PlayerView+PickerOverlays.swift
+    // Lifecycle + player body → PlayerView+Lifecycle.swift
+    // Controls (PlayerControlsOverlay) → PlayerView+ControlElements.swift
 }

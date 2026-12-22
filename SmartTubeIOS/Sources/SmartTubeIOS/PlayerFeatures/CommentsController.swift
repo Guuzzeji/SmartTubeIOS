@@ -25,17 +25,25 @@ final class CommentsController {
         self.logError = logError
     }
 
-    /// Fetches top-level comments for `videoId`. No-op if already loaded or in flight.
+    /// The video `comments` belong to (or are loading for).
+    private var videoId: String?
+
+    /// Fetches top-level comments for `videoId`. No-op if they're already loaded or in
+    /// flight for that video; a different video replaces them.
     func load(videoId: String) {
-        guard comments.isEmpty, !isLoading else { return }
+        guard videoId != self.videoId else { return }
+        self.videoId = videoId
+        comments = []
         isLoading = true
         Task {
             do {
-                comments = try await api.fetchComments(videoId: videoId)
+                let fetched = try await api.fetchComments(videoId: videoId)
+                if self.videoId == videoId { comments = fetched }
             } catch {
                 logError("fetchComments failed: \(String(describing: error))")
+                if self.videoId == videoId { self.videoId = nil }  // allow a retry
             }
-            isLoading = false
+            if self.videoId == videoId || self.videoId == nil { isLoading = false }
         }
     }
 }

@@ -25,7 +25,6 @@ struct AppEntry: App {
     @State private var pendingVideoArgConsumed = false
     @State private var channelDeepLinkConsumed = false
     @State private var queueInjectConsumed = false
-    /// Shared download service for video cards. See SmartTubeIOS/RootView.swift.
     @Environment(\.scenePhase) private var scenePhase
     @State private var watchLaterAlert: WatchLaterAlert?
     private struct WatchLaterAlert: Identifiable {
@@ -124,9 +123,6 @@ struct AppEntry: App {
                 }
                 .onChange(of: networkCostMonitor.isCostly, initial: true) { _, costly in
                     playerStateStore.vm.updateNetworkCost(isCostly: costly)
-                }
-                .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
-                    browseViewModel.configureSections(newSections)
                 }
                 .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
                     browseViewModel.updateHistoryEnabled(newState == .enabled)
@@ -393,7 +389,7 @@ struct AppEntry: App {
     /// Handles `--uitesting-deeplink-channel=<channelId>` launch argument.
     ///
     /// Posts `.openChannel` via NotificationCenter so the active navigation host
-    /// (HomeView, BrowseView, or PlaylistView) pushes `ChannelView` directly,
+    /// (the selected tab in MainTabView) pushes `ChannelView` directly,
     /// bypassing the need to navigate through the player or search results.
     /// Fires only once per launch so repeated `.active` transitions are no-ops.
     @MainActor
@@ -404,7 +400,7 @@ struct AppEntry: App {
         let channelID = String(arg.dropFirst("--uitesting-deeplink-channel=".count))
         guard !channelID.isEmpty else { return }
         channelDeepLinkConsumed = true
-        // Wrap in a Task to yield one run-loop tick so the HomeView's
+        // Wrap in a Task to yield one run-loop tick so MainTabView's
         // onReceive(.openChannel) handler is registered before the notification fires.
         Task { @MainActor in
             NotificationCenter.default.post(

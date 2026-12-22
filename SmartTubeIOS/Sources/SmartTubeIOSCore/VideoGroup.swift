@@ -256,3 +256,14 @@ public struct SponsorSegment: Identifiable, Codable, Equatable, Sendable {
         self.apiUUID = apiUUID
     }
 }
+
+// MARK: - Flattening
+
+public extension Array where Element == VideoGroup {
+    /// Every group's videos in order as one list, keeping the first copy of a repeated id
+    /// (shelves can repeat a video, and list rows need unique ids).
+    var flattenedUniqueVideos: [Video] {
+        var seen = Set<String>()
+        return flatMap(\.videos).filter { seen.insert($0.id).inserted }
+    }
+}

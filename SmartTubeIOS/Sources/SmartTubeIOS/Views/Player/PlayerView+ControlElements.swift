@@ -16,253 +16,269 @@ struct PlayerControlsOverlay: View {
     let size: CGSize
     let safeAreaInsets: EdgeInsets
     let video: Video
-    @Binding var showMoreMenu: Bool
-    @Binding var channelDestination: ChannelDestination?
-
     let pipController: AVPictureInPictureController?
     let isPiPActive: Bool
     @Binding var isLandscapeLocked: Bool
     @Environment(PlayerStateStore.self) private var playerState
     var vm: PlaybackViewModel { playerState.vm }
-    @Binding var showQualityPicker: Bool
-    @Binding var showSpeedPicker: Bool
-    @Binding var showAudioTrackPicker: Bool
-    @Binding var showSleepTimerPicker: Bool
     @Environment(SettingsStore.self) var store
-    @Environment(\.dismiss) var dismiss
+    @Environment(AuthService.self) private var auth
+
     var body: some View {
-        VStack {
-            // Top bar: back + title
-            HStack {
-                Button {
-                    if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
-                } label: {
-                    Image(systemName: AppSymbol.chevronLeft)
-                        .font(.title2)
-                        .foregroundStyle(.white)
-                        .padding(12)
-                        .background(.black.opacity(0.4))
-                        .clipShape(Circle())
+        ZStack {
+            // Flat scrim (no gradient) so white glyphs stay legible; tapping it hides the controls.
+            Color.black.opacity(0.3)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    controlsLog.notice("[controls] scrim tap — controlsVisible=\(vm.controlsVisible)")
+                    vm.toggleControls()
                 }
-                .accessibilityIdentifier("player.backButton")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(vm.playerInfo?.video.title ?? video.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .accessibilityIdentifier("player.titleLabel")
-                    let channelId = vm.playerInfo?.video.channelId ?? video.channelId
-                    let channelTitle = vm.playerInfo?.video.channelTitle ?? video.channelTitle
-                    Button {
-                        guard let cid = channelId, !cid.isEmpty else { return }
-                        // PlayerView is presented via fullScreenCover — there is no
-                        // NavigationStack, so setting channelDestination is a no-op.
-                        // Post the shared notification instead (same path as VideoCardView),
-                        // then dismiss the player so the parent can push ChannelView.
-                        NotificationCenter.default.post(
-                            name: .openChannel,
-                            object: nil,
-                            userInfo: ["channelId": cid]
-                        )
-                        dismiss()
-                    } label: {
-                        Text(channelTitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("player.channelName")
-                    .disabled(channelId == nil || channelId?.isEmpty == true)
-                }
-                Spacer()
-                // Picture-in-Picture button — shown when PiP is enabled in settings and supported on this device
-                if store.settings.pipEnabled, let pip = pipController {
-                    Button {
-                        if isPiPActive {
-                            pip.stopPictureInPicture()
-                        } else {
-                            pip.startPictureInPicture()
-                        }
-                    } label: {
-                        Image(systemName: isPiPActive ? "pip.exit" : "pip.enter")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.white)
-                            .padding(8)
-                            .background(.black.opacity(0.4))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("player.pipButton")
-                }
-                // AirPlay route picker
-                AirPlayRoutePickerView()
-                    .frame(width: 40, height: 40)
-                    .accessibilityIdentifier("player.airPlayButton")
-                // Share / Download menu
-                Button {
-                    controlsLog.notice(
-                        "[menu] ... button tapped — controlsVisible=\(vm.controlsVisible) showMoreMenu=\(showMoreMenu)")
-                    showMoreMenu = true
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 18))
-                        .foregroundStyle(.white)
-                        .padding(8)
-                        .background(.black.opacity(0.4))
-                        .clipShape(Circle())
-                }
-                .accessibilityIdentifier("player.moreButton")
-                .buttonStyle(.plain)
+            VStack(spacing: 0) {
+                topBar
+                Spacer(minLength: 0)
+                transport
+                Spacer(minLength: 0)
+                bottomBar
             }
-            .padding(.horizontal, 20)
-            .padding(.top, max(safeAreaInsets.top, 20))
+            .padding(.top, max(safeAreaInsets.top, 8))
+            .padding(.bottom, max(safeAreaInsets.bottom, 8))
+            .padding(.leading, safeAreaInsets.leading + 12)
+            .padding(.trailing, safeAreaInsets.trailing + 12)
+        }
+        .foregroundStyle(.white)
+    }
 
-            Spacer()
+    // MARK: - Top: Done + AirPlay
 
-            // Centre: rewind / play-pause / forward
-            HStack(spacing: 40) {
-                seekButton(
-                    symbol: "gobackward.\(store.settings.seekBackSeconds)",
-                    seconds: -Double(store.settings.seekBackSeconds))
-                playPauseButton
-                seekButton(
-                    symbol: "goforward.\(store.settings.seekForwardSeconds)",
-                    seconds: Double(store.settings.seekForwardSeconds))
+    private var topBar: some View {
+        HStack {
+            Button {
+                if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
+            } label: {
+                glassIcon(AppSymbol.chevronDown)
             }
-            .disabled(vm.isLoading)
-            .opacity(vm.isLoading ? 0.3 : 1)
-
+            .accessibilityLabel("Done")
+            .accessibilityIdentifier("player.backButton")
             Spacer()
+            AirPlayRoutePickerView()
+                .frame(width: 40, height: 40)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("AirPlay")
+        }
+        .buttonStyle(.plain)
+    }
 
-            // Bottom: progress bar + prev/next
-            VStack(spacing: 8) {
-                // Current chapter title — shown whenever chapters are available
-                if let chapter = vm.currentChapter {
-                    Text(chapter.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .padding(.horizontal, 20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .transition(.opacity)
-                        .animation(.easeInOut(duration: 0.2), value: chapter.title)
-                }
-                progressBar
-                quickAccessButtonRow
-                HStack {
-                    // Previous video button
-                    Button {
-                        vm.playPrevious()
-                    } label: {
-                        Image(systemName: AppSymbol.previousTrack)
-                            .font(.system(size: 18))
-                            .foregroundStyle(vm.hasPrevious && !vm.isLoading ? .white : .white.opacity(0.3))
-                            .padding(8)
-                            .background(.black.opacity(0.4))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!vm.hasPrevious || vm.isLoading)
-                    .accessibilityIdentifier("player.prevBtn")
+    // MARK: - Middle: back, play/pause, forward
 
-                    // Previous chapter button — only present when the video has chapters
-                    if !vm.chapters.isEmpty {
-                        Button {
-                            vm.skipToPreviousChapter()
-                        } label: {
-                            Image(systemName: AppSymbol.previousChapter)
-                                .font(.system(size: 18))
-                                .foregroundStyle(vm.hasPreviousChapter && !vm.isLoading ? .white : .white.opacity(0.3))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!vm.hasPreviousChapter || vm.isLoading)
-                        .accessibilityIdentifier("player.prevChapterBtn")
-                    }
+    private var transport: some View {
+        HStack(spacing: 32) {
+            seekButton(seconds: -store.settings.seekBackSeconds)
+            playPauseButton
+            seekButton(seconds: store.settings.seekForwardSeconds)
+        }
+        .buttonStyle(.plain)
+        .disabled(vm.isLoading)
+        .opacity(vm.isLoading ? 0.3 : 1)
+    }
 
+    // MARK: - Bottom: scrubber, time, PiP, captions, More, full screen
+
+    private var bottomBar: some View {
+        VStack(spacing: 4) {
+            progressBar
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     Text(formatDuration(vm.currentTime))
-                        .padding(.leading, 6)
                         .accessibilityIdentifier("player.currentTimeLabel")
-                    Spacer()
+                    Text("/")
+                        .accessibilityHidden(true)
                     Text(formatDuration(vm.duration))
-                        .padding(.trailing, 6)
                         .accessibilityIdentifier("player.durationLabel")
-
-                    // Next chapter button — only present when the video has chapters
-                    if !vm.chapters.isEmpty {
+                }
+                .font(.caption.weight(.medium).monospacedDigit())
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    if store.settings.pipEnabled, let pip = pipController {
                         Button {
-                            vm.skipToNextChapter()
+                            if isPiPActive { pip.stopPictureInPicture() } else { pip.startPictureInPicture() }
                         } label: {
-                            Image(systemName: AppSymbol.nextChapter)
-                                .font(.system(size: 18))
-                                .foregroundStyle(vm.hasNextChapter && !vm.isLoading ? .white : .white.opacity(0.3))
+                            icon(isPiPActive ? AppSymbol.pipExit : AppSymbol.pipEnter)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!vm.hasNextChapter || vm.isLoading)
-                        .accessibilityIdentifier("player.nextChapterBtn")
+                        .accessibilityLabel(isPiPActive ? "Stop picture in picture" : "Picture in picture")
+                        .accessibilityIdentifier("player.pipButton")
                     }
-
-                    // Landscape lock button
+                    if !vm.availableCaptions.isEmpty {
+                        captionsMenu
+                    }
+                    moreMenu
                     Button {
                         isLandscapeLocked.toggle()
                     } label: {
-                        Image(systemName: isLandscapeLocked ? "lock.rotation" : "lock.rotation.open")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.white)
-                            .padding(8)
-                            .background(.black.opacity(0.4))
-                            .clipShape(Circle())
+                        icon(isLandscapeLocked ? AppSymbol.exitFullScreen : AppSymbol.enterFullScreen)
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityLabel(isLandscapeLocked ? "Exit full screen" : "Full screen")
                     .accessibilityIdentifier("player.landscapeLockButton")
-
-                    // Audio-only button
-                    Button {
-                        vm.toggleAudioOnlyLive()
-                        store.settings.audioOnlyMode = vm.isAudioOnlyMode
-                    } label: {
-                        Image(systemName: store.settings.audioOnlyMode ? "video" : AppSymbol.audioOnly)
-                            .font(.system(size: 18))
-                            .foregroundStyle(store.settings.audioOnlyMode ? Color.accentColor : .white)
-                            .padding(8)
-                            .background(.black.opacity(0.4))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("player.audioOnlyButton")
-
-                    // Next video button
-                    Button {
-                        vm.playNext()
-                    } label: {
-                        Image(systemName: AppSymbol.nextTrack)
-                            .font(.system(size: 18))
-                            .foregroundStyle(vm.hasNext ? .white : .white.opacity(0.3))
-                            .padding(8)
-                            .background(.black.opacity(0.4))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!vm.hasNext)
-                    .accessibilityIdentifier("player.nextBtn")
                 }
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.8))
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 4)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .padding(.bottom, 20)
+            .buttonStyle(.plain)
         }
-        .background(
-            LinearGradient(
-                colors: [.black.opacity(0.6), .clear, .clear, .black.opacity(0.6)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .contentShape(Rectangle())
-            .onTapGesture {
-                controlsLog.notice("[menu] gradient background tap — controlsVisible=\(vm.controlsVisible)")
-                vm.toggleControls()
+    }
+
+    private var captionsMenu: some View {
+        Menu {
+            Button {
+                vm.selectCaption(nil)
+            } label: {
+                checkLabel("Off", vm.selectedCaption == nil)
             }
-        )
+            ForEach(vm.availableCaptions) { track in
+                Button {
+                    vm.selectCaption(track)
+                } label: {
+                    checkLabel(
+                        track.isAutoGenerated ? "\(track.name) (auto)" : track.name, vm.selectedCaption?.id == track.id)
+                }
+            }
+        } label: {
+            icon(AppSymbol.captions)
+        }
+        .accessibilityLabel("Captions")
+        .accessibilityIdentifier(AccessibilityID.Player.captionsMenu)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if auth.isSignedIn {
+                Section {
+                    Button {
+                        vm.like()
+                    } label: {
+                        Label(vm.likeStatus == .like ? "Liked" : "Like", systemImage: AppSymbol.thumbsUp)
+                    }
+                    .accessibilityIdentifier("player.moreMenu.likeRow")
+                    Button {
+                        vm.dislike()
+                    } label: {
+                        Label(vm.likeStatus == .dislike ? "Disliked" : "Dislike", systemImage: AppSymbol.thumbsDown)
+                    }
+                    .accessibilityIdentifier("player.moreMenu.dislikeRow")
+                }
+            }
+            Menu {
+                ForEach(AppSettings.availableSpeeds, id: \.self) { speed in
+                    Button {
+                        store.settings.playbackSpeed = speed
+                        vm.setPlaybackSpeed(speed)
+                    } label: {
+                        checkLabel(speedText(speed), abs(store.settings.playbackSpeed - speed) < 0.01)
+                    }
+                }
+            } label: {
+                Label("Speed", systemImage: AppSymbol.speed)
+                Text(speedText(store.settings.playbackSpeed))
+            }
+            if !vm.isAudioOnlyMode, !vm.availableFormats.isEmpty {
+                Menu {
+                    Button {
+                        vm.selectFormat(nil)
+                    } label: {
+                        checkLabel("Auto", vm.selectedFormat == nil)
+                    }
+                    ForEach(vm.availableFormats) { format in
+                        Button {
+                            vm.selectFormat(format)
+                            vm.toastMessage = "\(format.qualityLabel) · may take up to 30s"
+                        } label: {
+                            checkLabel(format.qualityLabel, vm.selectedFormat?.id == format.id)
+                        }
+                    }
+                } label: {
+                    Label("Quality", systemImage: AppSymbol.quality)
+                    Text(
+                        vm.selectedFormat?.qualityLabel
+                            ?? (vm.pendingQualityLabel.isEmpty ? "Auto" : vm.pendingQualityLabel))
+                }
+            }
+            if vm.availableAudioTracks.count > 1 {
+                Menu {
+                    Button {
+                        vm.selectAudioTrack(nil)
+                    } label: {
+                        checkLabel("Auto", vm.selectedAudioTrack == nil)
+                    }
+                    ForEach(vm.availableAudioTracks) { track in
+                        Button {
+                            vm.selectAudioTrack(track)
+                        } label: {
+                            checkLabel(
+                                track.isOriginal ? "\(track.name) (original)" : track.name,
+                                vm.selectedAudioTrack?.id == track.id)
+                        }
+                    }
+                } label: {
+                    Label("Audio track", systemImage: AppSymbol.audioTrack)
+                    Text(vm.selectedAudioTrack?.name ?? "Auto")
+                }
+            }
+            Menu {
+                Button {
+                    vm.setSleepTimer(minutes: nil)
+                } label: {
+                    checkLabel("Off", vm.sleepTimerMinutes == nil)
+                }
+                ForEach(PlaybackViewModel.sleepTimerOptions, id: \.self) { minutes in
+                    Button {
+                        vm.setSleepTimer(minutes: minutes)
+                    } label: {
+                        checkLabel("\(minutes) min", vm.sleepTimerMinutes == minutes)
+                    }
+                }
+            } label: {
+                Label("Sleep timer", systemImage: AppSymbol.sleepTimer)
+                Text(vm.sleepTimerMinutes.map { "\($0) min" } ?? "Off")
+            }
+            Button {
+                vm.toggleAudioOnlyLive()
+                store.settings.audioOnlyMode = vm.isAudioOnlyMode
+            } label: {
+                checkLabel("Audio only", store.settings.audioOnlyMode)
+            }
+            .accessibilityIdentifier("player.moreMenu.audioOnlyRow")
+        } label: {
+            icon(AppSymbol.more)
+        }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("player.moreButton")
+        // Warm every quality tier while the menu is up so a pick switches quickly.
+        .simultaneousGesture(TapGesture().onEnded { Task { await vm.prefetchAllQualityTracks() } })
+    }
+
+    // MARK: - Helpers
+
+    private func speedText(_ speed: Double) -> String {
+        speed == 1.0 ? "Normal" : String(format: "%.2g", speed) + "×"
+    }
+
+    @ViewBuilder private func checkLabel(_ text: String, _ isSelected: Bool) -> some View {
+        if isSelected {
+            Label(text, systemImage: AppSymbol.checkmark)
+        } else {
+            Text(text)
+        }
+    }
+
+    /// A 40pt tap target for the glass capsule rows.
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.body.weight(.medium))
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
+    }
+
+    private func glassIcon(_ symbol: String) -> some View {
+        icon(symbol).glassEffect(.regular.interactive(), in: .circle)
     }
 }
 
@@ -272,46 +288,32 @@ extension PlayerControlsOverlay {
 
     // MARK: - Play / Pause
 
-    @ViewBuilder
     var playPauseButton: some View {
         Button {
             vm.togglePlayPause()
         } label: {
-            playPauseIcon
-                .padding(12)
+            Image(systemName: vm.videoEnded ? AppSymbol.replay : (vm.isPlaying ? AppSymbol.pause : AppSymbol.play))
+                .font(.title.weight(.medium))
+                .frame(width: 64, height: 64)
+                .glassEffect(.regular.interactive(), in: .circle)
         }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
+        .accessibilityLabel(vm.videoEnded ? "Replay" : (vm.isPlaying ? "Pause" : "Play"))
         .accessibilityIdentifier("player.playPauseButton")
-    }
-
-    var playPauseIcon: some View {
-        Image(systemName: vm.videoEnded ? "arrow.counterclockwise" : (vm.isPlaying ? "pause.fill" : "play.fill"))
-            .renderingMode(.original)
-            .font(.system(size: 42))
-            .foregroundStyle(.white)
     }
 
     // MARK: - Seek buttons
 
-    @ViewBuilder
-    func seekButton(symbol: String, seconds: TimeInterval, tvHighlighted: Bool = false) -> some View {
+    func seekButton(seconds: Int) -> some View {
         Button {
-            vm.seekRelative(seconds: seconds)
+            vm.seekRelative(seconds: TimeInterval(seconds))
         } label: {
-            seekIcon(symbol: symbol)
-                .padding(12)
+            Image(systemName: AppSymbol.seek(seconds: seconds))
+                .font(.title3.weight(.medium))
+                .frame(width: 48, height: 48)
+                .glassEffect(.regular.interactive(), in: .circle)
         }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
+        .accessibilityLabel(seconds < 0 ? "Back \(-seconds) seconds" : "Forward \(seconds) seconds")
         .accessibilityIdentifier(seconds < 0 ? "player.seekBackButton" : "player.seekForwardButton")
-    }
-
-    func seekIcon(symbol: String) -> some View {
-        Image(systemName: symbol)
-            .renderingMode(.original)
-            .font(.system(size: 28))
-            .foregroundStyle(.white)
     }
 
     // MARK: - Progress bar
@@ -321,87 +323,39 @@ extension PlayerControlsOverlay {
     }
 
     var iosProgressBar: some View {
-        // Wrap in an outer GeometryReader so the highPriorityGesture below can
-        // reference the bar's width.  The gesture is placed on the full-height
-        // VStack (tooltip row + track row = 60 pt) so any touch in that area —
-        // including the 28 pt invisible tooltip strip above the visible bar — will
-        // activate the scrub drag.  Previously the gesture was only on the inner
-        // 28 pt track ZStack, which meant touches on the empty tooltip row were
-        // silently swallowed without triggering the seek.
-        GeometryReader { outerGeo in
-            let hPad: CGFloat = 20
-            let trackW = outerGeo.size.width - hPad * 2
+        // The outer GeometryReader gives the drag gesture the bar's width. The scrub
+        // tooltip floats above the track as an overlay so it reserves no height —
+        // the portrait watch page gives the whole player only 16:9 of the screen width.
+        GeometryReader { geo in
+            let hPad = Self.trackInset
+            let trackW = max(geo.size.width - hPad * 2, 1)
+            let time = vm.isScrubbing ? vm.scrubTime : vm.currentTime
+            let progress = vm.duration > 0 ? CGFloat(time / vm.duration) : 0
+            let thumbX = hPad + trackW * min(max(progress, 0), 1)
 
-            VStack(spacing: 4) {
-                // Tooltip row — always occupies space so layout doesn't jump
-                GeometryReader { geo in
-                    if vm.isScrubbing && vm.duration > 0 {
-                        let fraction = CGFloat(vm.scrubTime / vm.duration)
-                        let thumbX = hPad + trackW * fraction
-                        let chapterAtScrub = vm.chapters.last(where: { $0.startTime <= vm.scrubTime })
-                        let labelW: CGFloat = chapterAtScrub != nil ? min(outerGeo.size.width * 0.5, 180) : 64
-                        let clampedX = min(max(thumbX, hPad + labelW / 2), outerGeo.size.width - hPad - labelW / 2)
-
-                        VStack(spacing: 2) {
-                            if let chapter = chapterAtScrub {
-                                Text(chapter.title)
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.85))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                            }
-                            Text(formatDuration(vm.scrubTime))
-                                .font(.caption.monospacedDigit())
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6))
-                        .frame(width: labelW)
-                        .position(x: clampedX, y: geo.size.height / 2)
-                    }
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.3))
+                    .frame(height: 4)
+                    .padding(.horizontal, hPad)
+                Capsule()
+                    .fill(Color.red)
+                    .frame(width: max(thumbX - hPad, 0), height: 4)
+                    .padding(.leading, hPad)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: vm.isScrubbing ? 16 : 12, height: vm.isScrubbing ? 16 : 12)
+                    .position(x: thumbX, y: geo.size.height / 2)
+            }
+            .overlay(sponsorBlockMarkers)
+            .overlay(chapterMarkers)
+            .overlay(alignment: .topLeading) {
+                if vm.isScrubbing && vm.duration > 0 {
+                    scrubTooltip(width: geo.size.width, thumbX: thumbX)
                 }
-                .frame(height: 28)
-
-                // Track + slider row (custom — fully transparent thumb and track)
-                GeometryReader { geo in
-                    let time = vm.isScrubbing ? vm.scrubTime : vm.currentTime
-                    let progress = vm.duration > 0 ? CGFloat(time / vm.duration) : 0
-                    let thumbX = hPad + trackW * progress
-
-                    ZStack {
-                        // Background track
-                        Capsule()
-                            .fill(Color.white.opacity(0.2))
-                            .frame(height: 4)
-                            .padding(.horizontal, hPad)
-
-                        // Progress fill
-                        HStack(spacing: 0) {
-                            Capsule()
-                                .fill(Color.red.opacity(0.5))
-                                .frame(width: max(thumbX - hPad, 0), height: 4)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.leading, hPad)
-
-                        // Thumb
-                        Circle()
-                            .fill(Color.white.opacity(0.5))
-                            .frame(width: 16, height: 16)
-                            .position(x: thumbX, y: geo.size.height / 2)
-                    }
-                    .overlay(sponsorBlockMarkers)
-                    .overlay(chapterMarkers)
-                }
-                .frame(height: 28)
             }
             .contentShape(Rectangle())
-            // highPriorityGesture on the full VStack (tooltip + track, 60 pt total)
-            // ensures the seek-bar drag beats any child-view tap gestures (e.g.
-            // chapter-marker hit areas) and activates even when the touch lands on
-            // the invisible tooltip strip above the visible progress bar.
+            // highPriorityGesture beats the chapter-marker tap areas and any parent gesture.
             .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -412,15 +366,39 @@ extension PlayerControlsOverlay {
                     .onEnded { _ in vm.commitScrub() }
             )
         }
-        .frame(height: 60)
+        .frame(height: 28)
         .accessibilityIdentifier("player.progressBar")
+    }
+
+    /// Horizontal inset of the track inside the bar, so the thumb never clips.
+    static let trackInset: CGFloat = 8
+
+    private func scrubTooltip(width: CGFloat, thumbX: CGFloat) -> some View {
+        let chapter = vm.chapters.last(where: { $0.startTime <= vm.scrubTime })
+        let labelW: CGFloat = chapter != nil ? min(width * 0.5, 180) : 64
+        let x = min(max(thumbX - labelW / 2, 0), width - labelW)
+        return VStack(spacing: 2) {
+            if let chapter {
+                Text(chapter.title)
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+            }
+            Text(formatDuration(vm.scrubTime))
+                .font(.caption.weight(.medium).monospacedDigit())
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .frame(width: labelW)
+        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+        .offset(x: x, y: -44)
+        .allowsHitTesting(false)
     }
 
     // Chapter tick marks on the progress bar — small white notches at each chapter boundary.
     // Each tick has a 24×44 pt transparent tap area so the user can tap to jump to it.
     var chapterMarkers: some View {
         GeometryReader { geo in
-            let hPad: CGFloat = 20
+            let hPad = Self.trackInset
             let trackW = geo.size.width - hPad * 2
             ForEach(vm.chapters) { chapter in
                 let x = hPad + trackW * CGFloat(chapter.startTime / max(vm.duration, 1))
@@ -446,7 +424,7 @@ extension PlayerControlsOverlay {
     // SponsorBlock segment markers on the progress bar
     var sponsorBlockMarkers: some View {
         GeometryReader { geo in
-            let hPad: CGFloat = 20
+            let hPad = Self.trackInset
             let trackW = geo.size.width - hPad * 2
             ForEach(vm.sponsorSegments) { seg in
                 let x = hPad + trackW * CGFloat(seg.start / max(vm.duration, 1))
@@ -565,96 +543,6 @@ extension PlayerView {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .padding()
         .accessibilityIdentifier(isIPBlock ? "player.ipBlockBanner" : "player.errorBanner")
-    }
-}
-
-// MARK: - Quick-access row (iOS and macOS)
-//
-// Compact pill buttons giving one-tap access to speed, quality, audio track,
-// and sleep-timer pickers without opening the 3-dot more menu.
-// Surfaced directly below the progress bar as requested in GitHub issue #52.
-extension PlayerControlsOverlay {
-
-    @ViewBuilder var quickAccessButtonRow: some View {
-        HStack(spacing: 8) {
-            quickAccessButton(
-                systemImage: "speedometer",
-                label: speedLabel,
-                accessibilityId: "player.quickAccess.speed"
-            ) { showSpeedPicker = true }
-
-            if !vm.isAudioOnlyMode {
-                quickAccessButton(
-                    systemImage: "film.stack",
-                    label: qualityLabel,
-                    accessibilityId: "player.quickAccess.quality"
-                ) { showQualityPicker = true }
-                .disabled(vm.availableFormats.isEmpty)
-                .opacity(vm.availableFormats.isEmpty ? 0.4 : 1)
-            }
-
-            if vm.availableAudioTracks.count > 1 {
-                quickAccessButton(
-                    systemImage: "waveform",
-                    label: audioTrackLabel,
-                    accessibilityId: "player.quickAccess.audioTrack"
-                ) { showAudioTrackPicker = true }
-            }
-
-            quickAccessButton(
-                systemImage: "moon.zzz",
-                label: sleepTimerLabel,
-                accessibilityId: "player.quickAccess.sleepTimer"
-            ) { showSleepTimerPicker = true }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("player.quickAccessRow")
-    }
-
-    // MARK: - Quick-access label helpers
-
-    private var speedLabel: String {
-        store.settings.playbackSpeed == 1.0
-            ? "Normal"
-            : String(format: "%.2g", store.settings.playbackSpeed) + "×"
-    }
-
-    private var qualityLabel: String {
-        vm.selectedFormat?.qualityLabel
-            ?? (vm.pendingQualityLabel.isEmpty ? "Auto" : vm.pendingQualityLabel)
-    }
-
-    private var audioTrackLabel: String {
-        vm.selectedAudioTrack.map { $0.languageCode } ?? "Auto"
-    }
-
-    private var sleepTimerLabel: String {
-        vm.sleepTimerMinutes.map { "\($0) min" } ?? "Off"
-    }
-
-    // MARK: - Single pill button
-
-    @ViewBuilder
-    private func quickAccessButton(
-        systemImage: String,
-        label: String,
-        accessibilityId: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Label(label, systemImage: systemImage)
-                .lineLimit(1)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.white.opacity(0.18))
-                .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityId)
     }
 }
 

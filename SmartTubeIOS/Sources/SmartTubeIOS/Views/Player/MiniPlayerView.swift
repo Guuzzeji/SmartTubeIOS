@@ -5,73 +5,52 @@ import UIKit
 
 // MARK: - MiniPlayerView
 
-/// Compact bar overlaid at the bottom of MainTabView when the player is minimized.
-/// Shows a live video thumbnail (the shared PersistentPlayerHostView), title,
-/// channel, play/pause button, and a close button.
-/// Tapping the bar expands back to full-screen.
+/// Content of the tab bar's bottom accessory while the AVPlayer video is minimized:
+/// a live 16:9 thumbnail (the shared PersistentPlayerHostView), the title, play/pause
+/// and close. The system draws the glass capsule around it. Tapping reopens the watch page.
 struct MiniPlayerView: View {
     @Environment(PlayerStateStore.self) private var playerState
 
     var body: some View {
-        HStack(spacing: 8) {
-            // Live video thumbnail (same AVPlayerLayer, transplanted here)
+        HStack(spacing: 12) {
             MiniPlayerLayerView(hostView: playerState.playerHostView)
-                .frame(width: 96, height: 54)
+                .frame(width: 56, height: 32)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playerState.playingVideo?.title ?? "")
-                    .font(.caption.weight(.medium))
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("miniPlayer.titleLabel")
-                Text(playerState.playingVideo?.channelTitle ?? "")
-                    .font(.caption2)
-                    .lineLimit(1)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
+            Text(playerState.playingVideo?.title ?? "")
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("miniPlayer.titleLabel")
 
             Button {
                 playerState.vm.togglePlayPause()
             } label: {
-                Image(systemName: playerState.vm.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.primary)
-                    .padding(12)
+                Image(systemName: playerState.vm.isPlaying ? AppSymbol.pause : AppSymbol.play)
+                    .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
-            .contentShape(Rectangle())
+            .accessibilityLabel(playerState.vm.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("miniPlayer.playPauseButton")
 
             Button {
                 playerState.stop()
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(12)
+                Image(systemName: AppSymbol.xmark)
+                    .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
-            .contentShape(Rectangle())
+            .accessibilityLabel("Close")
             .accessibilityIdentifier("miniPlayer.closeButton")
         }
-        .padding(.leading, 4)
+        .buttonStyle(.plain)
+        .font(.body.weight(.medium))
+        .padding(.leading, 12)
         .padding(.trailing, 4)
-        .frame(height: 62)
-        .background(.regularMaterial)
         .contentShape(Rectangle())
         .onTapGesture { playerState.expand() }
-        // Ensure child buttons remain individually discoverable by XCTest even though
-        // the enclosing HStack carries its own onTapGesture (which can cause SwiftUI
-        // to group all children into a single accessibility element).
+        // Keep child buttons individually discoverable by XCTest despite the bar's own tap.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("miniPlayer.bar")
-        .overlay(alignment: .top) {
-            Divider()
-        }
     }
 }
 

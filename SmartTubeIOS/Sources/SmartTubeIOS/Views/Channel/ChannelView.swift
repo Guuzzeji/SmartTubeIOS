@@ -3,20 +3,12 @@ import SwiftUI
 
 // MARK: - ChannelView
 //
-// Displays channel info, subscriber count and a grid of recent uploads.
-// Mirrors the Android `ChannelFragment`.
+// A channel's header and its uploads as one list of VideoRows.
 
 public struct ChannelView: View {
     public let channelId: String
     @State private var vm = ChannelViewModel()
-    @State private var selectedVideo: Video?
-    @State private var channelDestination: ChannelDestination?
-    @State private var isFollowedLocally = false
     @Environment(SettingsStore.self) private var store
-    @Environment(AuthService.self) private var auth
-    @Environment(\.innerTubeAPI) private var api
-    @Environment(\.isLandscapeLayout) private var isLandscapeLayout
-    @Environment(PlayerRouter.self) private var playerRouter
 
     public init(channelId: String) {
         self.channelId = channelId
@@ -25,7 +17,7 @@ public struct ChannelView: View {
     public var body: some View {
         Group {
             if vm.isLoading && vm.channel == nil {
-                ProgressView("Loading channel…")
+                ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("channel.view")
             } else {
@@ -33,21 +25,11 @@ public struct ChannelView: View {
             }
         }
         .navigationTitle(vm.channel?.title ?? "Channel")
-        .onAppear { vm.load(channelId: channelId) }
-        .task(id: vm.channel?.id) {
-            guard let id = vm.channel?.id else { return }
-            isFollowedLocally = await LocalSubscriptionStore.shared.isFollowing(id)
-        }
-        .navigationDestination(item: $channelDestination) { dest in
-            ChannelView(channelId: dest.channelId)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openChannel)) { note in
-            guard let channelId = note.userInfo?["channelId"] as? String, !channelId.isEmpty else { return }
-            channelDestination = ChannelDestination(channelId: channelId)
-        }
-        .alert("Error", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if vm.channel == nil { vm.load(channelId: channelId) } }
+        .alert("Can't load channel", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
             Button("Retry") { vm.load(channelId: channelId) }
-            Button("Dismiss", role: .cancel) {}
+            Button("Dismiss", role: .cancel) { vm.error = nil }
         } message: { err in
             Text(err.localizedDescription)
         }
@@ -55,15 +37,18 @@ public struct ChannelView: View {
             if let channel = vm.channel {
                 ToolbarItem(placement: .topBarTrailing) {
                     let isExcluded = store.settings.sponsorBlockExcludedChannels[channel.id] != nil
-                    Button {
-                        toggleSponsorBlockExclusion(for: channel)
+                    Menu {
+                        Button(isExcluded ? "Use SponsorBlock on this channel" : "Exclude from SponsorBlock") {
+                            if isExcluded {
+                                store.settings.sponsorBlockExcludedChannels.removeValue(forKey: channel.id)
+                            } else {
+                                store.settings.sponsorBlockExcludedChannels[channel.id] = channel.title
+                            }
+                        }
                     } label: {
-                        Label(
-                            isExcluded ? "Remove SponsorBlock Exclusion" : "Exclude from SponsorBlock",
-                            systemImage: isExcluded
-                                ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus"
-                        )
+                        Image(systemName: AppSymbol.more)
                     }
+                    .accessibilityLabel("More")
                     .accessibilityIdentifier("channel.sponsorBlockButton")
                 }
             }
@@ -71,133 +56,98 @@ public struct ChannelView: View {
     }
 
     private var content: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                // Channel header
-                if let channel = vm.channel {
-                    channelHeader(channel)
-                }
-
-                videosGrid(vm.videos)
-
-                if vm.isLoading {
-                    ProgressView().frame(maxWidth: .infinity).padding()
-                }
+        List {
+            if let channel = vm.channel {
+                header(channel)
+                    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+            }
+            if !vm.isLoading && vm.videos.isEmpty {
+                Text("No videos yet")
+                    .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(vm.videos) { video in
+                VideoRow(video: video)
+                    .onAppear { if video.id == vm.videos.last?.id { vm.loadMore() } }
+            }
+            if vm.isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
             }
         }
+        .listStyle(.plain)
         .refreshable { vm.load(channelId: channelId) }
         .accessibilityIdentifier("channel.view")
     }
 
-    // MARK: - Grid layouts
-
-    private func videosGrid(_ videos: [Video]) -> some View {
-        let compact = store.settings.compactThumbnails
-        return Group {
-            if compact {
-                LazyVStack(spacing: 0) {
-                    ForEach(videos) { video in
-                        VideoCardView(video: video, compact: true)
-                            .padding(.horizontal)
-                            .padding(.vertical, 6)
-                            .accessibilityIdentifier("video.card.\(video.id)")
-                            .onTapGesture {
-                                playerRouter.open(video: video, api: api)
-                            }
-                            .onAppear {
-                                if video.id == vm.videos.last?.id { vm.loadMore() }
-                            }
-                        Divider().padding(.horizontal)
-                    }
-                }
-            } else {
-                LazyVGrid(
-                    columns: videoGridColumns(store.settings, landscape: isLandscapeLayout),
-                    spacing: videoGridRowSpacing
-                ) {
-                    ForEach(videos) { video in
-                        VideoCardView(video: video, compact: false)
-                            .accessibilityIdentifier("video.card.\(video.id)")
-                            .onTapGesture {
-                                playerRouter.open(video: video, api: api)
-                            }
-                            .onAppear {
-                                if video.id == vm.videos.last?.id { vm.loadMore() }
-                            }
-                    }
-                }
-                .id(isLandscapeLayout)  // reset on column-count change — see VideoGridSection (#82)
-                .padding()
-            }
-        }
-    }
-
-    private func toggleSponsorBlockExclusion(for channel: Channel) {
-        if store.settings.sponsorBlockExcludedChannels[channel.id] != nil {
-            store.settings.sponsorBlockExcludedChannels.removeValue(forKey: channel.id)
-        } else {
-            store.settings.sponsorBlockExcludedChannels[channel.id] = channel.title
-        }
-    }
-
-    private func channelHeader(_ channel: Channel) -> some View {
-        HStack(spacing: 16) {
+    private func header(_ channel: Channel) -> some View {
+        HStack(spacing: 12) {
             AsyncImage(url: channel.thumbnailURL) { img in
                 img.resizable().scaledToFill()
             } placeholder: {
                 Circle().fill(Color.secondary.opacity(0.3))
             }
-            .frame(width: 72, height: 72)
+            .frame(width: 56, height: 56)
             .clipShape(Circle())
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(channel.title)
-                    .font(.title2)
-                    .fontWeight(.semibold)
+                    .font(.headline)
                     .accessibilityIdentifier("channel.title")
                 if let subs = channel.subscriberCount {
                     Text(subs)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if let desc = channel.description, !desc.isEmpty {
-                    Text(desc)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
             }
-            Spacer()
-            if !auth.isSignedIn {
-                Button {
-                    Task { await toggleFollow(channel) }
-                } label: {
-                    Label(
-                        isFollowedLocally ? "Unfollow" : "Follow",
-                        systemImage: isFollowedLocally ? "bell.slash" : "bell"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("channel.followButton")
-            }
+            Spacer(minLength: 0)
+            SubscribeButton(channelId: channel.id, title: channel.title, thumbnailURL: channel.thumbnailURL)
         }
-        .padding()
-        .background(.background)
         .accessibilityIdentifier("channel.header")
     }
+}
 
-    private func toggleFollow(_ channel: Channel) async {
-        if isFollowedLocally {
-            await LocalSubscriptionStore.shared.unfollow(channelId: channel.id)
-            isFollowedLocally = false
-        } else {
-            let local = LocalChannel(
-                id: channel.id,
-                title: channel.title,
-                thumbnailURL: channel.thumbnailURL
-            )
-            await LocalSubscriptionStore.shared.follow(local)
-            isFollowedLocally = true
+// MARK: - SubscribeButton
+
+/// Follows a channel on this device (LocalSubscriptionStore). Signed in, the feed comes
+/// from the account's own subscriptions, which the app can't change yet, so the button
+/// is hidden there.
+struct SubscribeButton: View {
+    let channelId: String
+    let title: String
+    var thumbnailURL: URL? = nil
+
+    @Environment(AuthService.self) private var auth
+    @State private var isSubscribed = false
+
+    var body: some View {
+        if !auth.isSignedIn {
+            Group {
+                if isSubscribed {
+                    Button("Subscribed") { Task { await toggle() } }
+                        .buttonStyle(.bordered)
+                        .tint(.secondary)
+                } else {
+                    Button("Subscribe") { Task { await toggle() } }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .accessibilityIdentifier("channel.followButton")
+            .task(id: channelId) { isSubscribed = await LocalSubscriptionStore.shared.isFollowing(channelId) }
         }
+    }
+
+    private func toggle() async {
+        if isSubscribed {
+            await LocalSubscriptionStore.shared.unfollow(channelId: channelId)
+        } else {
+            await LocalSubscriptionStore.shared.follow(
+                LocalChannel(id: channelId, title: title, thumbnailURL: thumbnailURL))
+        }
+        isSubscribed.toggle()
     }
 }

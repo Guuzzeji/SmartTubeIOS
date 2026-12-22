@@ -12,7 +12,7 @@ import Testing
 //  2. `Video.deArrowTitle` → displayTitle logic when enabled / disabled
 //  3. Edge cases: nil timestamp, nil title, setting disabled
 
-@Suite("DeArrow display integration (Video model + VideoCardView helpers)")
+@Suite("DeArrow display integration (Video model + VideoRow helpers)")
 struct DeArrowDisplayTests {
 
     // MARK: - Thumbnail URL construction
@@ -22,7 +22,7 @@ struct DeArrowDisplayTests {
         var video = Video(id: "abc123", title: "Original", channelTitle: "Channel")
         video.deArrowThumbnailTimestamp = nil
 
-        // Simulate the VideoCardView helper logic directly:
+        // Simulate the VideoRow helper logic directly:
         let url: URL? = video.deArrowThumbnailTimestamp.flatMap {
             URL(string: "https://i.ytimg.com/vi/\(video.id)/\(Int($0)).jpg")
         }
@@ -73,7 +73,7 @@ struct DeArrowDisplayTests {
         var video = Video(id: "v1", title: "Clickbait!! You won't believe...", channelTitle: "C")
         video.deArrowTitle = "Honest Video Title"
 
-        // Simulate VideoCardView.displayTitle with deArrow enabled
+        // Simulate VideoRowLabel.displayTitle with deArrow enabled
         let deArrowEnabled = true
         let displayTitle = deArrowEnabled ? (video.deArrowTitle ?? video.title) : video.title
 

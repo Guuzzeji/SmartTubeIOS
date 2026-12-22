@@ -61,10 +61,10 @@ public final class BrowseViewModel {
     private var enrichTask: Task<Void, Never>?
     /// When `false`, the History section returns empty content rather than fetching from YouTube.
     private var historyEnabled: Bool = true
-    /// True when the Recommended section fell back to a `/search?q=popular` result
+    /// True when Home or Recommended fell back to a `/search?q=popular` result
     /// because the unauthenticated `/browse` home feed returned 0 videos.
     /// In this mode, pagination must also go through `/search` (not `/browse`).
-    private var recommendedUsesSearchFallback: Bool = false
+    private var usesSearchFallback: Bool = false
     /// True when a non-nil auth token has been set via updateAuthToken(_:).
     /// Used to select between the authenticated YouTube endpoints and the local RSS feed path.
     private var hasAuthToken: Bool = false
@@ -215,7 +215,7 @@ public final class BrowseViewModel {
             let ids = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
             if !ids.isEmpty {
                 isAuthRequired = false
-                recommendedUsesSearchFallback = false
+                usesSearchFallback = false
                 isLoading = false
                 // Use .row layout (eager HStack inside ScrollView(.horizontal)) so all cards
                 // are always rendered in the accessibility tree on iOS 26. LazyVGrid (.grid)
@@ -316,6 +316,7 @@ public final class BrowseViewModel {
 
     private func fetchSection(_ section: BrowseSection) async {
         isLoading = true
+        error = nil
         defer { isLoading = false }
         browseLog.notice("Fetching section: \(section.title) (\(String(describing: section.type)))")
         do {
@@ -357,7 +358,8 @@ public final class BrowseViewModel {
         case .home:
             let rows = try await api.fetchHomeRows()
             if !Task.isCancelled {
-                if rows.flatMap({ $0.videos }).isEmpty {
+                usesSearchFallback = rows.flatMap({ $0.videos }).isEmpty
+                if usesSearchFallback {
                     isAuthRequired = true
                     let popular = try await api.search(query: "popular")
                     var deduped = popular
@@ -393,7 +395,7 @@ public final class BrowseViewModel {
                 guard !ids.isEmpty, !Task.isCancelled else { break }
                 let videos = ids.map { Video(id: $0, title: $0, channelTitle: "Test Channel") }
                 isAuthRequired = false
-                recommendedUsesSearchFallback = false
+                usesSearchFallback = false
                 videoGroups = [VideoGroup(title: "Recommended", videos: videos)]
                 break
             }
@@ -401,7 +403,7 @@ public final class BrowseViewModel {
             if !Task.isCancelled {
                 if group.videos.isEmpty {
                     isAuthRequired = true
-                    recommendedUsesSearchFallback = true
+                    usesSearchFallback = true
                     let popular = try await api.search(query: "popular")
                     browseLog.notice(
                         "Recommended: home feed empty, using search fallback (nextToken=\(popular.nextPageToken != nil))"
@@ -411,7 +413,7 @@ public final class BrowseViewModel {
                     videoGroups = [deduped]
                 } else {
                     isAuthRequired = false
-                    recommendedUsesSearchFallback = false
+                    usesSearchFallback = false
                     var deduped = group
                     deduped.videos = deduplicated(group.videos)
                     videoGroups = [deduped]
@@ -595,6 +597,11 @@ public final class BrowseViewModel {
         defer { isLoadingMore = false }
         do {
             switch section.type {
+            case .home where usesSearchFallback:
+                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
+                    try await api.search(query: "popular", continuationToken: token, filter: .default)
+                }
+                if !Task.isCancelled { mergeIntoFirstGroup(group) }
             case .home:
                 let newRows = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
                     try await api.fetchHomeRows(continuationToken: token)
@@ -619,7 +626,7 @@ public final class BrowseViewModel {
                     videoGroups.append(contentsOf: filteredRows)
                 }
             case .recommended:
-                if recommendedUsesSearchFallback {
+                if usesSearchFallback {
                     browseLog.notice("fetchNextPage: Recommended using search fallback path")
                     let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
                         try await api.search(query: "popular", continuationToken: token, filter: .default)

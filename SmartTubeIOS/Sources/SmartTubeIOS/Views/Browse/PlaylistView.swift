@@ -10,14 +10,9 @@ public struct PlaylistView: View {
     public let playlistId: String
     public let playlistTitle: String
 
-    @Environment(AuthService.self) private var auth
-    @Environment(SettingsStore.self) private var store
     @Environment(\.innerTubeAPI) private var api
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.isLandscapeLayout) private var isLandscapeLayout
     @State private var vm: PlaylistViewModel
-    @State private var selectedVideo: Video?
-    @State private var channelDestination: ChannelDestination?
     @Environment(PlayerRouter.self) private var playerRouter
 
     public init(playlistId: String, playlistTitle: String, api: InnerTubeAPI) {
@@ -29,7 +24,7 @@ public struct PlaylistView: View {
     public var body: some View {
         Group {
             if vm.isLoading && vm.videos.isEmpty {
-                ProgressView("Loading…")
+                ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if vm.videos.isEmpty {
                 emptyState
@@ -47,7 +42,7 @@ public struct PlaylistView: View {
                             dismiss()
                         }
                     } label: {
-                        Label("Clear Queue", systemImage: "trash")
+                        Label("Clear queue", systemImage: "trash")
                     }
                 }
             }
@@ -55,14 +50,7 @@ public struct PlaylistView: View {
         .onAppear {
             vm.load(playlistId: playlistId)
         }
-        .navigationDestination(item: $channelDestination) { dest in
-            ChannelView(channelId: dest.channelId)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openChannel)) { note in
-            guard let channelId = note.userInfo?["channelId"] as? String, !channelId.isEmpty else { return }
-            channelDestination = ChannelDestination(channelId: channelId)
-        }
-        .alert("Error", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
+        .alert("Can't load playlist", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
             Button("Retry") { vm.load(playlistId: playlistId) }
             Button("Dismiss", role: .cancel) { vm.error = nil }
         } message: { err in
@@ -71,74 +59,31 @@ public struct PlaylistView: View {
     }
 
     private var content: some View {
-        ScrollView {
-            if store.settings.compactThumbnails {
-
-                LazyVStack(spacing: 0) {
-                    ForEach(vm.videos) { video in
-                        VideoCardView(video: video, compact: true, currentPlaylistId: playlistId)
-                            .padding(.horizontal)
-                            .padding(.vertical, 6)
-                            .accessibilityIdentifier("video.card.\(video.id)")
-                            .onTapGesture {
-                                Task { @MainActor in
-                                    let captured = vm.videos
-                                    await CurrentQueueStore.shared.replaceAll(with: captured)
-                                    let startIdx =
-                                        video.playlistIndex ?? captured.firstIndex(where: { $0.id == video.id }) ?? 0
-                                    let toPlay = await CurrentQueueStore.shared.videoAt(index: startIdx) ?? video
-                                    playerRouter.open(video: toPlay, api: api)
-                                }
-                            }
-                            .onAppear { vm.loadMoreIfNeeded(lastVideo: video) }
-                        Divider().padding(.horizontal)
-                    }
-                    if vm.isLoading {
-                        ProgressView().frame(maxWidth: .infinity).padding()
+        List {
+            ForEach(vm.videos) { video in
+                VideoRow(video: video, currentPlaylistId: playlistId) {
+                    Task { @MainActor in
+                        let captured = vm.videos
+                        await CurrentQueueStore.shared.replaceAll(with: captured)
+                        let startIdx = video.playlistIndex ?? captured.firstIndex(where: { $0.id == video.id }) ?? 0
+                        let toPlay = await CurrentQueueStore.shared.videoAt(index: startIdx) ?? video
+                        playerRouter.open(video: toPlay, api: api)
                     }
                 }
-            } else {
-                LazyVGrid(
-                    columns: videoGridColumns(store.settings, landscape: isLandscapeLayout),
-                    spacing: videoGridRowSpacing
-                ) {
-                    ForEach(vm.videos) { video in
-                        VideoCardView(video: video, compact: false, currentPlaylistId: playlistId)
-                            .accessibilityIdentifier("video.card.\(video.id)")
-                            .onTapGesture {
-                                Task { @MainActor in
-                                    let captured = vm.videos
-                                    await CurrentQueueStore.shared.replaceAll(with: captured)
-                                    let startIdx =
-                                        video.playlistIndex ?? captured.firstIndex(where: { $0.id == video.id }) ?? 0
-                                    let toPlay = await CurrentQueueStore.shared.videoAt(index: startIdx) ?? video
-                                    playerRouter.open(video: toPlay, api: api)
-                                }
-                            }
-                            .onAppear { vm.loadMoreIfNeeded(lastVideo: video) }
-                    }
-                }
-                .id(isLandscapeLayout)  // reset on column-count change — see VideoGridSection (#82)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-                if vm.isLoading {
-                    ProgressView().frame(maxWidth: .infinity).padding()
-                }
+                .onAppear { vm.loadMoreIfNeeded(lastVideo: video) }
+            }
+            if vm.isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
             }
         }
+        .listStyle(.plain)
         .accessibilityIdentifier("playlistView.feed")
         .refreshable { vm.load(playlistId: playlistId, refresh: true) }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: AppSymbol.stackLayers)
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
-            Text("No videos in this playlist")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        FeedEmptyState(text: "No videos in this playlist")
     }
 }

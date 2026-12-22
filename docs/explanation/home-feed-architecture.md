@@ -5,8 +5,8 @@
 ## Key Files
 - **Core**: [SmartTubeIOSCore/InnerTubeAPI.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/InnerTubeAPI.swift) - API layer & parsing
 - **Core Models**: [SmartTubeIOSCore/VideoGroup.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/VideoGroup.swift), [SmartTubeIOSCore/Video.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/Video.swift)
-- **ViewModels**: [HomeViewModel.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/HomeViewModel.swift), [BrowseViewModel.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/BrowseViewModel.swift)
-- **Views**: [HomeView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Home/HomeView.swift), [VideoGridSection.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Browse/VideoGridSection.swift), [VideoCardView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Browse/VideoCardView.swift)
+- **ViewModels**: [BrowseViewModel.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/BrowseViewModel.swift) (HomeViewModel was removed with the iPhone shell)
+- **Views**: [FeaturedView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Featured/FeaturedView.swift), [BrowseFeedList.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Common/BrowseFeedList.swift), [VideoRow.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Common/VideoRow.swift)
 
 ## Data Models
 

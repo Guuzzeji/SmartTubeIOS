@@ -8,25 +8,6 @@ import UIKit
 //
 // Extracted from PlayerView.swift to keep that file under 1 000 lines.
 
-// MARK: - RelatedVideosView
-
-struct RelatedVideosView: View {
-    let videos: [Video]
-    let onSelect: (Video) -> Void
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 8) {
-                ForEach(videos) { video in
-                    VideoCardView(video: video, compact: true)
-                        .padding(.horizontal)
-                        .onTapGesture { onSelect(video) }
-                }
-            }
-        }
-    }
-}
-
 // MARK: - CommentRowView
 
 struct CommentRowView: View {

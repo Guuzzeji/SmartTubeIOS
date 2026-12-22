@@ -149,14 +149,10 @@ public extension Video {
         return watchProgress >= threshold
     }
 
-    /// The URL the app's own Share actions hand to ShareLink/UIActivityViewController
-    /// (#104). Deliberately just `watch?v=<id>` — no `si=` or other tracking query
-    /// parameters — so this is the single place to check/fix if that ever regresses,
-    /// instead of four separate `URL(string: "https://www.youtube.com/watch?v=...")`
-    /// literals across VideoCardView, TOSPlayerView, and
-    /// PlayerView+Overlays.
+    /// The URL the app's own Share actions hand to ShareLink (#104): a bare
+    /// `youtu.be/<id>` short link with no `si=` or other tracking query parameters.
     var shareURL: URL? {
-        URL(string: "https://www.youtube.com/watch?v=\(id)")
+        URL(string: "https://youtu.be/\(id)")
     }
 
     /// Standard-definition thumbnail (640×480). Available for most videos.
@@ -183,5 +179,42 @@ public extension Video {
     /// Fallbacks after `maxResThumbnailURL`: hq720 (1280×720, 16:9) → standard chain.
     var highResThumbnailFallbackURLs: [URL] {
         [URL(string: "https://i.ytimg.com/vi/\(id)/hq720.jpg")].compactMap { $0 } + thumbnailFallbackURLs
+    }
+}
+
+// MARK: - Row metadata
+
+public extension Video {
+    /// Short age for list rows: "Today", "3 days ago", the API's own "2 years ago",
+    /// "Live", or "Scheduled for <date>". `nil` when nothing is known.
+    func ageText(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        if isLive { return "Live" }
+        if isUpcoming {
+            guard let publishedAt else { return nil }
+            return "Scheduled for \(publishedAt.formatted(date: .abbreviated, time: .shortened))"
+        }
+        guard let publishedAt else { return nil }
+        let days = Int(now.timeIntervalSince(publishedAt) / 86_400)
+        if days < 1 { return "Today" }
+        // Recent videos: compute fresh so a cached "2 hours ago" never goes stale.
+        if days < 7 { return days == 1 ? "1 day ago" : "\(days) days ago" }
+        // Older: prefer YouTube's own text — publishedAt is approximate for those.
+        if let raw = publishedTimeText {
+            let cleaned = raw.replacingOccurrences(
+                of: #"^(Streamed|Premiered|Started)\s+"#, with: "", options: .regularExpression
+            ).trimmingCharacters(in: .whitespaces)
+            if !cleaned.isEmpty { return cleaned }
+        }
+        let sameYear = calendar.component(.year, from: publishedAt) == calendar.component(.year, from: now)
+        return sameYear
+            ? publishedAt.formatted(.dateTime.month(.abbreviated).day())
+            : publishedAt.formatted(.dateTime.month(.abbreviated).year())
+    }
+
+    /// The row's secondary line: "channel · 1.2M views · 3 days ago", skipping empty parts.
+    func metadataLine(now: Date = Date()) -> String {
+        [channelTitle, formattedViewCount, ageText(now: now) ?? ""]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 }

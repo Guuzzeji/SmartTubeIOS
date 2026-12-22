@@ -11,25 +11,37 @@ enum UITestHelpers {
 
     // MARK: - Tab navigation
 
-    /// Taps the named tab, supporting both the bottom tab bar (iPhone) and the
-    /// iPadOS 18 sidebar where tab items appear as standalone buttons.
+    /// Tab identifiers (AccessibilityID.Tab in the app). Legacy names from the old
+    /// Home / Library / Settings shell map to their replacements so older suites keep
+    /// reaching an equivalent screen.
+    static let tabIdentifiers: [String: String] = [
+        "Featured": "tab.featured", "Home": "tab.featured",
+        "Popular": "tab.popular",
+        "Subscriptions": "tab.subscriptions",
+        "Account": "tab.account", "Library": "tab.account",
+        "Search": "tab.search",
+    ]
+
+    /// Taps the named tab by its accessibility identifier (falling back to its label).
+    /// "Settings" opens the Account tab and then its Settings toolbar button.
     static func tapTab(named label: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
-        let tabBarButton = app.tabBars.buttons[label]
-        if tabBarButton.waitForExistence(timeout: min(timeout, 3)) {
-            let hittablePredicate = NSPredicate(format: "hittable == true")
-            let hittableExpectation = XCTNSPredicateExpectation(predicate: hittablePredicate, object: tabBarButton)
-            _ = XCTWaiter().wait(for: [hittableExpectation], timeout: timeout)
-            tabBarButton.tap()
+        if label == "Settings" {
+            tapTab(named: "Account", in: app, timeout: timeout)
+            let gear = app.buttons["account.settingsButton"].firstMatch
+            XCTAssertTrue(gear.waitForExistence(timeout: timeout), "Account settings button not found")
+            gear.tap()
             return
         }
-        let sidebarButton = app.buttons[label].firstMatch
-        XCTAssertTrue(
-            sidebarButton.waitForExistence(timeout: timeout),
-            "'\(label)' navigation item not found in tab bar or sidebar")
+        let identifier = tabIdentifiers[label] ?? label
+        var tabBarButton = app.tabBars.buttons[identifier]
+        if !tabBarButton.waitForExistence(timeout: min(timeout, 3)) {
+            tabBarButton = app.tabBars.buttons[label]
+        }
+        XCTAssertTrue(tabBarButton.waitForExistence(timeout: timeout), "'\(label)' tab not found in the tab bar")
         let hittablePredicate = NSPredicate(format: "hittable == true")
-        let hittableExpectation = XCTNSPredicateExpectation(predicate: hittablePredicate, object: sidebarButton)
+        let hittableExpectation = XCTNSPredicateExpectation(predicate: hittablePredicate, object: tabBarButton)
         _ = XCTWaiter().wait(for: [hittableExpectation], timeout: timeout)
-        sidebarButton.tap()
+        tabBarButton.tap()
     }
 
     // MARK: - Chip bar scrolling

@@ -1,0 +1,62 @@
+// MARK: - AccessibilityID
+//
+// Single source of truth for accessibility identifiers added with the iPhone app shell
+// (tabs, screens, watch page). Older identifiers that UI tests already rely on stay as
+// literals at their call sites until those tests are rewritten.
+
+enum AccessibilityID {
+    enum Tab {
+        static let featured = "tab.featured"
+        static let popular = "tab.popular"
+        static let subscriptions = "tab.subscriptions"
+        static let account = "tab.account"
+        static let search = "tab.search"
+    }
+
+    enum Feed {
+        static let featured = "featured.list"
+        static let popular = "popular.list"
+        static let popularPicker = "popular.picker"
+        static let subscriptions = "subscriptions.list"
+        static let emptyState = "feed.emptyState"
+        static let emptySearchButton = "feed.emptyState.searchButton"
+    }
+
+    enum Account {
+        static let list = "account.list"
+        static let header = "account.header"
+        static let signIn = "account.signIn"
+        static let settingsButton = "account.settingsButton"
+        static let history = "account.history"
+        static let watchLater = "account.watchLater"
+        static let liked = "account.liked"
+        static let playlists = "account.playlists"
+        static let favorites = "account.favorites"
+        static let channels = "account.channels"
+    }
+
+    enum Watch {
+        static let page = "watch.page"
+        static let title = "watch.title"
+        static let stats = "watch.stats"
+        static let channelRow = "watch.channelRow"
+        static let subscribeButton = "watch.subscribeButton"
+        static let favoriteButton = "watch.favoriteButton"
+        static let playlistButton = "watch.playlistButton"
+        static let shareButton = "watch.shareButton"
+        static let description = "watch.description"
+        static let chapters = "watch.chapters"
+        static let upNext = "watch.upNext"
+        static let commentsRow = "watch.commentsRow"
+        static let commentsSheet = "watch.commentsSheet"
+    }
+
+    enum Player {
+        static let captionsMenu = "player.captionsMenu"
+    }
+
+    enum Settings {
+        static let accountsLink = "settings.accountsLink"
+        static let diagnosticsLink = "settings.diagnosticsLink"
+    }
+}

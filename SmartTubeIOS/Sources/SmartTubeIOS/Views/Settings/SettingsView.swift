@@ -1,81 +1,57 @@
-import AuthenticationServices
 import SmartTubeIOSCore
 import SwiftUI
 
 // MARK: - SettingsView
 //
-// App preferences.  Mirrors the Android settings presenters
-// (PlayerData, MainUIData, SponsorBlockData, DeArrowData, AccountsData).
+// The few preferences left: playback quality, background play, PiP, history,
+// SponsorBlock, DeArrow and crash reporting. Accounts live behind the first row.
 
 public struct SettingsView: View {
     @Environment(AuthService.self) private var auth
     @Environment(SettingsStore.self) private var store
     @State private var showSignIn = false
-    @State private var reportSent = false
+    private let history = LocalWatchHistoryStore.shared
 
     public init() {}
 
     public var body: some View {
         Form {
             accountSection
-            playerSection
-            generalSection
-            uiSection
+            playbackSection
+            historySection
             sponsorBlockSection
             deArrowSection
             aboutSection
         }
-        // Hide the blank navigation bar on iOS and tvOS — a visible nav bar on tvOS
-        // conflicts with the TabView tab bar scroll-hide animation (issue #102 / gh-34).
-        // .navigationBar placement is unavailable on macOS.
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showSignIn) { SignInView() }
     }
 
     // MARK: - Account
 
     private var accountSection: some View {
-        Section("Account") {
+        Section {
             if auth.isSignedIn {
-                HStack {
-                    let avatarSize: CGFloat = 40
-                    AsyncImage(url: auth.accountAvatarURL) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        case .failure, .empty:
-                            Circle().fill(Color.secondary.opacity(0.3))
-                                .overlay(Image(systemName: "person.fill").foregroundStyle(.secondary))
-                        @unknown default:
-                            Circle().fill(Color.secondary.opacity(0.3))
-                        }
-                    }
-                    .frame(width: avatarSize, height: avatarSize)
-                    .clipShape(Circle())
-                    Text(auth.accountName ?? "Unknown")
-                }
                 NavigationLink {
-                    ChannelSwitcherView()
+                    AccountSwitcherView()
                 } label: {
-                    LabeledContent("Channel", value: auth.activeChannel?.name ?? "")
+                    LabeledContent("Accounts", value: auth.accountName ?? "")
                 }
-                .accessibilityIdentifier("settings.channelLink")
-                NavigationLink("Accounts") { AccountSwitcherView() }
-                    .accessibilityIdentifier("settings.accountsLink")
-                Button("Sign Out", role: .destructive) { auth.signOut() }
+                .accessibilityIdentifier(AccessibilityID.Settings.accountsLink)
             } else {
-                Button("Sign in with Google") { showSignIn = true }
+                Button("Sign in") { showSignIn = true }
                     .accessibilityIdentifier("settings.signInButton")
-                    .sheet(isPresented: $showSignIn) { SignInView() }
             }
         }
     }
 
-    // MARK: - Player
+    // MARK: - Playback
 
-    private var playerSection: some View {
+    private var playbackSection: some View {
         @Bindable var store = store
-        return Section("Player") {
-            Picker("Quality", selection: $store.settings.preferredQuality) {
+        return Section("Playback") {
+            Picker("Quality on Wi-Fi", selection: $store.settings.preferredQuality) {
                 ForEach(AppSettings.VideoQuality.allCases, id: \.self) { q in
                     Text(q == .auto ? "Auto" : q.rawValue).tag(q)
                 }
@@ -87,122 +63,30 @@ public struct SettingsView: View {
                 }
             }
             .accessibilityIdentifier("settings.cellularQualityPicker")
-            Picker("Playback Speed", selection: $store.settings.playbackSpeed) {
-                ForEach(AppSettings.availableSpeeds, id: \.self) { s in
-                    Text(s == 1.0 ? "Normal" : "\(s, specifier: "%.2g")×").tag(s)
-                }
-            }
-
-            Toggle("Loop Video", isOn: $store.settings.loopEnabled)
-            Toggle("Shuffle", isOn: $store.settings.shuffleEnabled)
-
             Toggle("Autoplay next video", isOn: $store.settings.autoplayEnabled)
-            Toggle("Background Playback", isOn: $store.settings.backgroundPlaybackEnabled)
+            Toggle("Background play", isOn: $store.settings.backgroundPlaybackEnabled)
+            Toggle("Picture in picture", isOn: $store.settings.pipEnabled)
         }
     }
 
-    // MARK: - General
+    // MARK: - History
 
-    private var generalSection: some View {
+    private var historySection: some View {
         @Bindable var store = store
         return Section {
-            Picker("Watch History", selection: $store.settings.historyState) {
-                Text("Enabled").tag(AppSettings.HistoryState.enabled)
-                Text("Disabled").tag(AppSettings.HistoryState.disabled)
-            }
-            if !LocalWatchHistoryStore.shared.entries.isEmpty {
-                Button("Clear Watch History on This Device", role: .destructive) {
-                    LocalWatchHistoryStore.shared.clear()
-                }
+            Toggle(
+                "Save watch history",
+                isOn: Binding(
+                    get: { store.settings.historyState == .enabled },
+                    set: { store.settings.historyState = $0 ? .enabled : .disabled }
+                ))
+            Button("Clear watch history", role: .destructive) { history.clear() }
+                .disabled(history.entries.isEmpty)
                 .accessibilityIdentifier("settings.clearLocalHistoryButton")
-            }
         } header: {
-            Text("General")
+            Text("History")
         } footer: {
-            Text(
-                "Watch history is saved on this device. SmartTube also tries to report watches to your YouTube account, but YouTube may not always record them."
-            )
-        }
-    }
-
-    // MARK: - UI
-
-    private enum ThumbnailStyle: Hashable {
-        case standard, highResolution, compact
-    }
-
-    /// UI-only view over the two independent `compactThumbnails` / `highResThumbnails` flags.
-    private var thumbnailStyle: Binding<ThumbnailStyle> {
-        Binding(
-            get: {
-                if store.settings.compactThumbnails { return .compact }
-                return store.settings.highResThumbnails ? .highResolution : .standard
-            },
-            set: { style in
-                store.settings.compactThumbnails = style == .compact
-                store.settings.highResThumbnails = style == .highResolution
-            }
-        )
-    }
-
-    private var uiSection: some View {
-        @Bindable var store = store
-        return Section("Interface") {
-            Picker("Theme", selection: $store.settings.themeName) {
-                ForEach(AppSettings.ThemeName.allCases, id: \.self) { t in
-                    Text(t.rawValue).tag(t)
-                }
-            }
-            .accessibilityIdentifier("settings.themeRow")
-            Picker("Accent Color", selection: $store.settings.accentColor) {
-                ForEach(AppSettings.AccentColorChoice.allCases, id: \.self) { choice in
-                    Label {
-                        Text(choice.displayName)
-                    } icon: {
-                        choice.swatch
-                    }
-                    .tag(choice)
-                }
-            }
-            .accessibilityIdentifier("settings.accentColorPicker")
-            Picker("Thumbnails", selection: thumbnailStyle) {
-                Text("Standard").tag(ThumbnailStyle.standard)
-                Text("High Resolution").tag(ThumbnailStyle.highResolution)
-                Text("Compact").tag(ThumbnailStyle.compact)
-            }
-            .accessibilityIdentifier("settings.thumbnailStylePicker")
-            Picker("Columns (Portrait)", selection: $store.settings.gridColumnsPortrait) {
-                ForEach(AppSettings.availableGridColumnCounts, id: \.self) { Text("\($0)").tag($0) }
-            }
-            .disabled(store.settings.compactThumbnails)
-            .accessibilityIdentifier("settings.gridColumnsPortraitPicker")
-            Picker("Columns (Landscape)", selection: $store.settings.gridColumnsLandscape) {
-                ForEach(AppSettings.availableGridColumnCounts, id: \.self) { Text("\($0)").tag($0) }
-            }
-            .disabled(store.settings.compactThumbnails)
-            .accessibilityIdentifier("settings.gridColumnsLandscapePicker")
-            Toggle("Hide Video Premieres", isOn: $store.settings.hideVideoPremieres)
-                .accessibilityIdentifier("settings.hideVideoPremieresToggle")
-            Toggle("Per-Device Recommendations", isOn: $store.settings.perDeviceRecommendationsEnabled)
-                .accessibilityIdentifier("settings.perDeviceRecommendationsToggle")
-            Toggle("Hide Watched Videos", isOn: $store.settings.hideWatchedVideos)
-                .accessibilityIdentifier("settings.hideWatchedVideosToggle")
-            Toggle("Hide Most Relevant section", isOn: $store.settings.hideMostRelevantSection)
-                .accessibilityIdentifier("settings.hideMostRelevantSectionToggle")
-            if store.settings.hideWatchedVideos {
-                Stepper(
-                    "Watched threshold: \(Int(store.settings.hideWatchedThreshold * 100))%",
-                    value: $store.settings.hideWatchedThreshold, in: 0.5...1.0, step: 0.05
-                )
-                .accessibilityIdentifier("settings.hideWatchedThresholdStepper")
-            }
-            Toggle("Disable Liquid Glass", isOn: $store.settings.disableLiquidGlass)
-                .accessibilityIdentifier("settings.disableLiquidGlassToggle")
-            NavigationLink("Visible Sections") {
-                SectionsSettingsView()
-                    .environment(store)
-            }
-            .accessibilityIdentifier("settings.visibleSectionsLink")
+            Text("History is kept on this iPhone. YouTube may not record watches to your account.")
         }
     }
 
@@ -211,7 +95,7 @@ public struct SettingsView: View {
     private var sponsorBlockSection: some View {
         @Bindable var store = store
         return Section {
-            Toggle("Enable SponsorBlock", isOn: $store.settings.sponsorBlockEnabled)
+            Toggle("SponsorBlock", isOn: $store.settings.sponsorBlockEnabled)
                 .accessibilityIdentifier("settings.sponsorBlockToggle")
 
             if store.settings.sponsorBlockEnabled {
@@ -228,7 +112,7 @@ public struct SettingsView: View {
                             )
                         ) {
                             Text("Skip").tag(AppSettings.SponsorBlockAction.skip)
-                            Text("Show Toast").tag(AppSettings.SponsorBlockAction.showToast)
+                            Text("Show button").tag(AppSettings.SponsorBlockAction.showToast)
                             Text("Nothing").tag(AppSettings.SponsorBlockAction.nothing)
                         }
                         .accessibilityIdentifier("settings.sponsorBlock.\(cat.rawValue)")
@@ -236,7 +120,7 @@ public struct SettingsView: View {
                 }
 
                 // Minimum segment duration
-                Picker("Min. Segment Length", selection: $store.settings.sponsorBlockMinSegmentDuration) {
+                Picker("Shortest segment", selection: $store.settings.sponsorBlockMinSegmentDuration) {
                     Text("Off").tag(0.0)
                     Text("1s").tag(1.0)
                     Text("2s").tag(2.0)
@@ -245,7 +129,7 @@ public struct SettingsView: View {
                 }
 
                 // Excluded channels
-                NavigationLink("Excluded Channels (\(store.settings.sponsorBlockExcludedChannels.count))") {
+                NavigationLink("Excluded channels (\(store.settings.sponsorBlockExcludedChannels.count))") {
                     SponsorBlockExcludedChannelsView()
                 }
                 .accessibilityIdentifier("settings.sponsorBlockExcludedChannels")
@@ -253,7 +137,7 @@ public struct SettingsView: View {
         } header: {
             Text("SponsorBlock")
         } footer: {
-            Text("Skip \u{2014} auto-skips. Show Toast \u{2014} shows a skip button. Nothing \u{2014} plays through.")
+            Text("Skip jumps past a segment. Show button lets you choose. Nothing plays through.")
         }
     }
 
@@ -262,131 +146,37 @@ public struct SettingsView: View {
     private var deArrowSection: some View {
         @Bindable var store = store
         return Section {
-            Toggle("Enable DeArrow", isOn: $store.settings.deArrowEnabled)
-        } header: {
-            Text("DeArrow")
+            Toggle("DeArrow", isOn: $store.settings.deArrowEnabled)
         } footer: {
-            Text("Replace clickbait titles and thumbnails with community-sourced alternatives.")
+            Text("Replaces clickbait titles and thumbnails with ones from the community.")
         }
     }
-
-    // MARK: - Experimental (macOS)
 
     // MARK: - About
 
     private var aboutSection: some View {
         @Bindable var store = store
         return Section {
-            LabeledContent("Version", value: appVersion)
-            Toggle("Disable Analytics & Crash Reporting", isOn: $store.settings.disableAnalytics)
-                .accessibilityIdentifier("settings.disableAnalyticsToggle")
-            Text("Restart the app for this to take effect.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Link(destination: URL(string: "https://github.com/milika/SmartTubeIOS")!) {
-                Label("View on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
-            }
-            Button {
-                CrashlyticsLogger.sendDiagnosticReport()
-                reportSent = true
-            } label: {
-                if reportSent {
-                    Label("Report Sent", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                } else {
-                    Label("Send Diagnostic Report", systemImage: "ladybug")
-                }
-            }
-            .disabled(reportSent || store.settings.disableAnalytics)
-            .accessibilityIdentifier("settings.sendDiagnosticReportButton")
-            Button("Reset All Settings", role: .destructive) { store.reset() }
-                .accessibilityIdentifier("settings.resetAllButton")
             NavigationLink("Playback diagnostics") { PlaybackDiagnosticsView() }
-        } header: {
-            Text("About")
+                .accessibilityIdentifier(AccessibilityID.Settings.diagnosticsLink)
+            Toggle(
+                "Share crash reports",
+                isOn: Binding(
+                    get: { !store.settings.disableAnalytics },
+                    set: { store.settings.disableAnalytics = !$0 }
+                )
+            )
+            .accessibilityIdentifier("settings.disableAnalyticsToggle")
+            LabeledContent("Version", value: appVersion)
+        } footer: {
+            Text("Crash reporting changes take effect after a restart.")
         }
     }
-
-    // MARK: - Helpers
 
     private var appVersion: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(v) (\(b))"
-    }
-}
-
-// MARK: - GitHubQRView (tvOS)
-
-// MARK: - SectionsSettingsView
-
-/// Lets the user configure which sections appear in the sidebar / tab bar.
-/// Mirrors Android's `MainUIData` section ordering/enabling UI.
-struct SectionsSettingsView: View {
-    @Environment(SettingsStore.self) private var store
-
-    private let allSections = BrowseSection.allSections
-
-    /// #156: visible sections in the user's own order (drag-to-reorder below), each
-    /// resolved back to its `BrowseSection` for a title/icon.
-    private var visibleSections: [BrowseSection] {
-        store.settings.enabledSections.compactMap { type in allSections.first { $0.type == type } }
-    }
-
-    private var hiddenSections: [BrowseSection] {
-        allSections.filter { !store.settings.enabledSections.contains($0.type) }
-    }
-
-    var body: some View {
-        @Bindable var store = store
-        List {
-            Section {
-                ForEach(visibleSections) { section in
-                    HStack {
-                        Text(section.title)
-                        Spacer()
-                        Button {
-                            // Don't allow disabling the last section.
-                            guard store.settings.enabledSections.count > 1 else { return }
-                            store.settings.enabledSections.removeAll { $0 == section.type }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(.red)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.settings.enabledSections.count <= 1)
-                    }
-                }
-                .onMove { offsets, destination in
-                    store.settings.enabledSections.move(fromOffsets: offsets, toOffset: destination)
-                }
-            } header: {
-                Text("Visible — drag to reorder")
-            }
-
-            if !hiddenSections.isEmpty {
-                Section("Hidden") {
-                    ForEach(hiddenSections) { section in
-                        Button {
-                            // Append to the end of the user's current order, rather than
-                            // recomputing from canonical order, so re-enabling a section
-                            // doesn't discard any reordering already done above.
-                            store.settings.enabledSections.append(section.type)
-                        } label: {
-                            HStack {
-                                Text(section.title).foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "plus.circle.fill").foregroundStyle(.green)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .navigationTitle("Visible Sections")
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -403,12 +193,8 @@ struct SponsorBlockExcludedChannelsView: View {
             .sorted { $0.value.localizedCompare($1.value) == .orderedAscending }
         return List {
             if sortedChannels.isEmpty {
-                ContentUnavailableView(
-                    "No Excluded Channels",
-                    systemImage: "person.crop.circle.badge.minus",
-                    description: Text(
-                        "Open a channel and tap \u{201C}Exclude from SponsorBlock\u{201D} to add it here.")
-                )
+                Text("Exclude a channel from its page's More menu")
+                    .foregroundStyle(.secondary)
             } else {
                 ForEach(sortedChannels, id: \.key) { channelId, title in
                     Text(title)
@@ -419,7 +205,7 @@ struct SponsorBlockExcludedChannelsView: View {
                 }
             }
         }
-        .navigationTitle("Excluded Channels")
+        .navigationTitle("Excluded channels")
         .toolbar(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -52,7 +52,7 @@ final class LandscapeAwareHostingController: UIHostingController<AnyView> {
 
 extension View {
     /// Drop-in replacement for `.fullScreenCover(item:content:)` when presenting
-    /// PlayerView on iOS. Hosts the content in a `LandscapeAwareHostingController`
+    /// the watch page (or the TOS player). Hosts the content in a `LandscapeAwareHostingController`
     /// so UIKit can rotate the window to landscape while the player is active.
     func landscapePlayerCover<Item: Identifiable & Hashable, Content: View>(
         item: Binding<Item?>,
@@ -87,6 +87,9 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
     // no ancestor providing TOSPlayerStateStore and `tosState.vm!` force-unwrap path
     // crashes with "No Observable object of type TOSPlayerStateStore found".
     @Environment(TOSPlayerStateStore.self) private var tosState
+    // The watch page's rows (VideoRow) need these too.
+    @Environment(PlayerRouter.self) private var playerRouter
+    @Environment(\.innerTubeAPI) private var api
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -108,6 +111,8 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
         let capturedAuth = authService
         let capturedPlayerState = playerState
         let capturedTosState = tosState
+        let capturedRouter = playerRouter
+        let capturedAPI = api
         coordinator.contentBuilder = { [content] item in
             AnyView(
                 content(item)
@@ -115,6 +120,8 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                     .environment(capturedAuth)
                     .environment(capturedPlayerState)
                     .environment(capturedTosState)
+                    .environment(capturedRouter)
+                    .environment(\.innerTubeAPI, capturedAPI)
             )
         }
         coordinator.latestBinding = _item

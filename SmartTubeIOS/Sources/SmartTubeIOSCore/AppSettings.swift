@@ -59,16 +59,10 @@ public struct AppSettings: Codable {
     public var hideMostRelevantSection: Bool
     /// 0.0...1.0 — how far into a video counts as "watched" for `hideWatchedVideos`.
     public var hideWatchedThreshold: Double
-    /// #107/#143: opts the app out of iOS 26's Liquid Glass tab bar. Apple's documented
-    /// mechanism (`UIDesignRequiresCompatibility` in Info.plist) is build-time only and
-    /// can't back a live, per-user toggle — see `TabBarLiquidGlassConfigurator`, which
-    /// instead restyles the actual on-screen `UITabBar` instance directly. Takes effect
-    /// immediately, no restart needed.
-    public var disableLiquidGlass: Bool
     /// #92: when `true`, AppEntry.swift's init() skips `FirebaseApp.configure()` entirely
     /// so the SDK makes no network calls at launch (fixes a reported startup delay when
-    /// analytics domains are DNS-blocked). Read once at process launch like
-    /// `disableLiquidGlass` above — takes effect on the *next* launch, not live.
+    /// analytics domains are DNS-blocked). Read once at process launch — takes effect
+    /// on the *next* launch, not live.
     public var disableAnalytics: Bool
     public var hideVideoPremieres: Bool
     /// When `true` (default), a per-device `visitorData` token is included in home-feed
@@ -254,14 +248,14 @@ public struct AppSettings: Codable {
         preferredQuality = .auto
         cellularQuality = .q480
         playbackSpeed = 1.0
-        autoplayEnabled = true
+        autoplayEnabled = false
         subtitlesLanguage = nil
         backgroundPlaybackEnabled = true
         landscapeAlwaysPlay = false
         pipEnabled = true
         miniPlayerEnabled = true
         seekBackSeconds = 10
-        seekForwardSeconds = 30
+        seekForwardSeconds = 10
         controlsHideTimeout = 4
         videoGravityMode = .fit
         loopEnabled = false
@@ -273,7 +267,6 @@ public struct AppSettings: Codable {
         hideWatchedVideos = false
         hideMostRelevantSection = false
         hideWatchedThreshold = 0.9
-        disableLiquidGlass = false
         disableAnalytics = false
         hideVideoPremieres = false
         perDeviceRecommendationsEnabled = true
@@ -356,7 +349,6 @@ extension AppSettings {
         case hideWatchedVideos
         case hideMostRelevantSection
         case hideWatchedThreshold
-        case disableLiquidGlass
         case disableAnalytics
         case hideVideoPremieres
         case perDeviceRecommendationsEnabled
@@ -409,7 +401,6 @@ extension AppSettings {
             Bool.self, forKey: .hideMostRelevantSection, default: d.hideMostRelevantSection)
         hideWatchedThreshold = c.safeDecode(
             Double.self, forKey: .hideWatchedThreshold, default: d.hideWatchedThreshold)
-        disableLiquidGlass = c.safeDecode(Bool.self, forKey: .disableLiquidGlass, default: d.disableLiquidGlass)
         disableAnalytics = c.safeDecode(Bool.self, forKey: .disableAnalytics, default: d.disableAnalytics)
         hideVideoPremieres = c.safeDecode(Bool.self, forKey: .hideVideoPremieres, default: d.hideVideoPremieres)
         perDeviceRecommendationsEnabled = c.safeDecode(

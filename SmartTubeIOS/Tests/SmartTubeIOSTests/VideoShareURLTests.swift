@@ -5,26 +5,19 @@ import Testing
 
 // MARK: - VideoShareURLTests (#104)
 //
-// The app's own Share entry points (VideoCardView, TOSPlayerView, PlayerView+Overlays)
-// already built a clean watch?v=<id> URL with no tracking query params before this
-// task — they just duplicated the string literal with no test locking that in.
-// Extracted to Video.shareURL so there's one place to check (and one test to catch
-// a regression).
+// Every Share entry point (VideoRow, the watch page, TOSPlayerView) uses
+// Video.shareURL, so this one test locks in a clean link with no tracking params.
 
 @Suite("Video.shareURL (#104)")
 struct VideoShareURLTests {
 
-    @Test("shareURL contains only watch?v=<id>, no query parameters")
+    @Test("shareURL is youtu.be/<id> with no query parameters")
     func shareURLHasNoTrackingParams() {
         let video = Video(id: "dQw4w9WgXcQ", title: "Test", channelTitle: "Test Channel")
 
         let url = video.shareURL
 
-        #expect(url?.absoluteString == "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-        let queryItems = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems ?? []
-        #expect(
-            queryItems == [URLQueryItem(name: "v", value: "dQw4w9WgXcQ")],
-            "shareURL must carry only the required v= video-id parameter — no si= or any other tracking query parameter"
-        )
+        #expect(url?.absoluteString == "https://youtu.be/dQw4w9WgXcQ")
+        #expect(url?.query == nil, "shareURL must not carry si= or any other tracking query parameter")
     }
 }

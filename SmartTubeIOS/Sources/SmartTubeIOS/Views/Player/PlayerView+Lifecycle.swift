@@ -221,9 +221,9 @@ extension PlayerView {
                         Spacer()
                         CaptionCueView(text: cue.text)
                             // When controls are visible the scrub bar + bottom controls
-                            // occupy ~130pt. Push captions above that area. When controls
+                            // occupy ~76pt. Push captions above that area. When controls
                             // are hidden, a small margin from the safe-area bottom is enough.
-                            .padding(.bottom, vm.controlsVisible ? 130 : 24)
+                            .padding(.bottom, vm.controlsVisible ? 80 : 16)
                             .animation(.easeInOut(duration: 0.2), value: vm.controlsVisible)
                     }
                     .ignoresSafeArea()
@@ -251,16 +251,12 @@ extension PlayerView {
                     .transition(.opacity)
                     .animation(.easeInOut(duration: 0.25), value: vm.controlsVisible)
                 }
-
-                // Picker / sheet overlays — see PlayerView+Overlays.swift
-                overlayStack
             }
             .offset(x: slideOffset)
         }
         .background(Color.black.ignoresSafeArea())
         .toast(message: $scaleToast)
         .toast(message: $seekToastMessage)
-        .toast(message: $qualityToastMessage)
         .toast(message: Binding(get: { vm.toastMessage }, set: { vm.toastMessage = $0 }))
     }
 
@@ -333,15 +329,6 @@ extension PlayerView {
             vm.updateSettings(store.settings)
             vm.updateAuthToken(authService.accessToken)
             vm.updateSAPISID(authService.sapisid)
-            if ProcessInfo.processInfo.arguments.contains("--uitesting-open-more-menu") {
-                swipeLog.notice(
-                    "[PlayerView] --uitesting-open-more-menu launch arg detected — scheduling showMoreMenu=true")
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    swipeLog.notice("[PlayerView] --uitesting-open-more-menu: setting showMoreMenu=true")
-                    showMoreMenu = true
-                }
-            }
             // UI testing only: force-show controls and cancel the auto-hide timer so
             // the controls overlay stays on screen for the duration of the test.
             // Works correctly because vm.load() was already called from PlayerStateStore.play()
@@ -448,9 +435,6 @@ extension PlayerView {
                 "[orientation] landscapeLocked: \(oldValue) → \(isLocked) alwaysLandscape=\(alwaysLandscape) physicallyLandscape=\(physicallyLandscape) isLandscape: \(prevIsLandscape) → \(newIsLandscape) playerIsActive: \(prevPlayerIsActive) → \(isLocked || alwaysLandscape)"
             )
         }
-        .navigationDestination(item: $channelDestination) { dest in
-            ChannelView(channelId: dest.channelId)
-        }
         // Intercept smarttube://seek/<seconds> links emitted by timestamp spans in
         // descriptions and comments, and forward them to the player seek function.
         .environment(
@@ -475,15 +459,9 @@ extension PlayerView {
             size: size,
             safeAreaInsets: safeAreaInsets,
             video: video,
-            showMoreMenu: $showMoreMenu,
-            channelDestination: $channelDestination,
             pipController: pipController,
             isPiPActive: isPiPActive,
-            isLandscapeLocked: $isLandscapeLocked,
-            showQualityPicker: $showQualityPicker,
-            showSpeedPicker: $showSpeedPicker,
-            showAudioTrackPicker: $showAudioTrackPicker,
-            showSleepTimerPicker: $showSleepTimerPicker
+            isLandscapeLocked: $isLandscapeLocked
         )
     }
 

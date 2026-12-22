@@ -11,73 +11,10 @@ struct ChannelDestination: Identifiable, Hashable {
     var id: String { channelId }
 }
 
-// MARK: - Shared layout constants
-
-/// tvOS: fixed 4 columns (flexible) — predictable across all TV sizes.
-let videoGridRowSpacing: CGFloat = 12
-
-/// Fixed (not adaptive) columns avoid the rotation hit-test mismatch of issue #82.
-func videoGridColumns(_ settings: AppSettings, landscape: Bool) -> [GridItem] {
-    let count = landscape ? settings.gridColumnsLandscape : settings.gridColumnsPortrait
-    return Array(repeating: GridItem(.flexible(), spacing: videoGridRowSpacing), count: count)
-}
-
-// MARK: - Layout orientation
-
-private struct IsLandscapeLayoutKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    /// `true` when the root window is wider than tall; set by `RootView`.
-    var isLandscapeLayout: Bool {
-        get { self[IsLandscapeLayoutKey.self] }
-        set { self[IsLandscapeLayoutKey.self] = newValue }
-    }
-}
-
-// MARK: - Accent color
-
-extension AppSettings.AccentColorChoice {
-    /// `nil` falls back to the `AccentColor` asset.
-    public var color: Color? {
-        switch self {
-        case .system: return nil
-        case .red: return .red
-        case .orange: return .orange
-        case .yellow: return .yellow
-        case .green: return .green
-        case .mint: return .mint
-        case .teal: return .teal
-        case .blue: return .blue
-        case .indigo: return .indigo
-        case .purple: return .purple
-        case .pink: return .pink
-        }
-    }
-
-    var displayName: String {
-        switch self {
-        case .system: return String(localized: "Default", bundle: .module)
-        case .red: return String(localized: "Red", bundle: .module)
-        case .orange: return String(localized: "Orange", bundle: .module)
-        case .yellow: return String(localized: "Yellow", bundle: .module)
-        case .green: return String(localized: "Green", bundle: .module)
-        case .mint: return String(localized: "Mint", bundle: .module)
-        case .teal: return String(localized: "Teal", bundle: .module)
-        case .blue: return String(localized: "Blue", bundle: .module)
-        case .indigo: return String(localized: "Indigo", bundle: .module)
-        case .purple: return String(localized: "Purple", bundle: .module)
-        case .pink: return String(localized: "Pink", bundle: .module)
-        }
-    }
-
-    /// Pre-tinted, because Picker menus re-tint template images with the current accent.
-    var swatch: Image {
-        let tint = color.map { UIColor($0) } ?? UIColor(named: "AccentColor") ?? .systemBlue
-        let base = UIImage(systemName: AppSymbol.colorSwatch) ?? UIImage()
-        return Image(uiImage: base.withTintColor(tint, renderingMode: .alwaysOriginal))
-    }
+/// Pushes `PlaylistView` from any tab's NavigationStack.
+struct PlaylistDestination: Hashable {
+    let playlistId: String
+    let title: String
 }
 
 // MARK: - DownloadAlertItem
@@ -96,24 +33,40 @@ struct DownloadAlertItem: Identifiable {
 
 enum AppSymbol {
     // MARK: - Navigation tabs
-    static let home = "house.fill"
+    static let featured = "star"
+    static let popular = "chart.bar"
+    static let subscriptions = "play.square.stack"
+    static let account = "person.crop.circle"
     static let search = "magnifyingglass"
-    static let library = "square.stack.fill"
     static let channel = "person.crop.circle.fill"
-    static let settings = "gearshape.fill"
+    static let settings = "gearshape"
 
     // MARK: - Navigation / chevrons
     static let chevronLeft = "chevron.left"
-    static let chevronUp = "chevron.up"
     static let chevronDown = "chevron.down"
+    static let chevronRight = "chevron.right"
 
     // MARK: - Playback controls
-    static let previousTrack = "backward.end.fill"
-    static let nextTrack = "forward.end.fill"
-    static let previousChapter = "backward.end.alt.fill"
-    static let nextChapter = "forward.end.alt.fill"
+    static let play = "play.fill"
+    static let pause = "pause.fill"
+    static let replay = "arrow.counterclockwise"
+    static let pipEnter = "pip.enter"
+    static let pipExit = "pip.exit"
+    static let captions = "captions.bubble"
+    static let more = "ellipsis"
+    static let enterFullScreen = "arrow.up.left.and.arrow.down.right"
+    static let exitFullScreen = "arrow.down.right.and.arrow.up.left"
     static let thumbsUp = "hand.thumbsup"
     static let thumbsDown = "hand.thumbsdown"
+    static let speed = "speedometer"
+    static let quality = "film.stack"
+    static let audioTrack = "waveform"
+    static let sleepTimer = "moon.zzz"
+
+    /// "gobackward.10" / "goforward.10" — SF Symbols ships these for 5, 10, 15, 30, 45, 60, 75, 90.
+    static func seek(seconds: Int) -> String {
+        seconds < 0 ? "gobackward.\(-seconds)" : "goforward.\(seconds)"
+    }
 
     // MARK: - Actions
     static let checkmark = "checkmark"
@@ -121,27 +74,26 @@ enum AppSymbol {
     static let xmarkCircle = "xmark.circle.fill"
     static let share = "square.and.arrow.up"
     static let copyDoc = "doc.on.doc"
-    static let download = "arrow.down.to.line"
-    static let watchLater = "clock.badge"
-    static let audioOnly = "waveform.circle"
+    static let watchLater = "clock"
+    static let addToPlaylist = "text.badge.plus"
+    static let favorite = "star"
+    static let favoriteFilled = "star.fill"
+
+    // MARK: - Library
+    static let history = "clock.arrow.circlepath"
+    static let playlists = "list.bullet.rectangle"
+    static let channels = "person.2"
 
     // MARK: - Status / info
     static let warning = "exclamationmark.triangle.fill"
     static let clock = "clock"
-    static let questionCircle = "questionmark.circle"
     static let qrcode = "qrcode"
-    static let colorSwatch = "circle.fill"
 
     // MARK: - People / account
-    static let personCircle = "person.crop.circle"
     static let personRectangle = "person.crop.rectangle"
-    static let personCircleQuestion = "person.crop.circle.badge.questionmark"
-    static let personCircleWarning = "person.crop.circle.badge.exclamationmark"
     static let personAdd = "person.crop.circle.badge.plus"
     static let signOut = "rectangle.portrait.and.arrow.right"
 
     // MARK: - Content
-    static let stackLayers = "square.stack"
     static let tvMediabox = "tv.and.mediabox"
-    static let tvPlay = "play.tv"
 }
