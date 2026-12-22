@@ -127,6 +127,9 @@ extension PlaybackViewModel {
             Task { @MainActor [weak self] in self?.playPrevious() }
             return .success
         }
+        // The command center is shared with the TOS player, so reset stale state.
+        center.nextTrackCommand.isEnabled = hasNext
+        center.previousTrackCommand.isEnabled = hasPrevious
     }
 
     func updateNowPlayingInfo() {

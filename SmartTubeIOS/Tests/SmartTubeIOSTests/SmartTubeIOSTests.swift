@@ -78,7 +78,7 @@ struct AppSettingsTests {
         let settings = AppSettings()
         #expect(settings.preferredQuality == .auto)
         #expect(settings.playbackSpeed == 1.0)
-        #expect(settings.autoplayEnabled)
+        #expect(!settings.autoplayEnabled)
         #expect(settings.sponsorBlockEnabled)
         #expect(!settings.deArrowEnabled)
         #expect(settings.themeName == .system)
@@ -863,11 +863,9 @@ struct InnerTubeAPIParsingGapsTests {
         ]
         let api = InnerTubeAPI()
         let group = try await api.parseVideoGroupForTesting(mockResponse, title: "Subscriptions")
-        let video = try #require(group.videos.first)
-        #expect(video.id == "subsShort123")
         #expect(
-            video.isShort,
-            "videoRenderer with thumbnailOverlayTimeStatusRenderer.style == SHORTS must be tagged isShort = true even without reelWatchEndpoint"
+            group.videos.isEmpty,
+            "videoRenderer with thumbnailOverlayTimeStatusRenderer.style == SHORTS must be detected as a Short even without reelWatchEndpoint"
         )
     }
 

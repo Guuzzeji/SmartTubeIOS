@@ -240,6 +240,9 @@ public final class BrowseViewModel {
         fetchTask = Task { await fetchSection(target) }
     }
 
+    /// Waits for the current load or pagination task. Lets tests await instead of sleeping.
+    func awaitFetch() async { await fetchTask?.value }
+
     public func loadMoreIfNeeded(lastVideo: Video) {
         // Use `contains` instead of `==` on the raw last video: the caller's last visible
         // video may not be the raw last video (e.g. hidden watched videos). The user has

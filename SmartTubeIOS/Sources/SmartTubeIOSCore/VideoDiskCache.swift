@@ -121,6 +121,9 @@ final class VideoDiskCache: @unchecked Sendable {
 
     // MARK: - Helpers
 
+    /// Blocks until every queued write and eviction has finished.
+    func drain() { queue.sync {} }
+
     func fileURL(videoId: String, dataType: String) -> URL {
         // Sanitise to prevent path traversal: replace '/' and '..' with '_'
         let safeId =

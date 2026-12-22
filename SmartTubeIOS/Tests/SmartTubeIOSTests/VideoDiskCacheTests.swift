@@ -32,8 +32,7 @@ struct VideoDiskCacheTests {
             chapters: []
         )
         cache.store(original, videoId: "abc123", dataType: "nextInfo")
-        // The write is async on the serial queue — wait briefly
-        try await Task.sleep(nanoseconds: 100_000_000)  // 100 ms
+        cache.drain()
         let loaded = cache.load(NextInfo.self, videoId: "abc123", dataType: "nextInfo")
         #expect(loaded != nil)
         #expect(loaded?.relatedVideos.count == 1)
@@ -46,7 +45,7 @@ struct VideoDiskCacheTests {
         let cache = makeTempCache()
         let segments = [SponsorSegment(start: 1.0, end: 5.0, category: .sponsor)]
         cache.store(segments, videoId: "seg1", dataType: "sponsorSegments")
-        try await Task.sleep(nanoseconds: 100_000_000)
+        cache.drain()
         let loaded = cache.load([SponsorSegment].self, videoId: "seg1", dataType: "sponsorSegments")
         #expect(loaded?.count == 1)
         #expect(loaded?.first?.start == 1.0)
@@ -63,7 +62,7 @@ struct VideoDiskCacheTests {
             startMs: 50000, endMs: 60000
         )
         cache.store([card], videoId: "endcards1", dataType: "endCards")
-        try await Task.sleep(nanoseconds: 100_000_000)
+        cache.drain()
         let loaded = cache.load([EndCard].self, videoId: "endcards1", dataType: "endCards")
         #expect(loaded?.count == 1)
         #expect(loaded?.first?.id == "card1")
@@ -75,7 +74,7 @@ struct VideoDiskCacheTests {
         let cache = makeTempCache()
         let branding = DeArrowService.BrandingInfo(title: "Better Title", thumbnailTimestamp: 42.5)
         cache.store(branding, videoId: "dearrow1", dataType: "deArrowBranding")
-        try await Task.sleep(nanoseconds: 100_000_000)
+        cache.drain()
         let loaded = cache.load(DeArrowService.BrandingInfo.self, videoId: "dearrow1", dataType: "deArrowBranding")
         #expect(loaded?.title == "Better Title")
         #expect(loaded?.thumbnailTimestamp == 42.5)
@@ -117,7 +116,7 @@ struct VideoDiskCacheTests {
         // The cache directory must still exist (no eviction ran).
         // If eviction ran it would delete nothing (only one file), but the test
         // verifies the fast-path: the file is present after the write.
-        Thread.sleep(forTimeInterval: 0.15)
+        cache.drain()
         let url = cache.fileURL(videoId: "skip-test", dataType: "sponsorSegments")
         #expect(
             FileManager.default.fileExists(atPath: url.path),
@@ -135,7 +134,7 @@ struct VideoDiskCacheTests {
         for i in 0..<22 {  // 22 MB → triggers real eviction
             cache.store(bigChunk, videoId: "big-\(i)", dataType: "chunk")
         }
-        Thread.sleep(forTimeInterval: 0.5)  // let all async writes land
+        cache.drain()
         // After eviction, directory size should be at most maxBytes.
         let fm = FileManager.default
         let files = try fm.contentsOfDirectory(at: cache.cacheDir, includingPropertiesForKeys: [.fileSizeKey])
