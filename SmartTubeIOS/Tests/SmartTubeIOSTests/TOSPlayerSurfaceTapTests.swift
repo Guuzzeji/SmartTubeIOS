@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import JavaScriptCore
 import Testing
 
@@ -188,5 +187,3 @@ struct TOSPlayerSurfaceTapTests {
         }
         """
 }
-
-#endif

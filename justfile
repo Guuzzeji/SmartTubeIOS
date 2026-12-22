@@ -37,11 +37,11 @@ build:
 
 # package tests run on the iOS simulator (the package is iOS-only, so `swift test` on macOS can't build it)
 test-unit:
-    xcodebuild test -workspace {{workspace}} -scheme SmartTubeIOS -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests 2>&1 | grep -E "✘|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -30
+    cd {{package}} && xcodebuild test -scheme SmartTubeIOS-Package -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests 2>&1 | grep -E "✘|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -30
 
 # filter: `just test-unit-filter HLSManifestParserTests`
 test-unit-filter name:
-    xcodebuild test -workspace {{workspace}} -scheme SmartTubeIOS -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests/{{name}} 2>&1 | grep -E "✘|✔|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -40
+    cd {{package}} && xcodebuild test -scheme SmartTubeIOS-Package -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests/{{name}} 2>&1 | grep -E "✘|✔|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -40
 
 # temporary until WS3-T3.4 adds the Smoke/Live test plans
 test-ui-legacy:

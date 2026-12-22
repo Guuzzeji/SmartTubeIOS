@@ -457,12 +457,9 @@ final class PlayerAndMiniPlayerUITests: XCTestCase {
         }
     }
 
-    #if os(iOS)
     func testNextAndPrevButtonsAreHittableInPortrait() throws {
         try XCTSkipIf(Self.skipAllTests, Self.skipReason)
-        #if os(iOS)
         XCUIDevice.shared.orientation = .portrait
-        #endif
         try openPlayerFromHome()
 
         // Controls auto-hide after a few seconds. Poll with repeated taps until
@@ -538,5 +535,4 @@ final class PlayerAndMiniPlayerUITests: XCTestCase {
             playerTitle.label, titleBefore,
             "Wrong video loaded after seek-bar drag")
     }
-    #endif
 }

@@ -1,9 +1,8 @@
-#if !os(tvOS)
 import Foundation
 import Testing
 
-@testable import SmartTubeIOSCore
 @testable import SmartTubeIOS
+@testable import SmartTubeIOSCore
 
 // MARK: - TOSPlayerChaptersTests (#10, closes #68/#105)
 //
@@ -94,4 +93,3 @@ struct TOSPlayerChaptersTests {
         #expect(vm.chapters.isEmpty)
     }
 }
-#endif

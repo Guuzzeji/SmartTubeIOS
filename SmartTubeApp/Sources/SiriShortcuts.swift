@@ -1,8 +1,7 @@
-#if os(iOS)
 import AppIntents
-import UIKit
 import SmartTubeIOS
 import SmartTubeIOSCore
+import UIKit
 
 // MARK: - OpenYouTubeVideoIntent
 
@@ -259,4 +258,3 @@ enum SmartTubeIntentError: LocalizedError {
         }
     }
 }
-#endif

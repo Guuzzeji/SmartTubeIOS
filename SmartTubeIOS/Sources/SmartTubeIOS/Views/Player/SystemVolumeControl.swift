@@ -1,4 +1,3 @@
-#if os(iOS)
 import MediaPlayer
 import SwiftUI
 
@@ -41,4 +40,3 @@ struct SystemVolumeControl: UIViewRepresentable {
         DispatchQueue.main.async { self.pendingVolume = nil }
     }
 }
-#endif

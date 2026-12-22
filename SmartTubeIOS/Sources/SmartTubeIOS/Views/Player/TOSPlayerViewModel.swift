@@ -1,13 +1,10 @@
-#if !os(tvOS)
-import Foundation
-import CoreFoundation
 import AVFoundation
-import WebKit
+import CoreFoundation
+import Foundation
 import SmartTubeIOSCore
-import os
-#if os(iOS)
 import UIKit
-#endif
+import WebKit
+import os
 
 private let tosLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
 
@@ -236,14 +233,12 @@ final class TOSPlayerViewModel: NSObject {
 
     // MARK: - Now Playing (see TOSPlayerViewModel+NowPlaying.swift)
 
-    #if os(iOS)
     @ObservationIgnored var nowPlayingInfoCache: [String: Any] = [:]
     /// `nonisolated(unsafe)` so MPMediaItemArtwork's requestHandler closure (invoked
     /// on MediaPlayer's private serial queue) can read it without a Swift 6
     /// actor-isolation assertion — mirrors PlaybackViewModel.cachedArtwork exactly.
     nonisolated(unsafe) var cachedArtwork: UIImage? = nil
     @ObservationIgnored var cachedArtworkVideoID: String? = nil
-    #endif
 
     /// `WKFrameInfo` of the cross-origin YouTube embed `<iframe>` — the ONLY frame
     /// whose document contains the `<video>` element. Captured from the first "ready"
@@ -299,7 +294,6 @@ final class TOSPlayerViewModel: NSObject {
 
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
-        #if os(iOS)
         // CRITICAL on iOS: without this, YouTube's embed hijacks the native system
         // video player when the user taps play, taking control away from the WKWebView.
         config.allowsInlineMediaPlayback = true
@@ -309,7 +303,6 @@ final class TOSPlayerViewModel: NSObject {
         // part of #283 (background play/PiP support); does not by itself enable PiP
         // or background audio — see task-283 for what was actually tried and learned.
         config.allowsPictureInPictureMediaPlayback = true
-        #endif
 
         let contentController = WKUserContentController()
         let proxyHandler = ScriptMessageProxy()
@@ -328,7 +321,6 @@ final class TOSPlayerViewModel: NSObject {
         )
         contentController.addUserScript(webkitHiderScript)
 
-        #if os(iOS)
         contentController.addUserScript(
             WKUserScript(
                 source: TOSPlayerSurfaceTapScript.source,
@@ -336,7 +328,6 @@ final class TOSPlayerViewModel: NSObject {
                 forMainFrameOnly: false,
                 in: .page
             ))
-        #endif
 
         // Inject state-detection JS into every frame at document-end.
         // The YouTube embed runs inside an <iframe> (see loadEmbed), so
@@ -367,10 +358,6 @@ final class TOSPlayerViewModel: NSObject {
         self.webView.customUserAgent =
             "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) " + "AppleWebKit/537.36 (KHTML, like Gecko) "
             + "SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/537.36"
-        #if os(macOS)
-        // NSView-level KVC — not available on iOS UIView.
-        self.webView.setValue(false, forKey: "drawsBackground")
-        #else
         // Opaque black background (matching the AVPlayer pipeline's container) so
         // WKWebView's default white rendering doesn't flash through before the
         // YouTube embed's content paints during the fullscreen transition.
@@ -381,7 +368,6 @@ final class TOSPlayerViewModel: NSObject {
         self.webView.overrideUserInterfaceStyle = .dark
         self.webView.backgroundColor = .black
         self.webView.scrollView.backgroundColor = .black
-        #endif
 
         super.init()
 
@@ -489,11 +475,9 @@ final class TOSPlayerViewModel: NSObject {
     /// Lifts the OS-level media suspension so audio comes back without the user having
     /// to toggle mute. The stateDetectionJS `visibilitychange` + `_bgRemutePollRetries`
     /// loop handles the DOM-level `video.muted` reset from inside the iframe.
-    #if os(iOS)
     func handleForeground() {
         Task { await webView.setAllMediaPlaybackSuspended(false) }
     }
-    #endif
 
     // MARK: - JS Commands (operating on YouTube embed page's <video> element)
 
@@ -702,7 +686,6 @@ final class TOSPlayerViewModel: NSObject {
         // pipeline activates the audio session. Without this, WKWebView's media
         // engine can grab a brief moment of audio during init and then lose the
         // route — mirrors PlaybackViewModel+Loading's setActive(true) call.
-        #if os(iOS)
         // Same .playback/.moviePlayback category PlaybackViewModel uses — more
         // correct than leaving the category unset, though confirmed (#283) this
         // alone does not make TOS audio survive backgrounding; see task-283.
@@ -712,7 +695,6 @@ final class TOSPlayerViewModel: NSObject {
         } catch {
             tosLog.error("[audioSession] setCategory/setActive failed: \(error.localizedDescription, privacy: .public)")
         }
-        #endif
         // Cookie sync happens in startIfNeeded() (the await syncYouTubeCookies
         // runs BEFORE this method is called). We cannot redo it here without
         // a second loadEmbed awaiting on something already awaited upstream —
@@ -1138,5 +1120,3 @@ private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler, @unche
         }
     }
 }
-
-#endif  // !os(tvOS)

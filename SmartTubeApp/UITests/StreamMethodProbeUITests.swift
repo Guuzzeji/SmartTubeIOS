@@ -1,4 +1,3 @@
-#if os(iOS)
 import XCTest
 
 // MARK: - StreamMethodProbeUITests
@@ -289,5 +288,3 @@ final class StreamMethodProbeUITests: XCTestCase {
     func testProbe_wkwebviewhls__Dy9ki9Q5nXs() { probe("wkwebview-hls", "Dy9ki9Q5nXs") }
     func testProbe_wkwebviewhls__jNQXAC9IVRw() { probe("wkwebview-hls", "jNQXAC9IVRw") }
 }
-
-#endif

@@ -1,9 +1,8 @@
-#if os(iOS)
 import AVFoundation
-import UIKit
+import OSLog
 import Observation
 import SmartTubeIOSCore
-import OSLog
+import UIKit
 
 private let storeLog = Logger(subsystem: "com.void.smarttube.app", category: "PlayerStateStore")
 
@@ -162,4 +161,3 @@ public final class PlayerStateStore {
         action?()
     }
 }
-#endif

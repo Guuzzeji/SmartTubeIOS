@@ -1,7 +1,6 @@
-#if os(iOS)
+import SmartTubeIOSCore
 import SwiftUI
 import WebKit
-import SmartTubeIOSCore
 
 // MARK: - TOSMiniPlayerView
 //
@@ -142,4 +141,3 @@ private struct TOSMiniPlayerLayerView: UIViewRepresentable {
         ])
     }
 }
-#endif  // os(iOS)

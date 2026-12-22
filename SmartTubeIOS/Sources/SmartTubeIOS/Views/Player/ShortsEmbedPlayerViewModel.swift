@@ -1,10 +1,9 @@
-#if !os(tvOS)
-import Foundation
-import CoreFoundation
 import AVFoundation
+import CoreFoundation
+import Foundation
+import SmartTubeIOSCore
 import WebKit
 import os
-import SmartTubeIOSCore
 
 private let shortsLog = Logger(subsystem: "com.void.smarttube.app", category: "ShortsPlayer")
 
@@ -163,12 +162,10 @@ final class ShortsEmbedPlayerViewModel: NSObject {
 
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
-        #if os(iOS)
         // CRITICAL on iOS: without this, YouTube's embed hijacks the native system
         // video player when the user taps play — mirrors TOSPlayerViewModel.swift:206-209.
         config.allowsInlineMediaPlayback = true
         config.allowsAirPlayForMediaPlayback = true
-        #endif
 
         let contentController = WKUserContentController()
         let proxyHandler = ShortsScriptMessageProxy()
@@ -208,7 +205,6 @@ final class ShortsEmbedPlayerViewModel: NSObject {
         self.webView.customUserAgent =
             "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) " + "AppleWebKit/537.36 (KHTML, like Gecko) "
             + "SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/537.36"
-        #if os(iOS)
         // isOpaque=false forces WebKit into software compositing, which silently
         // disables the hardware-accelerated <video> layer — the JS bridge still
         // reports ready/playing correctly (that's all JS-driven), but no video
@@ -218,7 +214,6 @@ final class ShortsEmbedPlayerViewModel: NSObject {
         self.webView.isOpaque = true
         self.webView.backgroundColor = .black
         self.webView.scrollView.backgroundColor = .black
-        #endif
 
         super.init()
 
@@ -346,7 +341,6 @@ final class ShortsEmbedPlayerViewModel: NSObject {
     /// (TOSPlayerViewModel.swift:392-453), using `ShortsEmbedURL` (Task 2) instead of
     /// duplicating the URL/HTML construction.
     private func startEmbed(videoId: String) {
-        #if os(iOS)
         do {
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
@@ -354,7 +348,6 @@ final class ShortsEmbedPlayerViewModel: NSObject {
                 "[\(self.logTag, privacy: .public)] [audioSession] setActive(true) failed: \(error.localizedDescription, privacy: .public)"
             )
         }
-        #endif
         // Cookie sync happens in loadShort (the await syncYouTubeCookies runs
         // BEFORE this method is called). See TOSPlayerViewModel.swift doc
         // comment for syncYouTubeCookiesIntoWKWebView for the root cause.
@@ -559,4 +552,3 @@ private final class ShortsScriptMessageProxy: NSObject, WKScriptMessageHandler, 
         }
     }
 }
-#endif

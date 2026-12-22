@@ -1,6 +1,6 @@
-#if os(iOS)
-import XCTest
 import SmartTubeIOSCore
+import XCTest
+
 @testable import SmartTubeIOS
 
 @MainActor
@@ -30,4 +30,3 @@ final class TOSPlayerStateStoreTests: XCTestCase {
         XCTAssertNil(store.vm)
     }
 }
-#endif

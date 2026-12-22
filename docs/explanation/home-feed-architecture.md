@@ -6,7 +6,7 @@
 - **Core**: [SmartTubeIOSCore/InnerTubeAPI.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/InnerTubeAPI.swift) - API layer & parsing
 - **Core Models**: [SmartTubeIOSCore/VideoGroup.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/VideoGroup.swift), [SmartTubeIOSCore/Video.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/Video.swift)
 - **ViewModels**: [HomeViewModel.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/HomeViewModel.swift), [BrowseViewModel.swift](../../SmartTubeIOS/Sources/SmartTubeIOSCore/BrowseViewModel.swift)
-- **Views**: [HomeView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Home/HomeView.swift), [BrowseView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Browse/BrowseView.swift), [VideoCardView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Browse/VideoCardView.swift)
+- **Views**: [HomeView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Home/HomeView.swift), [VideoGridSection.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Browse/VideoGridSection.swift), [VideoCardView.swift](../../SmartTubeIOS/Sources/SmartTubeIOS/Views/Browse/VideoCardView.swift)
 
 ## Data Models
 

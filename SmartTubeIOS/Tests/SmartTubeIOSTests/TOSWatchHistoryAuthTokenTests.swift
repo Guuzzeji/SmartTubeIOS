@@ -1,6 +1,6 @@
-#if !os(tvOS)
 import Foundation
 import Testing
+
 @testable import SmartTubeIOS
 @testable import SmartTubeIOSCore
 
@@ -71,4 +71,3 @@ struct TOSWatchHistoryAuthTokenTests {
         #expect(observed == "test-sapisid-xyz")
     }
 }
-#endif

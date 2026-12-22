@@ -18,9 +18,7 @@ public struct HomeView: View {
     @Environment(\.innerTubeAPI) private var api
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
-    #if os(iOS)
     @Environment(PlayerRouter.self) private var playerRouter
-    #endif
 
     // "Home" is always first; its type is .home.
     @State private var selectedSection: BrowseSection = BrowseSection.allSections[0]
@@ -37,18 +35,9 @@ public struct HomeView: View {
     // Auto-retry tracking: record the type-specific video count at the moment a
     // scroll trigger fires so onChange can detect whether the next page helped.
     @State private var needsMoreShorts = false
-    #if os(macOS)
-    /// Tracks the video ID for which the TOS player hit a fatal embed error so
-    /// the NavigationDestination can fall through to the standard PlayerView for
-    /// that video only. Cleared when a different video is tapped.
-    @State private var tosPlayerFallbackVideoId: String? = nil
-    #endif
     @State private var shortsCountAtTrigger = 0
     @State private var needsMoreNonShorts = false
     @State private var nonShortsCountAtTrigger = 0
-    #if os(tvOS)
-    @FocusState private var focusedSection: BrowseSection?
-    #endif
     private var visibleSections: [BrowseSection] {
         let types = store.settings.enabledSections
         var all: [BrowseSection] =
@@ -78,50 +67,25 @@ public struct HomeView: View {
     public var body: some View {
         VStack(spacing: 0) {
             chipBar
-            #if !os(tvOS)
             Divider()
-            #endif
             contentArea
-                #if !os(iOS)
-            .navigationDestination(item: $selectedVideo) { video in
-                #if os(macOS)
-                if store.settings.useTOSPlayerOnMac && tosPlayerFallbackVideoId != video.id {
-                    TOSPlayerView(video: video, api: api) {
-                        tosPlayerFallbackVideoId = video.id
-                    }
-                    .environment(store)
-                    .onDisappear { tosPlayerFallbackVideoId = nil }
-                } else {
-                    PlayerView(video: video, api: api)
-                }
-                #else
-                PlayerView(video: video, api: api)
-                #endif
-            }
-                #endif
                 .navigationDestination(item: $selectedPlaylist) { stub in
                     PlaylistView(playlistId: stub.id, playlistTitle: stub.title, api: api)
                 }
                 .navigationDestination(item: $channelDestination) { dest in
                     ChannelView(channelId: dest.channelId)
                 }
-                #if os(tvOS)
-            .focusSection()
-            #endif
         }
-        #if os(iOS)
         // Player cover is centralised in MainTabView; deep-link handled there too.
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(item: $shortsPresentation) { target in
             ShortsPlayerView(videos: target.videos, startIndex: target.startIndex, api: api)
         }
-        #endif
         .sheet(isPresented: $showSignIn) { SignInView() }
         .onReceive(NotificationCenter.default.publisher(for: .openChannel)) { note in
             guard let channelId = note.userInfo?["channelId"] as? String, !channelId.isEmpty else { return }
             channelDestination = ChannelDestination(channelId: channelId)
         }
-        #if os(iOS)
         // App Intents ("Open Subscriptions in SmartTube"): RootView switches to this tab.
         // A section hidden in Settings still opens, just without a chip.
         .onReceive(NotificationCenter.default.publisher(for: .smartTubeOpenSection)) { note in
@@ -132,7 +96,6 @@ public struct HomeView: View {
                 visibleSections.first { $0.type == type }
                 ?? BrowseSection(id: type.rawValue, title: type.defaultTitle, type: type)
         }
-        #endif
         .onChange(of: visibleSections) { _, newSections in
             if !newSections.contains(selectedSection), let first = newSections.first {
                 selectedSection = first
@@ -169,20 +132,6 @@ public struct HomeView: View {
     // MARK: - Chip bar
 
     private var chipBar: some View {
-        #if os(tvOS)
-        HStack(spacing: 8) {
-            ForEach(visibleSections) { section in
-                chipButton(section: section)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
-        .focusSection()
-        .defaultFocus($focusedSection, selectedSection)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home.chipBar")
-        #else
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -200,7 +149,6 @@ public struct HomeView: View {
             }
         }
         .accessibilityIdentifier("home.chipBar")
-        #endif
     }
 
     private func chipButton(section: BrowseSection) -> some View {
@@ -216,33 +164,6 @@ public struct HomeView: View {
                 sectionVM.reload(section: section)
             }
         }
-        #if os(tvOS)
-        let isFocused = focusedSection == section
-        return Button(action: action) {
-            Text(section.title)
-                .font(.headline)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(
-                    (isSelected || isFocused) ? Color.primary : Color.secondary.opacity(0.15),
-                    in: Capsule()
-                )
-                .foregroundStyle(
-                    (isSelected || isFocused)
-                        ? Color(white: colorScheme == .dark ? 0 : 1)
-                        : Color.primary
-                )
-                .focusEffectDisabled()
-        }
-        .buttonStyle(.borderless)
-        .scaleEffect(isFocused ? 1.12 : 1.0)
-        .animation(.easeInOut(duration: 0.15), value: focusedSection)
-        .animation(.easeInOut(duration: 0.15), value: selectedSection)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityLabel(section.title)
-        .accessibilityIdentifier("chip.\(section.title)")
-        .focused($focusedSection, equals: section)
-        #else
         return Button(action: action) {
             Text(section.title)
                 .font(.subheadline.weight(.medium))
@@ -261,7 +182,6 @@ public struct HomeView: View {
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.15), value: selectedSection)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        #endif
     }
 
     private func select(_ section: BrowseSection) {
@@ -269,7 +189,6 @@ public struct HomeView: View {
         if section.type != .home { sectionVM.select(section: section) }
     }
 
-    #if os(iOS)
     // MARK: - Swipe between sections (#159)
 
     /// A clearly sideways swipe over the feed moves to the next / previous chip. Attached
@@ -288,7 +207,6 @@ public struct HomeView: View {
                 withAnimation(.easeInOut(duration: 0.2)) { select(sections[next]) }
             }
     }
-    #endif
 
     // MARK: - Content area
 
@@ -320,9 +238,7 @@ public struct HomeView: View {
             ChannelListView(channels: sectionVM.subscribedChannels) { channel in
                 channelDestination = ChannelDestination(channelId: channel.id)
             }
-            #if os(iOS)
             .simultaneousGesture(sectionSwipe)
-            #endif
         }
     }
 
@@ -339,9 +255,7 @@ public struct HomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        #if os(iOS)
         .simultaneousGesture(sectionSwipe)
-        #endif
     }
 
     // MARK: - Home shelves  (unified interleaved feed)
@@ -367,9 +281,6 @@ public struct HomeView: View {
                             accessibilityID: "home.shortsRow",
                             loadMore: { homeVM.loadNextShortsPage() }
                         )
-                        #if os(tvOS)
-                        .focusSection()
-                        #endif
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
@@ -385,12 +296,7 @@ public struct HomeView: View {
                         }
                     }
                     .refreshable { homeVM.load() }
-                    #if os(iOS)
                     .simultaneousGesture(sectionSwipe)
-                    #endif
-                    #if os(tvOS)
-                    .focusSection()
-                    #endif
                 }
             }
         }
@@ -561,9 +467,6 @@ public struct HomeView: View {
                         }
                     }
                 )
-                #if os(tvOS)
-                .focusSection()
-                #endif
             }
             if isShorts {
                 // Shorts chip: vertical portrait card list driven by ShortsRowSection's
@@ -587,9 +490,6 @@ public struct HomeView: View {
                     scrollAxis: .vertical
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                #if os(tvOS)
-                .focusSection()
-                #endif
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -637,12 +537,7 @@ public struct HomeView: View {
                 }
                 .accessibilityIdentifier("home.sectionFeed")
                 .refreshable { sectionVM.loadContent(refresh: true) }
-                #if os(iOS)
                 .simultaneousGesture(sectionSwipe)
-                #endif
-                #if os(tvOS)
-                .focusSection()
-                #endif
             }
         }
         .onChange(of: sectionVM.videoGroups.flatMap(\.videos).count) { _, _ in
@@ -787,9 +682,7 @@ public struct HomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        #if os(iOS)
         .simultaneousGesture(sectionSwipe)
-        #endif
     }
 
     // MARK: - Video selection
@@ -798,19 +691,11 @@ public struct HomeView: View {
         if video.playlistId == video.id {
             selectedPlaylist = video
         } else if video.isShort {
-            #if os(iOS)
             let shorts = groupVideos.filter { $0.isShort }
             let idx = shorts.firstIndex(where: { $0.id == video.id }) ?? 0
             shortsPresentation = ShortsPresentation(videos: shorts, startIndex: idx)
-            #else
-            selectedVideo = video
-            #endif
         } else {
-            #if os(iOS)
             playerRouter.open(video: video, api: api)
-            #else
-            selectedVideo = video
-            #endif
         }
     }
 }

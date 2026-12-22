@@ -1,6 +1,6 @@
-#if !os(tvOS)
-import XCTest
 import SmartTubeIOSCore
+import XCTest
+
 @testable import SmartTubeIOS
 
 // Tests that TOSSwipeNavigationOverlay can be always-enabled (no isEnabled gate)
@@ -33,4 +33,3 @@ final class TOSSwipeNavigationNoOpTests: XCTestCase {
             "playPrevious() must no-op when hasPrevious=false — safe for always-enabled overlay (#263)")
     }
 }
-#endif

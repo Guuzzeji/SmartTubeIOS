@@ -33,7 +33,6 @@ extension ShortsPlayerView {
 
     @ViewBuilder
     var shortsOverlay: some View {
-        #if os(iOS)
         // When paused, skip .contentShape so the UIHostingView doesn't intercept UIKit
         // touches in the transparent Spacer region — native controls need direct delivery.
         // Swipe navigation while paused is handled by the window-level UIPanGestureRecognizer
@@ -45,12 +44,6 @@ extension ShortsPlayerView {
                 .contentShape(Rectangle())
                 .simultaneousGesture(overlaySwipeGesture)
         }
-        #else
-        // tvOS: no playerState on PlaybackViewModel, no DragGesture; contentShape for
-        // D-pad focus but no swipe gesture (navigation via .onMoveCommand instead).
-        overlayStack
-            .contentShape(Rectangle())
-        #endif
     }
 
     private var overlayStack: some View {
@@ -82,7 +75,6 @@ extension ShortsPlayerView {
 
     // Swipe navigation gesture applied to the overlay when playing (contentShape active).
     // tvOS has no DragGesture — handled via .onMoveCommand in ShortsPlayerView.
-    #if !os(tvOS)
     private var overlaySwipeGesture: some Gesture {
         DragGesture(minimumDistance: 50, coordinateSpace: .global)
             .onEnded { value in
@@ -110,5 +102,4 @@ extension ShortsPlayerView {
                 }
             }
     }
-    #endif
 }

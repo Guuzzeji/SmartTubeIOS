@@ -1,4 +1,3 @@
-#if os(iOS)
 import CoreSpotlight
 import Foundation
 import SmartTubeIOSCore
@@ -118,4 +117,3 @@ public final class SpotlightIndexer {
         }
     }
 }
-#endif

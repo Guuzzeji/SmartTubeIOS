@@ -1,7 +1,6 @@
-#if canImport(WebKit)
+import SmartTubeIOSCore
 import WebKit
 import os
-import SmartTubeIOSCore
 
 private let bgwvLog = Logger(subsystem: appSubsystem, category: "BotGuardWV")
 
@@ -655,5 +654,3 @@ extension BotGuardWebViewRunner: WKScriptMessageHandler {
         mintCont = nil
     }
 }
-
-#endif  // canImport(WebKit)

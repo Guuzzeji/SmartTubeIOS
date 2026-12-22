@@ -16,9 +16,6 @@ public struct RootView: View {
     @Environment(\.innerTubeAPI) private var api
     /// Shared download service — observed here so the completion alert is shown
     /// at a stable level unaffected by context menu dismiss animations on cards.
-    #if ENABLE_DOWNLOADS
-    @Environment(VideoDownloadService.self) private var cardDownloadService
-    #endif
     @State private var cardDownloadAlertItem: DownloadAlertItem?
     @State private var isLandscapeLayout = false
 
@@ -30,69 +27,24 @@ public struct RootView: View {
         // @Observable tracking engine registers this view as a subscriber.
         // Without this, onChange(of: cardDownloadService.state) may not fire
         // when the state changes on an environment-injected @Observable object.
-        #if ENABLE_DOWNLOADS
-        let _ = cardDownloadService.state
-        #endif
         Group {
-            #if os(tvOS)
-            MainTVTabView()
-            #elseif os(macOS)
-            MainSidebarView()
-            #else
             MainTabView()
-            #endif
         }
         .environment(\.isLandscapeLayout, isLandscapeLayout)
-        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscapeLayout = $0 }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width > $0.size.height
+        } action: {
+            isLandscapeLayout = $0
+        }
         .tint(store.settings.accentColor.color)
         .preferredColorScheme(store.settings.themeName.colorScheme)
-        #if !os(tvOS) && ENABLE_DOWNLOADS
-        .onChange(of: cardDownloadService.state) { _, newState in
-            switch newState {
-            case .done:
-                cardDownloadAlertItem = DownloadAlertItem(
-                    title: String(localized: "Saved to Gallery", bundle: .module),
-                    message: String(localized: "Video has been saved to your Photos library.", bundle: .module)
-                )
-                cardDownloadService.reset()
-            case .failed(let reason):
-                cardDownloadAlertItem = DownloadAlertItem(
-                    title: String(localized: "Download Failed", bundle: .module),
-                    message: reason
-                )
-                cardDownloadService.reset()
-            default:
-                break
-            }
-        }
-        .alert(
-            cardDownloadAlertItem?.title ?? "",
-            isPresented: Binding(
-                get: { cardDownloadAlertItem != nil },
-                set: { if !$0 { cardDownloadAlertItem = nil } }
-            ),
-            presenting: cardDownloadAlertItem
-        ) { _ in
-            Button("OK") { cardDownloadAlertItem = nil }
-        } message: { item in
-            Text(item.message)
-        }
-        #endif
         .sheet(isPresented: .constant(!auth.isSignedIn && requiresAuth)) {
             // Sign-in prompt is shown as a dismissible sheet so users
             // can still browse without being signed in.
             SignInView()
         }
-        #if os(iOS)
         // Deep link is handled by MainTabView.onChange(of: browseVM.deepLinkedVideo)
         // which calls playerRouter.open(video:api:). No landscapePlayerCover needed here.
-        #elseif !os(macOS) && !os(tvOS)
-        .fullScreenCover(item: $browseVM.deepLinkedVideo) { video in
-            PlayerView(video: video, api: api)
-                .environment(store)
-                .environment(auth)
-        }
-        #endif
     }
 
     private var requiresAuth: Bool { false }  // guest browsing is allowed
@@ -146,16 +98,13 @@ struct MainTabView: View {
     @State private var tabBarBottomInset: CGFloat = 0
     @Environment(\.innerTubeAPI) private var api
     @Environment(SettingsStore.self) private var store
-    #if os(iOS)
     @Environment(PlayerStateStore.self) private var playerState
     @Environment(TOSPlayerStateStore.self) private var tosState
     @Environment(PlayerRouter.self) private var playerRouter
     @Environment(BrowseViewModel.self) private var browseVM
     @State private var showSrcSwapSpike = false
-    #endif
 
     var body: some View {
-        #if os(iOS)
         // Read these in body so SwiftUI's @Observable tracker registers the dependency.
         // If only accessed inside the Binding.get closure, changes won't trigger a body re-render
         // and updateUIViewController won't be called, so the cover never dismisses.
@@ -188,7 +137,6 @@ struct MainTabView: View {
                 tosState.minimize()
             }
         )
-        #endif
         TabView(selection: $selectedTab) {
             ForEach(AppSection.allCases) { section in
                 NavigationStack { section.destination(api: api) }
@@ -211,9 +159,7 @@ struct MainTabView: View {
             }
         }
         .onPreferenceChange(TabBarBottomInsetKey.self) { tabBarBottomInset = $0 }
-        #if os(iOS)
         .background(TabBarLiquidGlassConfigurator(disableLiquidGlass: store.settings.disableLiquidGlass))
-        #endif
         .environment(searchVM)
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSearch)) { _ in
             selectedTab = .search
@@ -221,7 +167,6 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .activeChannelDidChange)) { _ in
             selectedTab = .home
         }
-        #if os(iOS)
         // App Intents / Spotlight (see AppEntry.handleOpenURL).
         .onReceive(NotificationCenter.default.publisher(for: .smartTubeOpenSearch)) { note in
             guard let query = note.userInfo?["query"] as? String else { return }
@@ -255,8 +200,8 @@ struct MainTabView: View {
                 VStack(spacing: 0) {
                     MiniPlayerView()
                     Color.clear
-                    .frame(height: tabBarBottomInset)
-                    .allowsHitTesting(false)
+                        .frame(height: tabBarBottomInset)
+                        .allowsHitTesting(false)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .animation(.easeInOut(duration: 0.2), value: playerState.presentation)
@@ -264,8 +209,8 @@ struct MainTabView: View {
                 VStack(spacing: 0) {
                     TOSMiniPlayerView()
                     Color.clear
-                    .frame(height: tabBarBottomInset)
-                    .allowsHitTesting(false)
+                        .frame(height: tabBarBottomInset)
+                        .allowsHitTesting(false)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .animation(.easeInOut(duration: 0.2), value: tosState.presentation)
@@ -297,7 +242,8 @@ struct MainTabView: View {
                 // work there. The standard player plays with the app's own sign-in, so
                 // this one error still falls back to it on iOS.
                 if tosState.vm?.playerError == .signInRequired {
-                    rootLog.notice("[RootView] TOS sign-in required for videoId=\(video.id) — opening the standard player")
+                    rootLog.notice(
+                        "[RootView] TOS sign-in required for videoId=\(video.id) — opening the standard player")
                     tosState.markFallback(videoId: video.id)
                     playerRouter.open(video: video, api: api)
                     return
@@ -319,7 +265,7 @@ struct MainTabView: View {
         .overlay(alignment: .bottomLeading) {
             let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
             let deeplinkArg = ProcessInfo.processInfo.arguments
-            .first(where: { $0.hasPrefix("--uitesting-deeplink-video=") })
+                .first(where: { $0.hasPrefix("--uitesting-deeplink-video=") })
             let deeplinkID: String? =
                 deeplinkArg.map {
                     let id = String($0.dropFirst("--uitesting-deeplink-video=".count))
@@ -344,37 +290,12 @@ struct MainTabView: View {
                 showSrcSwapSpike = true
             }
         }
-        #endif
     }
 }
 
 // MARK: - MainTVTabView  (tvOS)
 // Top-bar TabView is the Apple-recommended navigation pattern for Apple TV.
 // Each tab contains a NavigationStack so drill-down is available within each section.
-
-#if os(tvOS)
-struct MainTVTabView: View {
-    @State private var searchVM = SearchViewModel()
-    @State private var selectedTab: AppSection = .home
-    @Environment(\.innerTubeAPI) private var api
-
-    var body: some View {
-        TabView(selection: $selectedTab) {
-            ForEach(AppSection.allCases) { section in
-                NavigationStack { section.destination(api: api) }
-                    .tabItem {
-                        Label(section.rawValue, systemImage: section.icon)
-                    }
-                    .tag(section)
-            }
-        }
-        .environment(searchVM)
-        .onReceive(NotificationCenter.default.publisher(for: .activeChannelDidChange)) { _ in
-            selectedTab = .home
-        }
-    }
-}
-#endif
 
 // MARK: - MainSidebarView  (macOS)
 
@@ -427,35 +348,11 @@ struct MainSidebarView: View {
             // Full-window player overlay — avoids macOS sheet coordinate issues that
             // prevent XCUITest click events from reaching controls inside a popover window.
             if let video = browseVM.deepLinkedVideo {
-                #if os(macOS)
-                let shouldUseTOS =
-                    store.settings.useTOSPlayerOnMac
-                    && tosPlayerFallbackVideoId != video.id
-                if shouldUseTOS {
-                    // TOS-compliant IFrame player experiment (macOS only, opt-in).
-                    // Falls back to the standard PlayerView on embedding-disabled videos.
-                    TOSPlayerView(video: video, api: api) {
-                        // Mark this video ID so the guard above drops to PlayerView.
-                        tosPlayerFallbackVideoId = video.id
-                    }
-                    .environment(store)
-                    .environment(auth)
-                    .environment(browseVM)
-                    .ignoresSafeArea()
-                } else {
-                    PlayerView(video: video, api: api)
-                        .environment(store)
-                        .environment(auth)
-                        .environment(browseVM)
-                        .ignoresSafeArea()
-                }
-                #else
                 PlayerView(video: video, api: api)
                     .environment(store)
                     .environment(auth)
                     .environment(browseVM)
                     .ignoresSafeArea()
-                #endif
             }
         }
         // When a different video is opened, clear the per-video fallback guard so

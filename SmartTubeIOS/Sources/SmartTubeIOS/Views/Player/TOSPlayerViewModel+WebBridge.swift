@@ -1,9 +1,8 @@
-#if !os(tvOS)
-import Foundation
 import CoreFoundation
+import Foundation
+import SmartTubeIOSCore
 import WebKit
 import os
-import SmartTubeIOSCore
 
 private let tosLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
 
@@ -96,20 +95,16 @@ extension TOSPlayerViewModel {
                     "[ytCallback] applied saved playback speed \(self.settings.playbackSpeed, format: .fixed(precision: 2))×"
                 )
             }
-            #if os(iOS)
             // #283: duration is known now — Now Playing info (lock screen, Control
             // Center, headphone buttons) can be populated correctly for the first time.
             setupRemoteCommandCenter()
             updateNowPlayingInfo()
-            #endif
 
         case "stateChange":
             let raw = (json["state"] as? Int) ?? 999
             playerState = YTPlayerState(raw: raw)
             tosLog.debug("[ytCallback] stateChange → \(raw)")
-            #if os(iOS)
             updateNowPlayingPlayback()
-            #endif
             if playerState == .playing {
                 CFNotificationCenterPostNotification(
                     CFNotificationCenterGetDarwinNotifyCenter(),
@@ -381,4 +376,3 @@ extension TOSPlayerViewModel {
         }
     }
 }
-#endif  // !os(tvOS)

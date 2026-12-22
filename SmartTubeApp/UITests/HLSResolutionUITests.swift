@@ -24,8 +24,6 @@ import XCTest
 // The resolution label contains U+00D7 (×), e.g. "1920×1080 @ 30 fps".
 // The test parses the height component and asserts it is ≥720.
 
-#if os(iOS)
-
 final class HLSResolutionUITests: XCTestCase {
 
     // Non-embeddable video: TVEmbedded returns "unavailable", ALL adaptive clients return
@@ -133,5 +131,3 @@ final class HLSResolutionUITests: XCTestCase {
         return Int(digits) ?? 0
     }
 }
-
-#endif  // os(iOS)

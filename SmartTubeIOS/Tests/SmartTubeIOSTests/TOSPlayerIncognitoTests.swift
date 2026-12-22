@@ -1,9 +1,8 @@
-#if !os(tvOS)
 import Foundation
 import Testing
 
-@testable import SmartTubeIOSCore
 @testable import SmartTubeIOS
+@testable import SmartTubeIOSCore
 
 // MARK: - TOSPlayerIncognitoTests (#94)
 //
@@ -31,4 +30,3 @@ struct TOSPlayerIncognitoTests {
     }
 
 }
-#endif

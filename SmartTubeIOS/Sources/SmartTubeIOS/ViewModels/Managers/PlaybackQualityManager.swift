@@ -99,14 +99,12 @@ final class PlaybackQualityManager {
     var hasAppliedH264Cap: Bool = false
     @ObservationIgnored var qualityTask: Task<Void, Never>? = nil
     @ObservationIgnored private var itemObserverTask: Task<Void, Never>? = nil
-    #if canImport(WebKit)
     /// Keeps the YTHLSProxyLoader alive for the duration of WebView-HLS playback.
     @ObservationIgnored var webHLSProxyLoader: YTHLSProxyLoader? = nil
     /// The master manifest URL obtained via WKWebView HLS extraction.
     /// Non-nil only when the video is being played via the WKWebView HLS path.
     /// Used by `selectFormat` to route quality switches through `reloadWKHLSItem`.
     @ObservationIgnored var wkHLSMasterURL: URL? = nil
-    #endif
 
     // MARK: - Cross-load HLS manifest cache
     //
@@ -152,10 +150,8 @@ final class PlaybackQualityManager {
         qualityTask = nil
         itemObserverTask?.cancel()
         itemObserverTask = nil
-        #if canImport(WebKit)
         webHLSProxyLoader = nil
         wkHLSMasterURL = nil
-        #endif
     }
 
     func cancel() {
@@ -200,7 +196,6 @@ final class PlaybackQualityManager {
         let savedTime = delegate.currentTime
         qualityTask = Task { [weak self] in
             guard let self else { return }
-            #if canImport(WebKit)
             // Guard: if current playback is a muxed fallback, all stored HLS variant URLs
             // are from an expired/failed session. Reusing them would immediately 403.
             // Trigger 403 recovery to run a fresh exhaustiveRetry → fresh WKWebView extraction.
@@ -221,7 +216,6 @@ final class PlaybackQualityManager {
                 await self.reloadWKHLSItem(seekTo: savedTime, height: format?.height)
                 return
             }
-            #endif
             if self.delegate?.playerInfo?.hlsURL != nil {
                 await self.reloadHLSItem(seekTo: savedTime, quality: quality)
             } else {
@@ -633,7 +627,6 @@ final class PlaybackQualityManager {
         delegate?.isSwappingItem = false
     }
 
-    #if canImport(WebKit)
     /// Switches quality for a video playing via WKWebView HLS proxy.
     ///
     /// Picks the variant playlist URL for `height` from `hlsVariantURLs` (or the highest
@@ -705,5 +698,4 @@ final class PlaybackQualityManager {
         player.replaceCurrentItem(with: item)
         delegate?.isSwappingItem = false
     }
-    #endif
 }

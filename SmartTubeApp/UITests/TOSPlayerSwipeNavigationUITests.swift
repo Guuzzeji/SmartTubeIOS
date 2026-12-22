@@ -1,4 +1,3 @@
-#if os(iOS)
 import XCTest
 
 // AGENT-POST-RUN-CHECK: ui-tests-with-logs
@@ -274,4 +273,3 @@ final class TOSPlayerSwipeNavigationUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.exists, "App should still be running after swipe left then right")
     }
 }
-#endif  // os(iOS)

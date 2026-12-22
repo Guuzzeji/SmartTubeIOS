@@ -1,4 +1,3 @@
-#if os(iOS)
 import Foundation
 import SmartTubeIOSCore
 import WidgetKit
@@ -46,4 +45,3 @@ public enum HomeWidgetPublisher {
         }
     }
 }
-#endif

@@ -1,7 +1,6 @@
-#if os(iOS)
-import UIKit
 import OSLog
 import SmartTubeIOS
+import UIKit
 
 private let appDelegateLog = Logger(subsystem: "com.void.smarttube.app", category: "AppDelegate")
 
@@ -32,4 +31,3 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return mask
     }
 }
-#endif

@@ -1,12 +1,9 @@
-#if !os(tvOS)
-import SwiftUI
-import WebKit
-import SmartTubeIOSCore
-import os
-#if os(iOS)
-import UIKit
 import AVFoundation
-#endif
+import SmartTubeIOSCore
+import SwiftUI
+import UIKit
+import WebKit
+import os
 
 private let tosViewLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
 
@@ -49,12 +46,6 @@ public struct TOSPlayerView: View {
     @Environment(SettingsStore.self) private var store
     @Environment(AuthService.self) private var authService
     @Environment(\.scenePhase) private var scenePhase
-    #if os(macOS)
-    @Environment(BrowseViewModel.self) private var browseVM
-    /// On macOS, the view owns the view model directly (no store — the player
-    /// is a full-window overlay that is released when dismissed).
-    @State private var vm: TOSPlayerViewModel
-    #else
     /// On iOS, the view model is owned by TOSPlayerStateStore so it survives
     /// dismissal to mini-player. The view reads it from the environment.
     /// `tosState.vm` is optional — `stop()` sets it to nil while this view
@@ -62,7 +53,6 @@ public struct TOSPlayerView: View {
     /// below and passes the unwrapped vm to all helper view-builders, so
     /// there is no force-unwrap anywhere in this file.
     @Environment(TOSPlayerStateStore.self) private var tosState
-    #endif
 
     /// Drives `commentsOverlay` (see moreButton's Comments row). Plain view state —
     /// mirrors PlayerView.showCommentsSheet, but doesn't need to survive
@@ -74,7 +64,6 @@ public struct TOSPlayerView: View {
     /// Feedback alert for "Report Incorrect Segment" (#67) on either SponsorBlock toast.
     @State private var reportSegmentAlert: DownloadAlertItem?
 
-    #if os(iOS)
     // MARK: - Brightness/volume drag gesture state (#19)
     /// Screen brightness (left half) captured once at the start of a vertical drag,
     /// so the drag adjusts *relative* to where it began rather than jumping to an
@@ -88,9 +77,7 @@ public struct TOSPlayerView: View {
     /// rather than immediately, so the final value is visible for a moment.
     @State private var gestureHUD: GestureAdjustmentInfo?
     @State private var hudDismissTask: Task<Void, Never>?
-    #endif
 
-    #if os(iOS)
     /// Controls (back button, speed, more) are hidden on initial load and auto-hide
     /// after `controlsHideDelay` seconds when shown. Video-surface taps toggle
     /// them together with the embedded player controls without changing playback.
@@ -149,22 +136,10 @@ public struct TOSPlayerView: View {
             withAnimation(.easeOut(duration: 0.2)) { gestureHUD = nil }
         }
     }
-    #endif
 
     public init(video: Video, api: InnerTubeAPI, onFallback: @escaping () -> Void = {}) {
         self.video = video
         self.onFallback = onFallback
-        #if os(macOS)
-        // startTime defaults to 0; saved position is restored asynchronously
-        // in .task once the view has appeared (see body below).
-        // `api` is threaded through so TOSPlayerViewModel can drive a WatchtimeTracker
-        // (history/position-checkpoint parity with the standard PlayerView — see
-        // TOSPlayerViewModel.saveProgress()).
-        _vm = State(
-            initialValue: TOSPlayerViewModel(
-                videoId: video.id, title: video.title, channelId: video.channelId, channelTitle: video.channelTitle,
-                thumbnailURL: video.thumbnailURL, startTime: 0, api: api))
-        #endif
         // On iOS, TOSPlayerStateStore.play(video:api:) already created the vm
         // before presenting this view. Nothing to do here.
     }
@@ -208,11 +183,9 @@ public struct TOSPlayerView: View {
         // above the content view's z-order and isn't something SwiftUI layout can
         // reliably steer clear of from inside this view. Esc (.onExitCommand below)
         // is the dismissal path now — see its doc comment.
-        #if os(iOS)
         guard let vm = tosState.vm else {
             return AnyView(Color.black.ignoresSafeArea())
         }
-        #endif
         return AnyView(
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
@@ -248,7 +221,6 @@ public struct TOSPlayerView: View {
                     )
                     .ignoresSafeArea()
 
-                    #if os(iOS)
                     // Keep WebKit visible for YouTube's player checks, but cover its
                     // white startup paints with a video-appropriate background.
                     if !vm.isReady {
@@ -257,19 +229,7 @@ public struct TOSPlayerView: View {
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
-                    #endif
 
-                    #if os(macOS)
-                    // MARK: Top-right control cluster — more menu (like/dislike, sleep
-                    // timer, share) + playback speed picker. See topRightControls for why
-                    // these are native Menus rather than ports of the standard player's
-                    // custom overlay views. On iOS both live in the back-button row
-                    // instead (see backButton()) — there's no on-screen back button here
-                    // to anchor them to on macOS.
-                    topRightControls(topInset: geo.safeAreaInsets.top, vm: vm)
-                    #endif
-
-                    #if os(iOS)
                     // MARK: Swipe-left/right navigation overlay (iOS only)
                     // Mirrors PlayerSwipeGestureOverlay's left/right behaviour for the
                     // AVPlayer pipeline. Restricted to the top portion of the screen so
@@ -316,7 +276,6 @@ public struct TOSPlayerView: View {
                     backButton(vm: vm)
                         .opacity(controlsVisible ? 1 : 0)
                         .allowsHitTesting(controlsVisible)
-                    #endif
 
                     // MARK: SponsorBlock skip toast (bottom-centre)
                     if let seg = vm.currentToastSegment {
@@ -385,7 +344,6 @@ public struct TOSPlayerView: View {
                 // inside the view model, which isn't subject to view-lifecycle
                 // cancellation. startIfNeeded() (without "WhenWindowReady") is a
                 // no-op fallback kept for safety in case the callback is missed.
-                #if os(iOS)
                 // Show controls briefly on first appear so the back button is tappable
                 // without the user having to tap the player area first. The 4s auto-hide
                 // in showControls() then fades them out. Subsequent reveals happen via
@@ -395,7 +353,6 @@ public struct TOSPlayerView: View {
                 let physicallyLandscape = UIDevice.current.orientation.isLandscape
                 OrientationManager.shared.playerIsActive =
                     isLandscapeLocked || store.settings.landscapeAlwaysPlay || physicallyLandscape
-                #endif
             }
             // Pause the embedded <video> element when this view leaves the hierarchy.
             //
@@ -413,7 +370,6 @@ public struct TOSPlayerView: View {
             // silently lost the watch position (resume-from-last-position and "continue
             // watching"/history never worked for TOS sessions — see WatchtimeTracker).
             .onDisappear {
-                #if os(iOS)
                 controlsHideTask?.cancel()
                 UIDevice.current.endGeneratingDeviceOrientationNotifications()
                 OrientationManager.shared.playerIsActive = false
@@ -430,31 +386,7 @@ public struct TOSPlayerView: View {
                 tosViewLog.notice(
                     "[TOSPlayerView] onDisappear — fully stopped (videoId=\(self.video.id, privacy: .public)) — stop() already paused & checkpointed"
                 )
-                #else
-                tosViewLog.notice(
-                    "[TOSPlayerView] onDisappear — videoId=\(self.video.id, privacy: .public) playerState=\(String(describing: vm.playerState), privacy: .public) currentTime=\(vm.currentTime, format: .fixed(precision: 1))s — pausing & checkpointing"
-                )
-                vm.pause()
-                vm.saveProgress()
-                #endif
             }
-            #if os(macOS)
-            // Esc key closes the player. This is the ONLY dismissal path on macOS — every
-            // on-screen back/close button tried so far ("X", then a back-chevron)
-            // ended up rendered on/near the OS-level titlebar chrome (traffic lights,
-            // sidebar toggle, native back chevron) no matter how its position was
-            // anchored, because that chrome floats above the content view's z-order —
-            // SwiftUI layout from inside this view simply can't steer reliably clear
-            // of it. TOSPlayerView is presented as a conditional full-window overlay
-            // (RootView: `if let video = browseVM.deepLinkedVideo`), not pushed onto a
-            // NavigationStack, so the window's own titlebar "Back" chevron belongs to
-            // the browse content underneath and does not affect this overlay at all —
-            // Esc is genuinely the only way in.
-            .onExitCommand {
-                browseVM.deepLinkedVideo = nil
-                dismiss()
-            }
-            #endif
             // Restore saved watch position asynchronously.
             // We seek once the player reports .playing or .paused (i.e. after onReady fires)
             // so the IFrame API is ready to accept seekTo() calls.
@@ -480,7 +412,6 @@ public struct TOSPlayerView: View {
                 tosViewLog.notice("[TOSPlayerView] ⚠️ fatal error — triggering fallback to standard player")
                 onFallback()
             }
-            #if os(iOS)
             .onChange(of: vm.surfaceTapRevision) { _, _ in
                 if vm.surfaceTapControlsVisible {
                     showControls()
@@ -512,14 +443,12 @@ public struct TOSPlayerView: View {
                 guard phase == .active else { return }
                 vm.handleForeground()
             }
-            #endif
             .alert(item: $reportSegmentAlert) { item in
                 Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
             }
         )
     }
 
-    #if os(iOS)
     // MARK: - Back button (iOS only)
     //
     // Calls tosState.minimize() so audio continues in TOSMiniPlayerView —
@@ -637,7 +566,6 @@ public struct TOSPlayerView: View {
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
     }
-    #endif
 
     // MARK: - Top-right control cluster (speed + more)
     //
@@ -650,17 +578,6 @@ public struct TOSPlayerView: View {
     // as a prerequisite for richer transfers (queue, captions, description, etc.) —
     // this is the lightest possible version of that affordance, available today
     // without waiting on the controls:0 fork.
-    #if os(macOS)
-    private func topRightControls(topInset: CGFloat, vm: TOSPlayerViewModel) -> some View {
-        HStack(spacing: 8) {
-            Spacer()
-            moreButton(vm: vm)
-            speedButton(vm: vm)
-        }
-        .padding(.top, max(topInset, 16))
-        .padding(.trailing, 16)
-    }
-    #endif
 
     /// Transferred from PlayerView+PickerOverlays.speedPickerOverlay — same source of
     /// truth (`AppSettings.availableSpeeds` / `store.settings.playbackSpeed`) and the
@@ -973,18 +890,6 @@ public struct TOSPlayerView: View {
 /// Wraps the `WKWebView` owned by `TOSPlayerViewModel` in a platform view
 /// so SwiftUI can host it. The view model owns the WKWebView instance;
 /// this representable just displays it.
-#if os(macOS)
-private struct YouTubeWebPlayerView: NSViewRepresentable {
-    let webView: WKWebView
-
-    func makeNSView(context: Context) -> WKWebView {
-        webView.autoresizingMask = [.width, .height]
-        return webView
-    }
-
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
-}
-#else
 /// Hosts the WKWebView inside a container with Auto Layout constraints, mirroring
 /// FullScreenPlayerLayerView's transplant pattern for PersistentPlayerHostView.
 /// The webView is owned by TOSPlayerViewModel (which outlives this representable's
@@ -1092,6 +997,3 @@ private struct YouTubeWebPlayerView: UIViewRepresentable {
         ])
     }
 }
-#endif
-
-#endif  // !os(tvOS)

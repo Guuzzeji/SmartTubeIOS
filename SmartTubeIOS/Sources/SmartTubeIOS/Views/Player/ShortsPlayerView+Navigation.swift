@@ -1,10 +1,7 @@
 import SmartTubeIOSCore
 import SwiftUI
-import os
-
-#if canImport(UIKit)
 import UIKit
-#endif
+import os
 
 private let shortsLog = Logger(subsystem: "com.void.smarttube.app", category: "ShortsPlayer")
 
@@ -16,11 +13,7 @@ extension ShortsPlayerView {
     /// runs `action` to switch to the new video, then slides the new content in
     /// from the opposite side.
     func performVerticalTransition(direction: CGFloat, action: @escaping () -> Void) {
-        #if os(iOS)
         let screenHeight = UIScreen.main.bounds.height
-        #else
-        let screenHeight: CGFloat = 800
-        #endif
         isTransitioning = true
         withAnimation(.easeIn(duration: 0.2)) {
             slideOffset = direction * screenHeight
@@ -40,7 +33,6 @@ extension ShortsPlayerView {
     func goTo(_ index: Int) {
         guard index >= 0, index < videos.count else { return }
 
-        #if os(iOS)
         // The standby-swap/previous-swap "hot paths" (#271/#272/#274/#277) promoted a
         // pre-warmed VM by moving its WKWebView from a hidden/off-screen container
         // into the visible one (`vm = readyStandby` / `vm = readyPrevious`, which
@@ -62,10 +54,6 @@ extension ShortsPlayerView {
         // UIKit/WebKit-level fix for a problem the simpler fallback path doesn't have.
         currentIndex = index
         loadVideo(at: index)
-        #else
-        currentIndex = index
-        loadVideo(at: index)
-        #endif
 
         // Pre-fetch more Shorts when within 2 of the end.
         if index >= videos.count - 2 {
@@ -96,7 +84,6 @@ extension ShortsPlayerView {
         // bug is ever fixed and this is revisited. See #279.
     }
 
-    #if os(iOS)
     /// Loads Short at `currentIndex + 1` into a background `ShortsEmbedPlayerViewModel`
     /// so it reaches `isReady == true` before the user swipes. `goTo(_:)` checks the
     /// standby and swaps it in immediately if ready — see Task #272.
@@ -141,7 +128,6 @@ extension ShortsPlayerView {
             }
         }
     }
-    #endif
 
     /// Fetches an additional batch of Shorts and appends them, deduplicating by id.
     func loadMoreIfNeeded() {
@@ -190,17 +176,9 @@ extension ShortsPlayerView {
     func loadVideo(at index: Int) {
         let video = videos[index]
         CrashlyticsLogger.setIntendedVideo(id: video.id, title: video.title)
-        #if os(iOS)
         vm.updateSettings(store.settings)
         vm.loadShort(video: video)
-        #else
-        vm.load(video: video)
-        vm.setPlaybackSpeed(store.settings.playbackSpeed)
-        vm.updateSettings(store.settings)
-        #endif
     }
-
-    #if os(iOS)
 
     // MARK: - End of video / error recovery (iOS)
 
@@ -269,5 +247,4 @@ extension ShortsPlayerView {
             ])
     }
 
-    #endif
 }

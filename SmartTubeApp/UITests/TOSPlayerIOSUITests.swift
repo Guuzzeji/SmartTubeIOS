@@ -1,4 +1,3 @@
-#if os(iOS)
 import XCTest
 
 // AGENT-POST-RUN-CHECK: ui-tests-with-logs
@@ -613,4 +612,3 @@ final class TOSPlayerIOSUITests: XCTestCase {
         )
     }
 }
-#endif  // os(iOS)

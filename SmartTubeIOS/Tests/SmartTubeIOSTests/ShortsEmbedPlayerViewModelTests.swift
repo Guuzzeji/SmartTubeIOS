@@ -1,7 +1,7 @@
-#if !os(tvOS)
 import Foundation
-import Testing
 import SmartTubeIOSCore
+import Testing
+
 @testable import SmartTubeIOS
 
 @MainActor
@@ -283,4 +283,3 @@ struct ShortsEmbedPlayerViewModelTests {
         #expect(vm.hasReceivedFirstTick == false)
     }
 }
-#endif

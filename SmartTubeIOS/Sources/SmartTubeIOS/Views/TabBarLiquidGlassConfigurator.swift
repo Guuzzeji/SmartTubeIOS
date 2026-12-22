@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -56,4 +55,3 @@ extension UIViewController {
         return nil
     }
 }
-#endif

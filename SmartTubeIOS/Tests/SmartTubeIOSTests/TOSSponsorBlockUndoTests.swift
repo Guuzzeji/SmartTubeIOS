@@ -1,9 +1,8 @@
-#if !os(tvOS)
 import Foundation
 import Testing
 
-@testable import SmartTubeIOSCore
 @testable import SmartTubeIOS
+@testable import SmartTubeIOSCore
 
 // MARK: - TOSSponsorBlockUndoTests (#20)
 //
@@ -107,4 +106,3 @@ struct TOSSponsorBlockUndoTests {
         #expect(vm.recentAutoSkip == nil)
     }
 }
-#endif

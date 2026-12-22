@@ -1,4 +1,3 @@
-#if os(iOS)
 import Foundation
 
 // MARK: - PlayerRemote (App Intents)
@@ -66,4 +65,3 @@ public enum PlayerRemote {
         return false
     }
 }
-#endif

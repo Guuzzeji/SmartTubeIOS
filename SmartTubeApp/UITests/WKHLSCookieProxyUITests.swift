@@ -55,8 +55,6 @@ import XCTest
 //   #211  — Cached URL probe on second load. Not exercised in this single-launch test;
 //            validated in QuickAccessRowUITests (second-play path).
 
-#if os(iOS)
-
 final class WKHLSCookieProxyUITests: XCTestCase {
 
     /// The video that triggered the original rqh=1 segment 403 failure (log.txt 2026-05-25).
@@ -179,5 +177,3 @@ final class WKHLSCookieProxyUITests: XCTestCase {
         return Int(digits) ?? 0
     }
 }
-
-#endif  // os(iOS)

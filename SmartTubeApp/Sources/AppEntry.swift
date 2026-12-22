@@ -1,19 +1,15 @@
+import CoreSpotlight
 import FirebaseCore
 import FirebaseCrashlytics
 import SmartTubeIOS
 import SmartTubeIOSCore
 import SwiftUI
 import os
-#if os(iOS)
-import CoreSpotlight
-#endif
 
 /// Unified entry point for iOS, iPadOS and macOS.
 @main
 struct AppEntry: App {
-    #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    #endif
 
     // Declared without default values so that init() can call FirebaseApp.configure()
     // before any of these objects are instantiated. @State default values are evaluated
@@ -22,28 +18,21 @@ struct AppEntry: App {
     @State private var authService: AuthService
     @State private var browseViewModel: BrowseViewModel
     @State private var settingsStore: SettingsStore
-    #if os(iOS)
     @State private var playerStateStore: PlayerStateStore
     @State private var tosPlayerStateStore: TOSPlayerStateStore
     @State private var playerRouter: PlayerRouter
-    #endif
     @State private var deepLinkLaunchArgConsumed = false
     @State private var pendingVideoArgConsumed = false
     @State private var channelDeepLinkConsumed = false
     @State private var queueInjectConsumed = false
     /// Shared download service for video cards. See SmartTubeIOS/RootView.swift.
-    #if ENABLE_DOWNLOADS
-    @State private var cardDownloadService: VideoDownloadService
-    #endif
     @Environment(\.scenePhase) private var scenePhase
-    #if os(iOS)
     @State private var watchLaterAlert: WatchLaterAlert?
     private struct WatchLaterAlert: Identifiable {
         let id = UUID()
         let title: String
         let message: String
     }
-    #endif
 
     private static let appGroup = "group.com.void.smarttube"
     private static let pendingKey = "pendingVideoID"
@@ -76,7 +65,6 @@ struct AppEntry: App {
         let browseViewModel = BrowseViewModel(api: api)
         _browseViewModel = State(initialValue: browseViewModel)
         _settingsStore = State(initialValue: settingsStore)
-        #if os(iOS)
         let playerStateStore = PlayerStateStore(api: api)
         let tosPlayerStateStore = TOSPlayerStateStore()
         _playerStateStore = State(initialValue: playerStateStore)
@@ -87,16 +75,10 @@ struct AppEntry: App {
                 tosState: tosPlayerStateStore,
                 settingsStore: settingsStore
             ))
-        #endif
-        #if ENABLE_DOWNLOADS
-        _cardDownloadService = State(initialValue: VideoDownloadService(api: api))
-        #endif
-        #if os(iOS)
         // Task #353: keep the Home Screen widget's snapshot in step with the Home page.
         HomeWidgetPublisher.attach(to: browseViewModel)
         // Player-control App Intents (play/pause, skip, next) act on these stores.
         PlayerRemote.attach(playerState: playerStateStore, tosState: tosPlayerStateStore)
-        #endif
 
         // --uitesting-force-stream-method=<method>: restricts exhaustiveRetry to a
         // single named stream-fetching client.  Written here (main thread, before any
@@ -142,96 +124,6 @@ struct AppEntry: App {
     }
 
     var body: some Scene {
-        #if os(macOS)
-        WindowGroup {
-            RootView()
-                .environment(authService)
-                .environment(browseViewModel)
-                .environment(settingsStore)
-                .environment(\.innerTubeAPI, api)
-                #if ENABLE_DOWNLOADS
-                .environment(cardDownloadService)
-                #endif
-                .onChange(of: authService.accessToken, initial: true) { _, newToken in
-                    Task {
-                        await api.setAuthToken(newToken)
-                        await browseViewModel.updateAuthToken(newToken)
-                    }
-                }
-                .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
-                    Task { await api.setSAPISID(newSapisid) }
-                }
-                .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
-                    browseViewModel.configureSections(newSections)
-                }
-                .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
-                    browseViewModel.updateHistoryEnabled(newState == .enabled)
-                }
-                .onChange(of: settingsStore.settings.perDeviceRecommendationsEnabled) { _, enabled in
-                    Task {
-                        if !enabled { await api.resetVisitorData() }
-                        browseViewModel.loadContent(refresh: true, source: "perDeviceRecommendationsChanged")
-                    }
-                }
-                .onOpenURL { url in handleOpenURL(url) }
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active {
-                        consumeQueueInjectFromLaunchArgs()
-                        consumeDeepLinkFromLaunchArgs()
-                        authService.handleForeground()
-                        browseViewModel.refreshIfStale()
-                    }
-                }
-                .onAppear {
-                    enableShortsIfNeeded()
-                    signOutIfNeeded()
-                }
-        }
-        .defaultSize(width: 1280, height: 800)
-
-        Settings {
-            SettingsView()
-                .environment(authService)
-                .environment(browseViewModel)
-                .environment(settingsStore)
-                .tint(settingsStore.settings.accentColor.color)
-                .frame(minWidth: 480)
-        }
-        #elseif os(tvOS)
-        // tvOS: no Share Extension, no Settings scene, no App Group pending video.
-        // The device-code + QR sign-in flow works natively on Apple TV.
-        WindowGroup {
-            RootView()
-                .environment(authService)
-                .environment(browseViewModel)
-                .environment(settingsStore)
-                .environment(\.innerTubeAPI, api)
-                #if ENABLE_DOWNLOADS
-                .environment(cardDownloadService)
-                #endif
-                .onChange(of: authService.accessToken, initial: true) { _, newToken in
-                    Task {
-                        await api.setAuthToken(newToken)
-                        await browseViewModel.updateAuthToken(newToken)
-                    }
-                }
-                .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
-                    Task { await api.setSAPISID(newSapisid) }
-                }
-                .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
-                    browseViewModel.configureSections(newSections)
-                }
-                .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
-                    browseViewModel.updateHistoryEnabled(newState == .enabled)
-                }
-                .onChange(of: settingsStore.settings.perDeviceRecommendationsEnabled) { _, enabled in
-                    Task {
-                        if !enabled { await api.resetVisitorData() }
-                        browseViewModel.loadContent(refresh: true, source: "perDeviceRecommendationsChanged")
-                    }
-                }
-        }
-        #else
         WindowGroup {
             if isShortsUITesting {
                 ShortsPlayerView(videos: AppEntry.shortsForUITesting(), startIndex: 0, api: api)
@@ -239,36 +131,24 @@ struct AppEntry: App {
                     .environment(settingsStore)
                     .environment(\.innerTubeAPI, api)
                     .environment(playerStateStore)
-                    #if ENABLE_DOWNLOADS
-                    .environment(cardDownloadService)
-                    #endif
             } else {
                 RootView()
                     .environment(authService)
                     .environment(browseViewModel)
                     .environment(settingsStore)
                     .environment(\.innerTubeAPI, api)
-                    #if ENABLE_DOWNLOADS
-                    .environment(cardDownloadService)
-                    #endif
-                    #if os(iOS)
-                .environment(playerStateStore)
-                .environment(tosPlayerStateStore)
-                .environment(playerRouter)
-                    #endif
+                    .environment(playerStateStore)
+                    .environment(tosPlayerStateStore)
+                    .environment(playerRouter)
                     .onChange(of: authService.accessToken, initial: true) { _, newToken in
-                        #if os(iOS)
                         playerStateStore.vm.updateAuthToken(newToken)
-                        #endif
                         Task {
                             await api.setAuthToken(newToken)
                             await browseViewModel.updateAuthToken(newToken)
                         }
                     }
                     .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
-                        #if os(iOS)
                         playerStateStore.vm.updateSAPISID(newSapisid)
-                        #endif
                         Task { await api.setSAPISID(newSapisid) }
                     }
                     .onChange(of: settingsStore.settings.enabledSections) { _, newSections in
@@ -284,7 +164,6 @@ struct AppEntry: App {
                         }
                     }
                     .onOpenURL { url in handleOpenURL(url) }
-                    #if os(iOS)
                     // Spotlight: tapping a video or channel result opens it.
                     .onContinueUserActivity(CSSearchableItemActionType) { activity in
                         guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
@@ -304,7 +183,6 @@ struct AppEntry: App {
                     .onChange(of: authService.isSignedIn) { _, signedIn in
                         if !signedIn { SpotlightIndexer.shared.syncChannels([]) }
                     }
-                    #endif
                     .onChange(of: scenePhase, initial: true) { _, phase in
                         if phase == .active {
                             consumePendingVideoID()
@@ -316,37 +194,30 @@ struct AppEntry: App {
                             authService.handleForeground()
                             browseViewModel.refreshIfStale()
                             consumePendingRSSFeedURL()
-                            #if os(iOS)
                             consumePendingWatchLaterID()
                             consumePendingQueueVideoID()
                             if playerStateStore.presentation == .miniPlayer {
                                 playerStateStore.vm.handleForeground()
                             }
-                            #endif
                         } else if phase == .background {
-                            #if os(iOS)
                             if playerStateStore.presentation == .miniPlayer {
                                 playerStateStore.vm.handleBackground()
                             }
-                            #endif
                         }
                     }
                     .onAppear {
                         enableShortsIfNeeded()
                         signOutIfNeeded()
                     }
-                    #if os(iOS)
-                .alert(item: $watchLaterAlert) { item in
-                    Alert(
-                        title: Text(item.title),
-                        message: Text(item.message),
-                        dismissButton: .default(Text("OK"))
-                    )
-                }
-                #endif
+                    .alert(item: $watchLaterAlert) { item in
+                        Alert(
+                            title: Text(item.title),
+                            message: Text(item.message),
+                            dismissButton: .default(Text("OK"))
+                        )
+                    }
             }
         }
-        #endif
     }
 
     // MARK: - URL handling
@@ -376,7 +247,8 @@ struct AppEntry: App {
             NotificationCenter.default.post(name: .smartTubeOpenSearch, object: nil, userInfo: ["query": query])
         case .section(let type):
             leaveFullScreenPlayer()
-            NotificationCenter.default.post(name: .smartTubeOpenSection, object: nil, userInfo: ["section": type.rawValue])
+            NotificationCenter.default.post(
+                name: .smartTubeOpenSection, object: nil, userInfo: ["section": type.rawValue])
         case .playWatchLater:
             Task { @MainActor in
                 // Needs a signed-in account; otherwise show the Watch Later section, which
@@ -402,7 +274,6 @@ struct AppEntry: App {
 
     @MainActor
     private func openVideo(_ video: Video) {
-        #if os(iOS)
         // While a full-screen player is up, UIKit has removed the main SwiftUI view from the
         // window and its updates are paused, so MainTabView's onChange(of: deepLinkedVideo)
         // would not run until the player closed: a widget / Share Extension link opened
@@ -412,9 +283,6 @@ struct AppEntry: App {
         } else {
             browseViewModel.deepLinkedVideo = video
         }
-        #else
-        browseViewModel.deepLinkedVideo = video
-        #endif
 
         // Clear the App Group pending key so consumePendingVideoID() does not replay
         // this video on the next cold start. When the app is already active, scenePhase
@@ -426,22 +294,18 @@ struct AppEntry: App {
         }
     }
 
-    #if os(iOS)
     @MainActor
     private func syncSpotlightHistory() {
         let enabled = settingsStore.settings.historyState == .enabled
         SpotlightIndexer.shared.syncHistory(enabled ? LocalWatchHistoryStore.shared.videos : [])
     }
-    #endif
 
     /// Search, section and channel routes navigate the tabs underneath the player, so a
     /// full-screen player shrinks to the mini player (playback continues).
     @MainActor
     private func leaveFullScreenPlayer() {
-        #if os(iOS)
         if tosPlayerStateStore.presentation == .fullScreen { tosPlayerStateStore.minimize() }
         if playerStateStore.presentation == .fullScreen { playerStateStore.minimize() }
-        #endif
     }
 
     // MARK: - App Group pending video (from Share Extension)
@@ -460,7 +324,6 @@ struct AppEntry: App {
 
     // MARK: - App Group Watch Later queue (from Share Extension)
 
-    #if os(iOS)
     @MainActor
     private func consumePendingWatchLaterID() {
         guard let defaults = UserDefaults(suiteName: Self.appGroup),
@@ -511,7 +374,6 @@ struct AppEntry: App {
             await CurrentQueueStore.shared.append(Video(id: videoID, title: "", channelTitle: ""))
         }
     }
-    #endif
 
     // MARK: - App Group pending RSS feed (from Share Extension)
 
@@ -547,7 +409,6 @@ struct AppEntry: App {
         let videoID = String(arg.dropFirst("--uitesting-deeplink-video=".count))
         guard !videoID.isEmpty, let deepLink = URL(string: "smarttube://video/\(videoID)") else { return }
         deepLinkLaunchArgConsumed = true
-        #if os(iOS)
         Task { @MainActor in
             // If the user is signed in but the access token is still being refreshed
             // (expired on cold start), wait up to 5 s for the proactive refresh to
@@ -574,7 +435,6 @@ struct AppEntry: App {
                 await UIApplication.shared.open(deepLink)
             }
         }
-        #endif
     }
 
     /// Handles `--uitesting-inject-queue-video-ids=<id1,id2,...>` launch argument.

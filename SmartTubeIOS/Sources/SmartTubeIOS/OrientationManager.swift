@@ -1,7 +1,6 @@
-#if os(iOS)
 import Foundation
-import UIKit
 import OSLog
+import UIKit
 
 private let orientationLog = Logger(subsystem: "com.void.smarttube.app", category: "Orientation")
 
@@ -91,4 +90,3 @@ public final class OrientationManager {
         }
     }
 }
-#endif

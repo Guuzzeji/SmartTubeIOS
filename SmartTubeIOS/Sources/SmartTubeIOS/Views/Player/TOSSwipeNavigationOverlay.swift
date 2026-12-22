@@ -1,9 +1,6 @@
 import SwiftUI
-import os
-
-#if canImport(UIKit)
 import UIKit
-#endif
+import os
 
 private let swipeLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSSwipe")
 
@@ -20,7 +17,6 @@ private let swipeLog = Logger(subsystem: "com.void.smarttube.app", category: "TO
 // `gestureRecognizer(_:shouldReceive:)` only accepts touches starting in the
 // top `verticalActivationFraction` of the screen.
 
-#if os(iOS)
 struct TOSSwipeNavigationOverlay: UIViewRepresentable {
     var onSwipeLeft: () -> Void
     var onSwipeRight: () -> Void
@@ -176,4 +172,3 @@ struct TOSSwipeNavigationOverlay: UIViewRepresentable {
         }
     }
 }
-#endif

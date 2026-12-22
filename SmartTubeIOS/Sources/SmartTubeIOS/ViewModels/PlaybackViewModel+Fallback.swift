@@ -1,13 +1,8 @@
 @preconcurrency import AVFoundation
 import SmartTubeIOSCore
-import os
-
-#if canImport(UIKit)
 import UIKit
-#endif
-#if canImport(WebKit)
 import WebKit
-#endif
+import os
 
 private typealias VideoFormat = SmartTubeIOSCore.VideoFormat
 
@@ -95,28 +90,6 @@ extension PlaybackViewModel {
             await probeStreamMethod(method, video: video)
             return
         }
-        #if os(tvOS)
-        // tvOS cannot use the WKWebView/BotGuard recovery available on iOS/macOS.
-        // Current yt-dlp uses VISIONOS as its primary JS-less Apple client. After
-        // seeding a normal YouTube webpage session it returns token-free HLS with
-        // H.264 through 1080p, which AVPlayer handles natively on Apple TV.
-        do {
-            let visionInfo = try await api.fetchPlayerInfoVisionOS(videoId: video.id)
-            if await tryAllStreams(
-                video: video,
-                info: visionInfo,
-                label: "VisionOS",
-                skipMuxed: true
-            ) {
-                playerLog.notice("[VisionOS] ✅ native HLS playback — exhaustiveRetry done")
-                return
-            }
-            playerLog.notice("[VisionOS] HLS/adaptive playback failed — continuing legacy fallbacks")
-        } catch {
-            playerLog.notice("[VisionOS] player request failed: \(error) — continuing legacy fallbacks")
-        }
-        #endif
-        #if canImport(WebKit)
         // Phase -1a: Cached WKWebView HLS URL shortcut — skip 5–9 s extraction when the
         // master manifest URL for this video was stored by a prior session or neighbour
         // pre-extraction. Falls through to live WKWebView extraction if the URL has expired
@@ -207,7 +180,6 @@ extension PlaybackViewModel {
         // result instead of waiting an additional ~0.5–1 s for a fresh network request.
         // tvOS already starts tvEmbeddedEarlyTask inside tryAllStreams (fix2); on iOS we fire
         // it here so the prefetch begins as soon as the race paths do.
-        #if !os(tvOS)
         if tvEmbeddedEarlyTask == nil {
             let prefetchVideoId = video.id
             tvEmbeddedEarlyTask = Task { [weak self] in
@@ -216,7 +188,6 @@ extension PlaybackViewModel {
             }
             playerLog.notice("[TVEmbedded] fix30: started iOS TVEmbedded early pre-fetch alongside race paths")
         }
-        #endif
         //
         // Key safety property: all paths are @MainActor, so `player.replaceCurrentItem` and
         // `itemObserverTask` mutations are always serialised. Losing paths' status streams
@@ -229,15 +200,7 @@ extension PlaybackViewModel {
             // They interleave cooperatively at every `await` suspension point.
             raceGroup.addTask { (await self.racePathA(video: video), 0) }
             raceGroup.addTask { (await self.racePathB(video: video), 1) }
-            #if os(tvOS)
-            // fix2: Skip racePathC on tvOS. A fresh AndroidVR fetch hits the same rqh=1
-            // timeout (2s) for the same video — wasting 2s just to fail again. The
-            // TVEmbedded pre-fetch (tvEmbeddedEarlyTask) already runs concurrently from
-            // tryAllStreams; Phase 1 will consume it instantly after the race.
-            raceGroup.addTask { (false, 2) }
-            #else
             raceGroup.addTask { (await self.racePathC(video: video), 2) }
-            #endif
             for await (result, path) in raceGroup {
                 if result {
                     raceWon = true
@@ -324,7 +287,6 @@ extension PlaybackViewModel {
                 playerLog.notice("⚠️ [webView] serial WKWebView extraction returned nil — proceeding with client chain")
             }
         }
-        #endif
         for attempt in 1...3 {
             guard !Task.isCancelled else { return }
             retryAttempts = attempt
@@ -567,7 +529,6 @@ extension PlaybackViewModel {
     /// Path A of the exhaustiveRetry race: BotGuardWV adaptive / proxy HLS path.
     /// Waits up to 6 s for BotGuard to mint a token, then tries WEB/iOS/Android adaptive.
     /// Returns `true` if a stream reached `readyToPlay`.
-    #if canImport(WebKit)
     func racePathA(video: Video) async -> Bool {
         if !BotGuardWebViewRunner.shared.isReady {
             playerLog.notice("[BotGuardWV] waiting up to 6 s for minted token (race Path A)…")
@@ -727,12 +688,10 @@ extension PlaybackViewModel {
         playerLog.notice("[BotGuardWV] Path A exhausted — all BotGuardWV attempts failed")
         return false
     }
-    #endif  // canImport(WebKit)
 
     /// Path B of the exhaustiveRetry race: early WKWebView HLS path.
     /// Awaits the `wkHLSEarlyTask` started in `loadAsync` (already in-flight).
     /// Returns `true` if a stream reached `readyToPlay`.
-    #if canImport(WebKit)
     func racePathB(video: Video) async -> Bool {
         guard let earlyTask = wkHLSEarlyTask else {
             playerLog.notice("⚠️ [webView] no earlyTask — Path B done")
@@ -757,7 +716,6 @@ extension PlaybackViewModel {
         if won { playerLog.notice("✅ [webView] Path B won — WKWebView HLS") }
         return won
     }
-    #endif  // canImport(WebKit)
 
     /// Path C of the exhaustiveRetry race: Android VR (Oculus Quest) adaptive path.
     /// CDN-exempt from rqh=1 / pot= token requirements. Runs concurrently with Path A and B.
@@ -949,22 +907,6 @@ extension PlaybackViewModel {
                 // this guard returned early before calling it. Allow VR through directly.
                 let isAndroidVRLabel = label.contains("AndroidVR") || label.contains("ANDROID_VR")
                 if hasPot || isAndroidVRLabel {
-                    #if os(tvOS)
-                    // fix2: Pre-fetch TVEmbedded concurrently while AndroidVR rqh=1 composition
-                    // times out (2s on tvOS). By the time the timeout fires and exhaustiveRetry
-                    // reaches Phase 1, the result is ready — eliminating the sequential ~0.5s fetch.
-                    // Fire for all AndroidVR attempts regardless of hasPot: the pot= token doesn't
-                    // prevent the CDN from enforcing rqh=1 at the segment level (only firstByte
-                    // probe returns 206; actual segments still reject with rqh=1).
-                    if isAndroidVRLabel, tvEmbeddedEarlyTask == nil {
-                        let prefetchVideoId = video.id
-                        tvEmbeddedEarlyTask = Task { [weak self] in
-                            guard let self else { return nil }
-                            return try? await self.api.fetchPlayerInfoTVEmbedded(videoId: prefetchVideoId)
-                        }
-                        playerLog.notice("[\(label)] fix2: started TVEmbedded early pre-fetch alongside rqh=1 timeout")
-                    }
-                    #endif
                     playerLog.notice(
                         "[\(label)] rqh=1 but \(hasPot ? "pot= token available" : "ANDROID_VR exempt") — attempting adaptive composition"
                     )
@@ -1397,11 +1339,7 @@ extension PlaybackViewModel {
         // with a full getMinter-minted token — those ARE accepted by the CDN.
         let isTVAuthBearer = label.contains("TVAuth") && hasAuthToken && currentAuthToken != nil
         let isAndroidVR = clientParam == "ANDROID_VR"
-        #if canImport(WebKit)
         let isBotGuardMinted = label == "BotGuardWV" && hasMintedPoToken
-        #else
-        let isBotGuardMinted = false
-        #endif
         if videoRqh && !isTVAuthBearer && !isAndroidVR && !isBotGuardMinted {
             playerLog.notice("[\(label)/adaptive] skipping rqh=1 (client=\(clientParam)) — not exempt")
             return false
@@ -1553,14 +1491,10 @@ extension PlaybackViewModel {
                 // fix1/tvOS: 2s validated correct. fix_task240: apply same 2s cap to iOS — log
                 // shows 8s × 2 (race + serial) = 16s wasted on `cnsKl2JouOc` class of video.
                 let isVRAttempt = clientParam == "ANDROID_VR"
-                #if os(tvOS)
-                let timeoutNs: UInt64 = isVRAttempt ? 2_000_000_000 : 3_000_000_000
-                #else
                 // fix30 (task #230): 1.5s for non-VR iOS first-video loads.
                 // fix_task240: 2s for AndroidVR (was 8s) — false-positive probe scenario.
                 let timeoutNs: UInt64 =
                     isVRAttempt ? 2_000_000_000 : (needsQuickStartup ? 1_500_000_000 : 8_000_000_000)
-                #endif
                 Task.detached {
                     try? await Task.sleep(nanoseconds: timeoutNs)
                     raceCont.yield(nil)
@@ -1573,12 +1507,8 @@ extension PlaybackViewModel {
                     vTracks = box.video
                     aTracks = box.audio
                 } else {
-                    #if os(tvOS)
-                    let timeoutSec = isVRAttempt ? 2 : 3
-                    #else
                     // VR=2s (fix_task240), non-VR quick=1.5s (fix30)
                     let timeoutSec = isVRAttempt ? 2 : (needsQuickStartup ? 1 : 8)
-                    #endif
                     let reason = "timed out after \(timeoutSec)s or loadTracks failed"
                     playerLog.error("❌ [\(label)/adaptive] loadTracks \(reason) (rqh=\(videoRqh))")
                     return false
@@ -2100,12 +2030,8 @@ extension PlaybackViewModel {
     /// The shorter native-pixel dimension equals the landscape height — the maximum
     /// video height the screen can actually show for standard 16:9 YouTube content.
     static func displayMaxVideoHeight() -> Int {
-        #if canImport(UIKit)
         let bounds = UIScreen.main.nativeBounds
         return Int(max(bounds.width, bounds.height))
-        #else
-        return 1080  // Conservative fallback for non-UIKit targets
-        #endif
     }
 
     // MARK: - HLS n-descrambling (simulator only)
@@ -2254,7 +2180,6 @@ extension PlaybackViewModel {
 
     // MARK: - yt-dlp HLS simulator fast-path
 
-    #if canImport(WebKit)
     /// Loads an HLS manifest URL extracted by `YouTubeWebViewHLSExtractor` directly into AVPlayer.
     ///
     /// The URL was obtained by intercepting the YouTube JS player's internal InnerTube call in a
@@ -2729,7 +2654,6 @@ extension PlaybackViewModel {
         await VideoPreloadCache.shared.store(wkHLSManifestURL: url, for: videoId)
         playerLog.notice("✅ [wkHLS] pre-extract done for \(videoId)")
     }
-    #endif
 
     #if targetEnvironment(simulator)
     /// Loads a yt-dlp `hls_playlist` URL directly into AVPlayer. Kept for backward compatibility.
@@ -2823,7 +2747,6 @@ extension PlaybackViewModel {
             case "web-auth":
                 info = try await api.fetchPlayerInfoWebAuthenticated(videoId: video.id)
 
-            #if canImport(WebKit)
             case "wkwebview-hls":
                 let url = await YouTubeWebViewHLSExtractor.shared.serialExtract(videoId: video.id)
                 let solver = YouTubeWebViewHLSExtractor.shared.extractedNSolver
@@ -2836,7 +2759,6 @@ extension PlaybackViewModel {
                     isLoading = false
                 }
                 return
-            #endif
 
             default:
                 playerLog.error("[probe] unknown method '\(method)' — failing")

@@ -1,8 +1,7 @@
-#if !os(tvOS)
-import Foundation
 import CoreFoundation
-import os
+import Foundation
 import SmartTubeIOSCore
+import os
 
 private let tosLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
 
@@ -313,4 +312,3 @@ extension TOSPlayerViewModel {
         }
     }
 }
-#endif  // !os(tvOS)

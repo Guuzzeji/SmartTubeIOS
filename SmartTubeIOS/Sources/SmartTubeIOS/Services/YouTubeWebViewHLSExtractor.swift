@@ -1,8 +1,7 @@
-#if canImport(WebKit)
-import WebKit
 import JavaScriptCore
-import os
 import SmartTubeIOSCore
+import WebKit
+import os
 
 private let extractLog = Logger(subsystem: appSubsystem, category: "WebViewHLS")
 
@@ -954,5 +953,3 @@ extension YouTubeWebViewHLSExtractor: WKNavigationDelegate {
         finish(url: Optional<URL>.none)
     }
 }
-
-#endif  // canImport(WebKit)

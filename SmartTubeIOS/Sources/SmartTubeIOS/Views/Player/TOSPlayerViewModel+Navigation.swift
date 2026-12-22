@@ -1,7 +1,6 @@
-#if !os(tvOS)
 import Foundation
-import os
 import SmartTubeIOSCore
+import os
 
 private let tosLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
 
@@ -168,4 +167,3 @@ extension TOSPlayerViewModel {
         videos.filter { $0.id != videoId && !seenVideoIds.contains($0.id) }
     }
 }
-#endif  // !os(tvOS)

@@ -7,7 +7,6 @@ import XCTest
 // Note: The enum body uses iOS-only XCUIElement APIs (tap, swipe, coordinate),
 // so the entire declaration is excluded from the tvOS build.
 
-#if !os(tvOS)
 enum UITestHelpers {
 
     // MARK: - Tab navigation
@@ -132,7 +131,6 @@ enum UITestHelpers {
             "shorts.errorBanner appeared — PlaybackViewModel.error was set for the Short")
     }
 }
-#endif  // !os(tvOS)
 
 // MARK: - XCTestCase diagnostic helpers
 

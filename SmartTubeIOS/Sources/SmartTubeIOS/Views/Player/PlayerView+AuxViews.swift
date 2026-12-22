@@ -1,6 +1,8 @@
 import AVFoundation
+import AVKit
 import SmartTubeIOSCore
 import SwiftUI
+import UIKit
 
 // MARK: - Self-contained auxiliary views used by PlayerView
 //
@@ -162,7 +164,6 @@ struct CommentRowView: View {
 /// Positions YouTube end-screen cards absolutely within the player bounds.
 /// Cards are shown only during their `startMs…endMs` window and dismissed when
 /// the controls overlay is visible (consistent with official YouTube behaviour).
-#if !os(tvOS)
 struct EndCardOverlay: View {
     let cards: [EndCard]
     let currentTime: TimeInterval
@@ -243,7 +244,6 @@ struct EndCardButton: View {
         .accessibilityLabel("End card: \(card.title)")
     }
 }
-#endif
 
 // MARK: - AppSettings.VideoGravityMode → AVLayerVideoGravity mapping
 
@@ -254,10 +254,6 @@ extension AppSettings.VideoGravityMode {
 }
 
 // MARK: - AirPlayRoutePickerView
-
-#if canImport(UIKit)
-import UIKit
-import AVKit
 
 /// Wraps `AVRoutePickerView` (the iOS AirPlay button) in a SwiftUI-compatible view.
 struct AirPlayRoutePickerView: UIViewRepresentable {
@@ -275,4 +271,3 @@ struct AirPlayRoutePickerView: UIViewRepresentable {
     }
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
-#endif

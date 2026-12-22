@@ -1,6 +1,5 @@
-#if !os(tvOS)
-import Foundation
 import CoreFoundation
+import Foundation
 import WebKit
 import os
 
@@ -76,10 +75,8 @@ final class ShortsEmbedSrcSwapSpikeViewModel: NSObject {
     override init() {
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
-        #if os(iOS)
         config.allowsInlineMediaPlayback = true
         config.allowsAirPlayForMediaPlayback = true
-        #endif
 
         let contentController = WKUserContentController()
         let proxyHandler = SpikeScriptMessageProxy()
@@ -102,11 +99,9 @@ final class ShortsEmbedSrcSwapSpikeViewModel: NSObject {
         config.userContentController = contentController
 
         self.webView = WKWebView(frame: .zero, configuration: config)
-        #if os(iOS)
         self.webView.isOpaque = false
         self.webView.backgroundColor = .clear
         self.webView.scrollView.backgroundColor = .clear
-        #endif
 
         super.init()
 
@@ -247,4 +242,3 @@ private final class SpikeScriptMessageProxy: NSObject, WKScriptMessageHandler, @
         }
     }
 }
-#endif

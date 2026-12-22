@@ -55,7 +55,6 @@ final class PlayerControlsUITests: XCTestCase {
 
     // MARK: - Tests
 
-    #if os(iOS)
     func testPlayPauseButtonMeetsMinimumTapTarget() throws {
         // Verify the play/pause button tap target is at least 44×44pt (Apple HIG minimum).
         // Task #127 added .padding(12) + .contentShape(Rectangle()) to fix a ~42pt icon
@@ -117,5 +116,4 @@ final class PlayerControlsUITests: XCTestCase {
             app.state, .runningForeground,
             "App must still be running after tapping the PiP button")
     }
-    #endif
 }

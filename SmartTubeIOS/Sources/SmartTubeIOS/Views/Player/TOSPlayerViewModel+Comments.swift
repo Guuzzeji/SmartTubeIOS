@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import Foundation
 
 // MARK: - Comments
@@ -16,4 +15,3 @@ extension TOSPlayerViewModel {
         comments.load(videoId: videoId)
     }
 }
-#endif  // !os(tvOS)

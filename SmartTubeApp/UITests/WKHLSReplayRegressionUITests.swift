@@ -65,9 +65,7 @@ final class WKHLSReplayRegressionUITests: XCTestCase {
             "--uitesting-disable-tos-player-on-ios",
             "--uitesting-disable-sponsorblock",
         ]
-        #if os(iOS)
         XCUIDevice.shared.orientation = .portrait
-        #endif
         app.launch()
     }
 

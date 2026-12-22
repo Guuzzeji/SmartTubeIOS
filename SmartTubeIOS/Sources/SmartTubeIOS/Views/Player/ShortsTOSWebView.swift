@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 import WebKit
 
@@ -44,4 +43,3 @@ struct ShortsTOSWebView: UIViewRepresentable {
         ])
     }
 }
-#endif

@@ -1,6 +1,6 @@
-#if !os(tvOS)
 import Foundation
 import Testing
+
 @testable import SmartTubeIOS
 @testable import SmartTubeIOSCore
 
@@ -97,4 +97,3 @@ struct TOSPlaybackEndAutoplayTests {
         #expect(!advanced, "Must not advance when Autoplay is disabled and there's no queue")
     }
 }
-#endif

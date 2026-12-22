@@ -1,4 +1,3 @@
-#if os(iOS)
 import Foundation
 import SmartTubeIOSCore
 
@@ -48,4 +47,3 @@ public final class PlayerRouter {
         playerState.play(video: video)
     }
 }
-#endif  // os(iOS)

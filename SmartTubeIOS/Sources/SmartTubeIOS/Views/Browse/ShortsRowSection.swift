@@ -21,12 +21,8 @@ struct ShortsRowSection: View {
 
     // MARK: - Constants
 
-    #if os(tvOS)
-    private let cardWidth: CGFloat = 200
-    #else
     /// Card width on iOS/iPadOS: ~120 pt gives roughly 3 cards on an iPhone screen.
     private let cardWidth: CGFloat = 120
-    #endif
 
     /// Maximum cards shown on tvOS in horizontal mode. A 1920-pt screen holds
     /// ~9 cards at 200 pt each; capping prevents overflow and keeps focus manageable.
@@ -45,28 +41,6 @@ struct ShortsRowSection: View {
     // MARK: - Horizontal layout (all chips except Shorts)
 
     @ViewBuilder private var horizontalBody: some View {
-        #if os(tvOS)
-        // On tvOS, ScrollView(.horizontal) consumes UP/DOWN directional events
-        // from the Siri remote, trapping focus inside the row and preventing
-        // navigation to the content below. Use a plain HStack capped at
-        // shortsCardMaxTVCount cards instead.
-        HStack(alignment: .top, spacing: videoGridRowSpacing) {
-            ForEach(Array(videos.prefix(shortsCardMaxTVCount))) { video in
-                Button {
-                    onSelect(video)
-                } label: {
-                    ShortsCardView(video: video, onTap: { onSelect(video) })
-                        .frame(width: cardWidth, height: cardWidth * 16 / 9)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("shorts.card.\(video.id)")
-            }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 4)
-        .accessibilityIdentifier(accessibilityID)
-        .focusSection()
-        #else
         let scrollView = ScrollView(.horizontal, showsIndicators: true) {
             // Eager HStack (not LazyHStack): the endless-scroll cascade pre-loads
             // dozens of cards into `videos` in the background (preloadMoreShorts),
@@ -109,33 +83,11 @@ struct ShortsRowSection: View {
         } else {
             scrollView
         }
-        #endif
     }
 
     // MARK: - Vertical layout (Shorts chip)
 
     @ViewBuilder private var verticalBody: some View {
-        #if os(tvOS)
-        // tvOS: plain LazyVStack capped at shortsCardMaxTVCount — no ScrollView
-        // to avoid trapping Siri remote directional events.
-        LazyVStack(alignment: .leading, spacing: videoGridRowSpacing) {
-            ForEach(Array(videos.prefix(shortsCardMaxTVCount))) { video in
-                Button {
-                    onSelect(video)
-                } label: {
-                    ShortsCardView(video: video, onTap: { onSelect(video) })
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(9 / 16, contentMode: .fit)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("shorts.card.\(video.id)")
-            }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 4)
-        .accessibilityIdentifier(accessibilityID)
-        .focusSection()
-        #else
         let scrollView = ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(alignment: .leading, spacing: videoGridRowSpacing) {
                 ForEach(videos) { video in
@@ -164,6 +116,5 @@ struct ShortsRowSection: View {
         } else {
             scrollView
         }
-        #endif
     }
 }

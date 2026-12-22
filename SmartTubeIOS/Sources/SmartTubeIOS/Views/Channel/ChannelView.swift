@@ -25,9 +25,7 @@ public struct ChannelView: View {
     @Environment(AuthService.self) private var auth
     @Environment(\.innerTubeAPI) private var api
     @Environment(\.isLandscapeLayout) private var isLandscapeLayout
-    #if os(iOS)
     @Environment(PlayerRouter.self) private var playerRouter
-    #endif
 
     public init(channelId: String) {
         self.channelId = channelId
@@ -49,16 +47,6 @@ public struct ChannelView: View {
             guard let id = vm.channel?.id else { return }
             isFollowedLocally = await LocalSubscriptionStore.shared.isFollowing(id)
         }
-        #if !os(iOS) && !os(macOS)
-        .fullScreenCover(item: $selectedVideo) { video in
-            PlayerView(video: video, api: api)
-        }
-        #endif
-        #if os(macOS)
-        .navigationDestination(item: $selectedVideo) { video in
-            PlayerView(video: video, api: api)
-        }
-        #endif
         .navigationDestination(item: $channelDestination) { dest in
             ChannelView(channelId: dest.channelId)
         }
@@ -66,11 +54,9 @@ public struct ChannelView: View {
             guard let channelId = note.userInfo?["channelId"] as? String, !channelId.isEmpty else { return }
             channelDestination = ChannelDestination(channelId: channelId)
         }
-        #if !os(macOS)
         .fullScreenCover(item: $shortsPresentation) { target in
             ShortsPlayerView(videos: target.videos, startIndex: target.startIndex, api: api)
         }
-        #endif
         .alert("Error", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
             Button("Retry") { vm.load(channelId: channelId) }
             Button("Dismiss", role: .cancel) {}
@@ -79,20 +65,6 @@ public struct ChannelView: View {
         }
         .toolbar {
             if let channel = vm.channel {
-                #if os(macOS)
-                ToolbarItem(placement: .automatic) {
-                    let isExcluded = store.settings.sponsorBlockExcludedChannels[channel.id] != nil
-                    Button {
-                        toggleSponsorBlockExclusion(for: channel)
-                    } label: {
-                        Label(
-                            isExcluded ? "Remove SponsorBlock Exclusion" : "Exclude from SponsorBlock",
-                            systemImage: isExcluded
-                                ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus"
-                        )
-                    }
-                }
-                #else
                 ToolbarItem(placement: .topBarTrailing) {
                     let isExcluded = store.settings.sponsorBlockExcludedChannels[channel.id] != nil
                     Button {
@@ -106,7 +78,6 @@ public struct ChannelView: View {
                     }
                     .accessibilityIdentifier("channel.sponsorBlockButton")
                 }
-                #endif
             }
         }
     }
@@ -168,11 +139,7 @@ public struct ChannelView: View {
                             .padding(.vertical, 6)
                             .accessibilityIdentifier("video.card.\(video.id)")
                             .onTapGesture {
-                                #if os(iOS)
                                 playerRouter.open(video: video, api: api)
-                                #else
-                                selectedVideo = video
-                                #endif
                             }
                             .onAppear {
                                 if video.id == vm.videos.last?.id { vm.loadMore() }
@@ -181,31 +148,6 @@ public struct ChannelView: View {
                     }
                 }
             } else {
-                #if os(tvOS)
-                let columnCount = 4
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(stride(from: 0, to: videos.count, by: columnCount)), id: \.self) { startIdx in
-                        let rowVideos = Array(videos[startIdx..<min(startIdx + columnCount, videos.count)])
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(rowVideos) { video in
-                                VideoCardView(video: video, compact: false, onSelect: { selectedVideo = video })
-                                    .frame(maxWidth: .infinity)
-                                    .accessibilityIdentifier("video.card.\(video.id)")
-                            }
-                            let remainder = columnCount - rowVideos.count
-                            if remainder > 0 {
-                                ForEach(0..<remainder, id: \.self) { _ in
-                                    Color.clear.frame(maxWidth: .infinity)
-                                }
-                            }
-                        }
-                        .onAppear {
-                            if rowVideos.last?.id == vm.videos.last?.id { vm.loadMore() }
-                        }
-                    }
-                }
-                .padding()
-                #else
                 LazyVGrid(
                     columns: videoGridColumns(store.settings, landscape: isLandscapeLayout),
                     spacing: videoGridRowSpacing
@@ -214,11 +156,7 @@ public struct ChannelView: View {
                         VideoCardView(video: video, compact: false)
                             .accessibilityIdentifier("video.card.\(video.id)")
                             .onTapGesture {
-                                #if os(iOS)
                                 playerRouter.open(video: video, api: api)
-                                #else
-                                selectedVideo = video
-                                #endif
                             }
                             .onAppear {
                                 if video.id == vm.videos.last?.id { vm.loadMore() }
@@ -227,7 +165,6 @@ public struct ChannelView: View {
                 }
                 .id(isLandscapeLayout)  // reset on column-count change — see VideoGridSection (#82)
                 .padding()
-                #endif
             }
         }
     }

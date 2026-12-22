@@ -1,9 +1,8 @@
-#if !os(tvOS)
-import Foundation
 import CoreFoundation
+import Foundation
+import SmartTubeIOSCore
 import WebKit
 import os
-import SmartTubeIOSCore
 
 private let shortsLog = Logger(subsystem: "com.void.smarttube.app", category: "ShortsPlayer")
 
@@ -265,4 +264,3 @@ extension ShortsEmbedPlayerViewModel {
         }
     }
 }
-#endif  // !os(tvOS)

@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import Testing
 
 @testable import SmartTubeIOS
@@ -44,4 +43,3 @@ struct TOSPlayerSeekRelativeTests {
         #expect(result == 130)
     }
 }
-#endif

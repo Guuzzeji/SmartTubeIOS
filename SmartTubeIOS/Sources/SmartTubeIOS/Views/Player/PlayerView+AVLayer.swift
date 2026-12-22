@@ -1,13 +1,7 @@
 import AVFoundation
 import AVKit
 import SwiftUI
-
-#if canImport(UIKit)
 import UIKit
-#endif
-#if canImport(AppKit)
-import AppKit
-#endif
 
 // MARK: - Platform-specific AVKit / UIKit views
 //
@@ -15,7 +9,6 @@ import AppKit
 
 // MARK: - FullScreenPlayerLayerView (iOS)
 
-#if os(iOS)
 /// UIViewRepresentable that embeds the shared PersistentPlayerHostView into the
 /// full-screen player context. UIView.addSubview transplants the hostView from
 /// the mini-player container automatically, keeping the AVPlayerLayer live.
@@ -44,11 +37,9 @@ struct FullScreenPlayerLayerView: UIViewRepresentable {
         hostView.videoGravity = videoGravity
     }
 }
-#endif
 
 // MARK: - AVPlayerLayerView
 
-#if os(iOS) || os(tvOS)
 /// Lightweight UIViewRepresentable wrapping an `AVPlayerLayer` directly.
 /// Unlike `VideoPlayer` / `AVPlayerViewController`, it does not interfere
 /// with the UIKit accessibility tree so SwiftUI overlays remain reachable.
@@ -154,7 +145,6 @@ struct HoldSpeedBadge: View {
 
 // MARK: - SwipeGestureOverlay (horizontal)
 
-#if os(iOS)
 /// Left swipe → `onSwipeLeft`, right swipe → `onSwipeRight`, tap → `onTap`.
 /// Set `isEnabled = false` (e.g. while the progress slider is being scrubbed) to
 /// temporarily suppress pan recognition so the scrub drag is not mistaken for a swipe.
@@ -285,43 +275,5 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
         }
     }
 }
-#endif  // os(iOS)
-#endif  // os(iOS) || os(tvOS)
 
 // MARK: - PlayerNSLayerView (macOS)
-
-#if os(macOS)
-/// NSViewRepresentable wrapping an AVPlayerLayer directly — the AppKit
-/// equivalent of PlayerAVLayerView on iOS/tvOS.
-struct PlayerNSLayerView: NSViewRepresentable {
-    let player: AVPlayer?
-    var videoGravity: AVLayerVideoGravity = .resizeAspect
-
-    func makeNSView(context: Context) -> _PlayerNSView {
-        let view = _PlayerNSView()
-        view.playerLayer.player = player
-        view.playerLayer.videoGravity = videoGravity
-        return view
-    }
-
-    func updateNSView(_ nsView: _PlayerNSView, context: Context) {
-        nsView.playerLayer.player = player
-        nsView.playerLayer.videoGravity = videoGravity
-    }
-
-    final class _PlayerNSView: NSView {
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            wantsLayer = true
-            layer = AVPlayerLayer()
-        }
-        required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-
-        override func layout() {
-            super.layout()
-            playerLayer.frame = bounds
-        }
-    }
-}
-#endif

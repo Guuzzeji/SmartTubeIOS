@@ -25,8 +25,6 @@ import XCTest
 //   FAIL_IF_LOG: cache: playerInfo=false
 //   CATEGORY: PreloadCache
 
-#if os(iOS)
-
 final class VideoCacheUITests: XCTestCase {
 
     private var app: XCUIApplication!
@@ -117,5 +115,3 @@ final class VideoCacheUITests: XCTestCase {
                 + "First title: '\(firstTitle)', current: '\(titleLabel.label)'")
     }
 }
-
-#endif

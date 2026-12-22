@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 import WebKit
 
@@ -67,4 +66,3 @@ private struct SpikeWebView: UIViewRepresentable {
         ])
     }
 }
-#endif

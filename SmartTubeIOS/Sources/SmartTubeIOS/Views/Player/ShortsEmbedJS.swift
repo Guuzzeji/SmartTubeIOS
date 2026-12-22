@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import Foundation
 
 /// JS source strings and embed-URL/HTML-wrapper helpers shared by the Task 1
@@ -283,4 +282,3 @@ enum ShortsEmbedJS {
         """
     }
 }
-#endif

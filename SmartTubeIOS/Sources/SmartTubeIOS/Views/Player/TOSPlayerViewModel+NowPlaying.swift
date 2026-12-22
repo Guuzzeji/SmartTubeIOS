@@ -1,7 +1,6 @@
-#if os(iOS)
-import UIKit
 import MediaPlayer
 import SmartTubeIOSCore
+import UIKit
 
 private let tosNowPlayingLog = CrashlyticsLogger(category: "TOSPlayer")
 
@@ -156,4 +155,3 @@ extension TOSPlayerViewModel {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }
-#endif

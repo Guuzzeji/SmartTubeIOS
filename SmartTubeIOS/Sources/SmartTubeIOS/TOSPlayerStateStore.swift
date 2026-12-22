@@ -1,7 +1,6 @@
-#if os(iOS)
 import Foundation
-import SwiftUI
 import SmartTubeIOSCore
+import SwiftUI
 import os
 
 private let tosStoreLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayerStateStore")
@@ -308,5 +307,3 @@ public final class TOSPlayerStateStore {
 // observer pointer to be passed to `CFNotificationCenterAddObserver`. Without
 // this object, the observer pattern leaks / misbehaves.
 private final class SnapshotObserver: NSObject {}
-
-#endif  // os(iOS)

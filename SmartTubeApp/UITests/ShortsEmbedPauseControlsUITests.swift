@@ -1,4 +1,3 @@
-#if os(iOS)
 import XCTest
 
 // AGENT-POST-RUN-CHECK: ui-tests-with-logs
@@ -272,4 +271,3 @@ final class ShortsEmbedPauseControlsUITests: XCTestCase {
             "REPRO: spurious 'paused' notification fired within 1.5s of a near-t0 resume tap")
     }
 }
-#endif  // os(iOS)

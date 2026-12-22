@@ -1,12 +1,8 @@
 import SwiftUI
-
-#if canImport(UIKit)
 import UIKit
-#endif
 
 // MARK: - SwipeGestureOverlay
 
-#if os(iOS)
 /// A transparent UIKit view whose pan/tap gesture recognizers are mirrored onto
 /// the window, so they fire *alongside* — not instead of — touches delivered to
 /// the WKWebView below. This lets YouTube's native `controls=1` chrome (play/pause,
@@ -120,4 +116,3 @@ final class PassthroughGestureView: UIView {
         }
     }
 }
-#endif

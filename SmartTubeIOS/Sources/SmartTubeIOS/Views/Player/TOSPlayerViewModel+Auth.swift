@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import Foundation
 import SmartTubeIOSCore
 
@@ -41,4 +40,3 @@ extension TOSPlayerViewModel {
         Task { await VideoPreloadCache.shared.setSAPISID(sapisid) }
     }
 }
-#endif  // !os(tvOS)

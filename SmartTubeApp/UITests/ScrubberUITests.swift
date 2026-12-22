@@ -25,7 +25,6 @@ import XCTest
 // Architecture: one shared app launch per class (class setUp / tearDown).
 // Tests run in alphabetical order and share the running player session.
 
-#if !os(tvOS)
 final class ScrubberUITests: XCTestCase {
 
     // MARK: - Per-test state
@@ -282,4 +281,3 @@ final class ScrubberUITests: XCTestCase {
         }
     }
 }
-#endif  // !os(tvOS)

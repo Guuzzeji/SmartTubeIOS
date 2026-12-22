@@ -1,6 +1,6 @@
-#if !os(tvOS)
 import Foundation
 import Testing
+
 @testable import SmartTubeIOS
 
 @Suite("ShortsEmbedJS")
@@ -50,4 +50,3 @@ struct ShortsEmbedJSTests {
         #expect(html.contains(url.absoluteString))
     }
 }
-#endif

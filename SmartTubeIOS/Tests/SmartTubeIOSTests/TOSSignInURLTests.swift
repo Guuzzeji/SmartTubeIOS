@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import Foundation
 import Testing
 
@@ -47,4 +46,3 @@ struct TOSSignInURLTests {
         #expect(TOSPlayerError.signInRequired.isFatal)
     }
 }
-#endif

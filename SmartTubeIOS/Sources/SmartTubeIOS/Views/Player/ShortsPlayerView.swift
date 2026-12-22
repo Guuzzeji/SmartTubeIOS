@@ -1,10 +1,7 @@
 import AVFoundation
 import SmartTubeIOSCore
 import SwiftUI
-
-#if canImport(UIKit)
 import UIKit
-#endif
 
 // MARK: - ShortsPlayerView
 //
@@ -20,7 +17,6 @@ import UIKit
 public struct ShortsPlayerView: View {
     public let startIndex: Int
     @State var videos: [Video]
-    #if os(iOS)
     @State var vm: ShortsEmbedPlayerViewModel
     /// Pre-warmed VM for Short N+1. Loaded in the background while Short N plays
     /// so swipe-to-next has no black-screen delay. Swapped into `vm` by `goTo(_:)`
@@ -33,9 +29,6 @@ public struct ShortsPlayerView: View {
     /// cold reload can finish, every swipe interrupts the last one before it
     /// ever paints a frame, producing a run of black screens. See #277.
     @State var previousVM: ShortsEmbedPlayerViewModel? = nil
-    #else
-    @State var vm: PlaybackViewModel
-    #endif
     @State var currentIndex: Int
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
@@ -54,11 +47,7 @@ public struct ShortsPlayerView: View {
         self.api = api
         self._videos = State(initialValue: videos)
         self._currentIndex = State(initialValue: startIndex)
-        #if os(iOS)
         self._vm = State(initialValue: ShortsEmbedPlayerViewModel(api: api))
-        #else
-        self._vm = State(initialValue: PlaybackViewModel(api: api))
-        #endif
     }
 
     public var body: some View {
@@ -66,7 +55,6 @@ public struct ShortsPlayerView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                #if os(iOS)
                 // Size the embed to its natural 9:16 aspect ratio and center it in the
                 // screen, so equal blank margins appear above and below the video. This
                 // moves the native HTML5 controls away from the very bottom edge.
@@ -113,29 +101,10 @@ public struct ShortsPlayerView: View {
                     }
                 }
                 .ignoresSafeArea()
-                #else
-                if ProcessInfo.processInfo.arguments.contains("--uitesting") {
-                    Color.black.ignoresSafeArea()
-                } else {
-                    #if os(tvOS)
-                    // PlayerAVLayerView instead of VideoPlayer/AVPlayerViewController.
-                    // Using AVPlayerViewController (VideoPlayer) causes it to dominate
-                    // the entire UIKit accessibility tree, hiding all overlaid SwiftUI
-                    // elements (index badge, controls). A bare AVPlayerLayer renders
-                    // video without any UIKit accessibility interference.
-                    PlayerAVLayerView(player: vm.player, videoGravity: .resizeAspectFill)
-                        .ignoresSafeArea()
-                        .accessibilityHidden(true)
-                    #else
-                    Color.black.ignoresSafeArea()
-                    #endif
-                }
-                #endif
 
                 // Gesture capture layer — a UIViewRepresentable that installs a
                 // UIPanGestureRecognizer at the UIKit level so it fires even when
                 // AVPlayerViewController is absorbing touches below.
-                #if os(iOS)
                 SwipeGestureOverlay(
                     onSwipeUp: {
                         guard !isTransitioning else { return }
@@ -188,34 +157,7 @@ public struct ShortsPlayerView: View {
                 )
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
-                #endif
 
-                #if !os(iOS)
-                if vm.isLoading {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                            .progressViewStyle(.circular)
-                            .tint(.white)
-                            .scaleEffect(1.5)
-                        if let msg = vm.retryStatusMessage {
-                            Text(msg)
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.75))
-                                .transition(.opacity)
-                                .animation(.easeInOut(duration: 0.3), value: vm.retryStatusMessage)
-                        }
-                    }
-                    .transition(.opacity)
-                    .animation(.easeInOut(duration: 0.2), value: vm.isLoading)
-                }
-
-                // Stats for Nerds overlay (toggled by two-finger tap)
-                if vm.statsForNerdsVisible {
-                    StatsForNerdsOverlay(snapshot: vm.statsSnapshot)
-                        .transition(.opacity)
-                        .animation(.easeInOut(duration: 0.2), value: vm.statsForNerdsVisible)
-                }
-                #endif
             }
             // Single-tap always toggles play/pause via the UIKit window-level tap
             // recognizer inside SwipeGestureOverlay (onTap above). WKWebView absorbs
@@ -223,28 +165,6 @@ public struct ShortsPlayerView: View {
             // would never fire — the window-level path is the only reliable one.
             .offset(y: slideOffset)
             .background(Color.black.ignoresSafeArea())
-            #if os(tvOS)
-            // Siri Remote D-pad: up/down navigate prev/next short.
-            .onMoveCommand { direction in
-                guard !isTransitioning else { return }
-                switch direction {
-                case .up:
-                    if let next = ShortsNavigation.targetIndex(
-                        vertical: -100, horizontal: 0, current: currentIndex, count: videos.count)
-                    {
-                        performVerticalTransition(direction: -1) { goTo(next) }
-                    }
-                case .down:
-                    if let prev = ShortsNavigation.targetIndex(
-                        vertical: 100, horizontal: 0, current: currentIndex, count: videos.count)
-                    {
-                        performVerticalTransition(direction: 1) { goTo(prev) }
-                    }
-                default:
-                    vm.toggleControls()
-                }
-            }
-            #endif
             // indexBadge, controls overlay, and error banner are placed OUTSIDE the
             // ZStack as overlays so UIViewRepresentable elements (SwipeGestureOverlay)
             // inside the ZStack cannot absorb them from the accessibility tree.
@@ -261,7 +181,6 @@ public struct ShortsPlayerView: View {
                 }
             }
             .overlay {
-                #if os(iOS)
                 if let msg = vm.errorMessage {
                     Text(msg)
                         .font(.caption)
@@ -271,17 +190,6 @@ public struct ShortsPlayerView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityIdentifier("shorts.errorBanner")
                 }
-                #else
-                if let err = vm.error {
-                    Text(err.localizedDescription)
-                        .font(.caption)
-                        .foregroundStyle(.white)
-                        .padding(12)
-                        .background(.black.opacity(0.6))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .accessibilityIdentifier("shorts.errorBanner")
-                }
-                #endif
             }
             .overlay(alignment: .bottomTrailing) {
                 if isFetchingMore {
@@ -296,11 +204,9 @@ public struct ShortsPlayerView: View {
                         .transition(.opacity)
                 }
             }
-            #if os(iOS)
             .navigationBarHidden(true)
             .statusBarHidden(true)
             .toolbar(.hidden, for: .tabBar)
-            #endif
             .ignoresSafeArea()
             .onAppear {
                 if vm.currentVideoId == videos[currentIndex].id {
@@ -316,9 +222,7 @@ public struct ShortsPlayerView: View {
             .onDisappear {
                 guard !isInBackground else { return }
                 vm.stop()
-                #if os(iOS)
                 previousVM?.stop()
-                #endif
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -332,7 +236,6 @@ public struct ShortsPlayerView: View {
                     break
                 }
             }
-            #if os(iOS)
             .onChange(of: vm.playerState) { _, newState in
                 if newState == .ended {
                     handleShortEnded()
@@ -346,7 +249,6 @@ public struct ShortsPlayerView: View {
                     advanceAfterError()
                 }
             }
-            #endif
         }  // NavigationStack
     }
 

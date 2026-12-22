@@ -20,12 +20,7 @@ public struct LibraryView: View {
     @State private var savedScrollOffset: CGFloat? = nil
     @State private var restoreOffset: CGFloat? = nil
     @State private var queueVideosCount: Int = 0
-    #if os(iOS)
     @Environment(PlayerRouter.self) private var playerRouter
-    #endif
-    #if os(tvOS)
-    @FocusState private var focusedSection: LibrarySection?
-    #endif
 
     enum LibrarySection: String, CaseIterable, Identifiable {
         case subscriptions = "Subs"
@@ -34,13 +29,11 @@ public struct LibraryView: View {
         case rss = "RSS Feeds"
         case downloads = "Downloads"
 
-        #if os(tvOS) || !ENABLE_DOWNLOADS
         // Downloads saves to Photos library — not supported on tvOS, and compiled out of
         // App Store builds (guideline 5.2.3). Exclude the chip by hiding it from allCases.
         static var allCases: [LibrarySection] {
             [.subscriptions, .history, .playlists, .rss]
         }
-        #endif
 
         var id: String { rawValue }
         var browseSectionType: BrowseSection.SectionType {
@@ -60,14 +53,7 @@ public struct LibraryView: View {
         Group {
             libraryContent
         }
-        #if os(iOS) || os(tvOS)
         .toolbar(.hidden, for: .navigationBar)
-        #endif
-        #if !os(iOS)
-        .navigationDestination(item: $selectedVideo) { video in
-            PlayerView(video: video, api: api)
-        }
-        #endif
         .navigationDestination(item: $selectedPlaylist) { stub in
             PlaylistView(playlistId: stub.id, playlistTitle: stub.title, api: api)
         }
@@ -82,43 +68,6 @@ public struct LibraryView: View {
 
     private var libraryContent: some View {
         VStack(spacing: 0) {
-            #if os(tvOS)
-            HStack(spacing: 8) {
-                ForEach(LibrarySection.allCases) { sec in
-                    let isSelected = selectedSection == sec
-                    Button {
-                        guard selectedSection != sec else { return }
-                        selectedSection = sec
-                    } label: {
-                        Text(sec.rawValue)
-                            .font(.headline)
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 12)
-                            .background(
-                                (isSelected || focusedSection == sec) ? Color.primary : Color.secondary.opacity(0.15),
-                                in: Capsule()
-                            )
-                            .foregroundStyle(
-                                (isSelected || focusedSection == sec) ? Color(white: 0) : Color.primary
-                            )
-                    }
-                    .buttonStyle(.borderless)
-                    .scaleEffect(focusedSection == sec ? 1.12 : 1.0)
-                    .animation(.easeInOut(duration: 0.15), value: focusedSection)
-                    .animation(.easeInOut(duration: 0.15), value: selectedSection)
-                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-                    .accessibilityIdentifier("library.chip.\(sec.rawValue.lowercased())")
-                    .focused($focusedSection, equals: sec)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .focusSection()
-            .defaultFocus($focusedSection, selectedSection)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("library.chipBar")
-            #else
             Picker("Library Section", selection: $selectedSection) {
                 ForEach(LibrarySection.allCases) { sec in
                     Text(sec.rawValue).tag(sec)
@@ -128,7 +77,6 @@ public struct LibraryView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("library.sectionPicker")
             .padding()
-            #endif
 
             Group {
                 if selectedSection == .rss {
@@ -148,10 +96,8 @@ public struct LibraryView: View {
                     ScrollView {
                         // KVO reader — always present; writes to ScrollOffsetStore
                         // without triggering SwiftUI re-renders on every scroll tick.
-                        #if os(iOS) || os(tvOS)
                         ScrollOffsetReader(store: scrollStore)
                             .frame(width: 0, height: 0)
-                        #endif
 
                         if browseVM.isLoading && videos.isEmpty {
                             ProgressView().frame(maxWidth: .infinity).padding()
@@ -165,11 +111,7 @@ public struct LibraryView: View {
                                 if video.playlistId == video.id {
                                     selectedPlaylist = video
                                 } else {
-                                    #if os(iOS)
                                     playerRouter.open(video: video, api: api)
-                                    #else
-                                    selectedVideo = video
-                                    #endif
                                 }
                             },
                             loadMore: {
@@ -179,12 +121,10 @@ public struct LibraryView: View {
                             }
                         )
                         // Offset restorer — always present; no-op when restoreOffset is nil.
-                        #if os(iOS) || os(tvOS)
                         ScrollOffsetRestorer(targetOffset: restoreOffset) {
                             restoreOffset = nil
                         }
                         .frame(width: 0, height: 0)
-                        #endif
 
                         if browseVM.isLoading && !videos.isEmpty {
                             ProgressView().frame(maxWidth: .infinity).padding()
@@ -221,27 +161,13 @@ public struct LibraryView: View {
                     type: selectedSection.browseSectionType
                 ))
         }
-        #if os(tvOS)
-        // tvOS: player is opened via navigationDestination(item: $selectedVideo).
-        // Save offset when selectedVideo is set; restore when it clears.
-        .onChange(of: selectedVideo) { old, new in
-            if old == nil, new != nil {
-                savedScrollOffset = scrollStore.scrollView?.contentOffset.y ?? 0
-            } else if old != nil, new == nil, let saved = savedScrollOffset {
-                restoreOffset = saved
-                savedScrollOffset = nil
-            }
-        }
-        #endif
         .onDisappear {
             // Snapshot scroll position whenever the Library view leaves the screen
             // (player opening, tab switch, navigation push). At onDisappear time the
             // UIScrollView is still in memory and contentOffset is accurate.
-            #if os(iOS) || os(tvOS)
             if let offset = scrollStore.scrollView?.contentOffset.y, offset > 0 {
                 savedScrollOffset = offset
             }
-            #endif
         }
         .onAppear {
             browseVM.setSettingsProvider(store)
@@ -254,12 +180,10 @@ public struct LibraryView: View {
                 ))
             // Restore scroll position when returning from the player, another tab,
             // or any navigation that caused onDisappear to fire.
-            #if os(iOS) || os(tvOS)
             if let saved = savedScrollOffset {
                 restoreOffset = saved
                 savedScrollOffset = nil
             }
-            #endif
         }
         .task(id: selectedSection) {
             guard selectedSection == .playlists else { return }
@@ -349,9 +273,5 @@ public struct LibraryView: View {
 
 extension LibraryView {
     @ViewBuilder fileprivate var downloadsContent: some View {
-        #if ENABLE_DOWNLOADS
-        DownloadsView()
-            .environment(DownloadStore.shared)
-        #endif
     }
 }

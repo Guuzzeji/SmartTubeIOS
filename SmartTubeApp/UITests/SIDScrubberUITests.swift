@@ -53,7 +53,6 @@ final class SIDScrubberUITests: XCTestCase {
 
     // MARK: - Tests
 
-    #if os(iOS)
     /// Verifies that the progress bar reports a non-zero duration and can be scrubbed.
     ///
     /// This is the regression test for #183: on certain HLS videos AVPlayerItem.duration
@@ -124,5 +123,4 @@ final class SIDScrubberUITests: XCTestCase {
 
         UITestHelpers.assertNoPlayerErrorBanner(in: app, videoTitle: "SID (\(Self.targetVideoID))")
     }
-    #endif
 }

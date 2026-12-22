@@ -1,4 +1,3 @@
-#if os(iOS)
 import XCTest
 
 // AGENT-POST-RUN-CHECK: ui-tests-with-logs
@@ -158,4 +157,3 @@ final class ShortsEmbedSrcSwapSpikeUITests: XCTestCase {
         XCTAssertEqual(status.errors, 0, "errorCount should be 0, got \(status.errors)")
     }
 }
-#endif

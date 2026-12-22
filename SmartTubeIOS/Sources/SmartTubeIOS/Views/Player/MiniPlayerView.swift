@@ -1,8 +1,7 @@
-#if os(iOS)
-import SwiftUI
 import AVFoundation
-import UIKit
 import SmartTubeIOSCore
+import SwiftUI
+import UIKit
 
 // MARK: - MiniPlayerView
 
@@ -101,4 +100,3 @@ private struct MiniPlayerLayerView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
-#endif
