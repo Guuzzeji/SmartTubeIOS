@@ -51,7 +51,7 @@ struct WatchView: View {
 // MARK: - WatchInfoView
 
 /// Everything below the player: title (opens the description sheet), channel,
-/// action chips, chapters, a comments preview and Up next.
+/// action chips, chapters and comments cards (each opens a sheet) and Up next.
 private struct WatchInfoView: View {
     let video: Video
 
@@ -61,6 +61,7 @@ private struct WatchInfoView: View {
     @Environment(\.innerTubeAPI) private var api
     @State private var showDescription = false
     @State private var showComments = false
+    @State private var showChapters = false
     @State private var showPlaylistPicker = false
     @State private var channelAvatarURL: URL?
 
@@ -85,6 +86,12 @@ private struct WatchInfoView: View {
             DescriptionSheet(video: video, chapters: vm.chapters) { seconds in
                 vm.seek(to: seconds)
                 showDescription = false
+            }
+        }
+        .sheet(isPresented: $showChapters) {
+            ChaptersSheet(chapters: vm.chapters, current: vm.currentChapter) { seconds in
+                vm.seek(to: seconds)
+                showChapters = false
             }
         }
         .sheet(isPresented: $showComments) {
@@ -261,40 +268,42 @@ private struct WatchInfoView: View {
 
     // MARK: - Chapters
 
+    /// Collapsed like Comments: the current chapter, tap for the full list.
     @ViewBuilder private var chapters: some View {
         if !vm.chapters.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader("Chapters")
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(vm.chapters) { chapter in
-                            let isCurrent = vm.currentChapter?.id == chapter.id
-                            Button {
-                                vm.seek(to: chapter.startTime)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(formatDuration(chapter.startTime))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(isCurrent ? Color.red : .secondary)
-                                    Text(chapter.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                }
-                                .frame(width: 160, alignment: .topLeading)
-                                .padding(12)
-                                .background(
-                                    Color(isCurrent ? .tertiarySystemFill : .quaternarySystemFill),
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
+            Button {
+                showChapters = true
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Chapters")
+                            .font(.subheadline.weight(.semibold))
+                        Text("\(vm.chapters.count)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Image(systemName: AppSymbol.chevronRight)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.tertiary)
                     }
-                    .padding(.horizontal, 16)
+                    let current = vm.currentChapter ?? vm.chapters[0]
+                    HStack(spacing: 8) {
+                        Text(formatDuration(current.startTime))
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(current.title)
+                            .font(.footnote)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
                 }
-                .scrollIndicators(.hidden)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
             .accessibilityIdentifier(AccessibilityID.Watch.chapters)
         }
     }
@@ -370,6 +379,49 @@ private struct WatchInfoView: View {
         Text(title)
             .font(.headline.weight(.semibold))
             .padding(.horizontal, 16)
+    }
+}
+
+// MARK: - ChaptersSheet
+
+/// Every chapter; the current one is marked. Picking one seeks there.
+private struct ChaptersSheet: View {
+    let chapters: [Chapter]
+    let current: Chapter?
+    let onSeek: (TimeInterval) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(chapters) { chapter in
+                Button {
+                    onSeek(chapter.startTime)
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(formatDuration(chapter.startTime))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(chapter.id == current?.id ? Color.red : .secondary)
+                            .frame(minWidth: 44, alignment: .leading)
+                        Text(chapter.title)
+                            .font(.subheadline.weight(chapter.id == current?.id ? .semibold : .regular))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .listStyle(.plain)
+            .navigationTitle("Chapters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
