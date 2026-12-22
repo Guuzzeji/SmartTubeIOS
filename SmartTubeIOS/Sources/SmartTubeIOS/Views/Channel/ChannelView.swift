@@ -55,6 +55,23 @@ public struct ChannelView: View {
     }
 
     private var content: some View {
+        ScrollViewReader { proxy in
+            scrollContent
+                .overlay(alignment: .bottomTrailing) {
+                    if isPickerScrolledAway {
+                        floatingTabButtons { item in
+                            tab = item
+                            // Show the start of the new list, with the switch at the top.
+                            withAnimation(AppMotion.standard) { proxy.scrollTo(Self.pickerID, anchor: .top) }
+                        }
+                    }
+                }
+        }
+    }
+
+    private static let pickerID = "channel.tabPicker"
+
+    private var scrollContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let channel = vm.channel {
@@ -67,6 +84,7 @@ public struct ChannelView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .accessibilityIdentifier("channel.tabPicker")
+                .id(Self.pickerID)
                 // Once the switch scrolls under the navigation bar, floating buttons take over.
                 .onGeometryChange(for: Bool.self) {
                     $0.frame(in: .scrollView).maxY < 0
@@ -88,27 +106,28 @@ public struct ChannelView: View {
             topInset = inset
         }
         .refreshable { vm.load(channelId: channelId) }
-        .overlay(alignment: .bottomTrailing) {
-            if isPickerScrolledAway { floatingTabButtons }
-        }
         .accessibilityIdentifier("channel.view")
     }
 
     /// Videos and Playlists as glass buttons stacked on the right, above the search button.
-    private var floatingTabButtons: some View {
+    private func floatingTabButtons(select: @escaping (Tab) -> Void) -> some View {
         GlassEffectContainer(spacing: 8) {
             VStack(spacing: 8) {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button {
-                        withAnimation(AppMotion.standard) { tab = item }
+                        select(item)
                     } label: {
                         Image(systemName: item == .videos ? AppSymbol.playRectangle : AppSymbol.playlists)
                             .font(.title3.weight(.medium))
                             .foregroundStyle(tab == item ? Color.white : Color.primary)
                             .frame(width: 62, height: 62)
+                            // The whole circle takes the tap, not just the glyph; otherwise
+                            // taps fell through to the video card underneath.
+                            .contentShape(Circle())
+                            .glassEffect(
+                                tab == item ? .regular.tint(.red).interactive() : .regular.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(tab == item ? .regular.tint(.red).interactive() : .regular.interactive(), in: .circle)
                     .accessibilityLabel(item.rawValue)
                     .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
