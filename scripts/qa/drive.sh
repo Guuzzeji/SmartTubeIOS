@@ -25,7 +25,11 @@ if [[ "$SIM" =~ ^[0-9A-F-]{36}$ ]]; then DEST="platform=iOS Simulator,id=$SIM"; 
 # project or the out-dir constant.
 WORK="$HOME/DevTemp/smarttube/qadriver-$SIMKEY"
 mkdir -p "$WORK"
-rsync -a --delete --exclude QADriver.xcodeproj --exclude 'QAOut.generated.swift' "$DRIVER/" "$WORK/"
+rsync -a --delete --exclude QADriver.xcodeproj --exclude 'QAOut.generated.swift' --exclude 'Tests/' "$DRIVER/" "$WORK/"
+# Compile only the requested class's file when it exists (Tests/<Class>.swift), so a
+# broken file from another agent cannot break this run.
+mkdir -p "$WORK/Tests"
+if [[ -f "$DRIVER/Tests/$CLASS.swift" ]]; then cp "$DRIVER/Tests/$CLASS.swift" "$WORK/Tests/"; else cp "$DRIVER"/Tests/*.swift "$WORK/Tests/"; fi
 printf 'let qaOutDir = "%s"\n' "$OUT" > "$WORK/Support/QAOut.generated.swift"
 ( cd "$WORK" && xcodegen generate --quiet >/dev/null )
 set +e

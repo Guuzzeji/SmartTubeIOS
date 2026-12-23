@@ -23,7 +23,7 @@ Areas: feeds, search, watch, player, miniplayer, channel, playlist, account, sig
 
 | ID | Sev | Area | Symptom | Repro | Evidence | Status |
 |---|---|---|---|---|---|---|
-| QA-001 | P1 | channel | Subscribed channels show "Subscribe" when signed in; subscription state not read from account | sign in, open any subscribed channel | reported by user | open |
+| QA-001 | P1 | channel | Subscribed channels show "Subscribe" when signed in; subscription state not read from account | sign in, open any subscribed channel | reported by user | fixing:fixer-channel |
 | QA-002 | P2 | a11y | Tab bar buttons expose no `tab.*` accessibility identifiers (only labels); repo UI tests that use `AccessibilityID.Tab` cannot find tabs | launch, dump tree | /tmp/qa-out/tree-search.txt | open |
 
 ## Perf / networking findings
