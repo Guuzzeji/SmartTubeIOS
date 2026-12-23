@@ -33,6 +33,25 @@ extension InnerTubeAPI {
         _ = try await postTV(endpoint: "like/removelike", body: body)
     }
 
+    // MARK: - Subscribe / Unsubscribe
+
+    /// Subscribes the signed-in account to a channel (requires authentication).
+    /// `params` are the ones YouTube's own subscribe and unsubscribe buttons send.
+    public func subscribe(channelId: String) async throws {
+        var body = makeBody(client: tvClientContext)
+        body["channelIds"] = [channelId]
+        body["params"] = "EgIIAhgA"
+        _ = try await postTV(endpoint: "subscription/subscribe", body: body)
+    }
+
+    /// Unsubscribes the signed-in account from a channel (requires authentication).
+    public func unsubscribe(channelId: String) async throws {
+        var body = makeBody(client: tvClientContext)
+        body["channelIds"] = [channelId]
+        body["params"] = "CgIIAhgA"
+        _ = try await postTV(endpoint: "subscription/unsubscribe", body: body)
+    }
+
     /// Adds a video to the authenticated user's Watch Later playlist (id "WL").
     /// Uses the TVHTML5 client's `browse_edit_playlist` endpoint with ACTION_ADD_VIDEO,
     /// mirroring the Android SmartTube `PlaylistPresenter` → `ACTION_ADD_VIDEO` flow.

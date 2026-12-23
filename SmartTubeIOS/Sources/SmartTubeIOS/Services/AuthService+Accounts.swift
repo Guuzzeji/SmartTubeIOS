@@ -53,6 +53,7 @@ extension AuthService {
     func prepareForAccountChange() async {
         resetAccountState()
         WatchLaterMembershipStore.shared.removeAll()
+        AccountSubscriptionStore.shared.removeAll()
         await VideoPreloadCache.shared.evictAuthSensitiveData()
         // The cookie jar (SAPISID, YouTube session) belongs to one account at a time.
         await clearWebCookies()

@@ -1,5 +1,6 @@
 import SmartTubeIOSCore
 import SwiftUI
+import os
 
 // MARK: - ChannelView
 //
@@ -423,9 +424,8 @@ private struct ChannelAboutSheet: View {
 
 // MARK: - SubscribeButton
 
-/// Follows a channel on this device (LocalSubscriptionStore). Signed in, the feed comes
-/// from the account's own subscriptions, which the app can't change yet, so the button
-/// is hidden there.
+/// Signed out, follows a channel on this device (LocalSubscriptionStore). Signed in,
+/// subscribes the account on YouTube; the state comes from AccountSubscriptionStore.
 struct SubscribeButton: View {
     let channelId: String
     let title: String
@@ -434,48 +434,96 @@ struct SubscribeButton: View {
     var isWide = false
 
     @Environment(AuthService.self) private var auth
-    @State private var isSubscribed = false
+    @Environment(\.innerTubeAPI) private var api
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var account = AccountSubscriptionStore.shared
+    @State private var isFollowing = false
+    @State private var isBusy = false
+    /// Bumped only by taps, so loading the saved state doesn't fire a haptic.
+    @State private var taps = 0
+    @Namespace private var glass
 
+    private var isSubscribed: Bool { auth.isSignedIn ? account.contains(channelId) : isFollowing }
+    /// Signed in, hidden until the account's subscriptions load, so it never flips.
+    private var isReady: Bool { !auth.isSignedIn || account.channelIds != nil }
+
+    /// Red glass "Subscribe" melts into clear glass "Subscribed". Unsubscribing goes through
+    /// a menu so a stray tap on "Subscribed" can't undo it.
     var body: some View {
-        if !auth.isSignedIn {
+        GlassEffectContainer {
             Group {
                 if isSubscribed {
-                    Button {
-                        Task { await toggle() }
+                    Menu {
+                        Button("Unsubscribe", role: .destructive) { Task { await toggle() } }
                     } label: {
-                        label("Subscribed")
+                        pill
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.secondary)
                 } else {
                     Button {
                         Task { await toggle() }
                     } label: {
-                        label("Subscribe")
+                        pill
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
+                    .buttonStyle(.plain)
                 }
             }
-            .controlSize(isWide ? .large : .regular)
-            .font(.subheadline.weight(.medium))
-            .buttonBorderShape(.capsule)
             .accessibilityIdentifier("channel.followButton")
-            .task(id: channelId) { isSubscribed = await LocalSubscriptionStore.shared.isFollowing(channelId) }
+        }
+        .opacity(isReady ? 1 : 0)
+        .disabled(!isReady || isBusy)
+        .sensoryFeedback(trigger: taps) { _, _ in isSubscribed ? .success : .impact(weight: .light) }
+        .task(id: "\(channelId)|\(auth.isSignedIn)") {
+            if auth.isSignedIn {
+                await account.loadIfNeeded { [api] in try await api.fetchSubscribedChannels() }
+            } else {
+                isFollowing = await LocalSubscriptionStore.shared.isFollowing(channelId)
+            }
         }
     }
 
-    private func label(_ text: String) -> some View {
-        Text(text).frame(maxWidth: isWide ? .infinity : nil)
+    private var pill: some View {
+        Label(
+            isSubscribed ? "Subscribed" : "Subscribe",
+            systemImage: isSubscribed ? AppSymbol.checkmark : AppSymbol.plus
+        )
+        .contentTransition(.symbolEffect(.replace))
+        .font((isWide ? Font.body : .subheadline).weight(.semibold))
+        .foregroundStyle(isSubscribed ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+        .padding(.horizontal, isWide ? 20 : 14)
+        .padding(.vertical, isWide ? 12 : 8)
+        .frame(maxWidth: isWide ? .infinity : nil)
+        .contentShape(.capsule)
+        .glassEffect(isSubscribed ? .regular.interactive() : .regular.tint(.red).interactive(), in: .capsule)
+        .glassEffectID("subscribe", in: glass)
     }
 
     private func toggle() async {
-        if isSubscribed {
-            await LocalSubscriptionStore.shared.unfollow(channelId: channelId)
+        let subscribe = !isSubscribed
+        if auth.isSignedIn {
+            isBusy = true
+            defer { isBusy = false }
+            do {
+                if subscribe {
+                    try await api.subscribe(channelId: channelId)
+                } else {
+                    try await api.unsubscribe(channelId: channelId)
+                }
+            } catch {
+                subscribeLog.error("subscribe=\(subscribe) failed: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            withAnimation(reduceMotion ? .default : .bouncy) { account.mark(channelId, subscribed: subscribe) }
         } else {
-            await LocalSubscriptionStore.shared.follow(
-                LocalChannel(id: channelId, title: title, thumbnailURL: thumbnailURL))
+            if subscribe {
+                await LocalSubscriptionStore.shared.follow(
+                    LocalChannel(id: channelId, title: title, thumbnailURL: thumbnailURL))
+            } else {
+                await LocalSubscriptionStore.shared.unfollow(channelId: channelId)
+            }
+            withAnimation(reduceMotion ? .default : .bouncy) { isFollowing = subscribe }
         }
-        isSubscribed.toggle()
+        taps += 1
     }
 }
+
+private let subscribeLog = Logger(subsystem: appSubsystem, category: "Subscribe")

@@ -74,6 +74,7 @@ enum AppSymbol {
 
     // MARK: - Actions
     static let checkmark = "checkmark"
+    static let plus = "plus"
     static let xmark = "xmark"
     static let xmarkCircle = "xmark.circle.fill"
     static let filter = "line.3.horizontal.decrease.circle"
