@@ -11,7 +11,7 @@ struct SectionFeedView: View {
     let accessibilityID: String
     let empty: FeedEmptyState.Content
     var showsSearchShortcut = false
-    /// Tab root: the title is the feed's first row instead of a navigation bar.
+    /// Tab root: large title in the bar row plus the account button (`tabRootHeader`).
     var isTabRoot = false
 
     @State private var vm: BrowseViewModel
@@ -34,19 +34,17 @@ struct SectionFeedView: View {
     }
 
     var body: some View {
-        BrowseFeedList(
-            vm: vm, accessibilityID: accessibilityID, empty: empty,
-            showsSearchShortcut: showsSearchShortcut, header: isTabRoot ? title : nil
-        )
-        .navigationTitle(title)
-        .task(id: auth.accessToken) {
-            guard loadedToken != .some(auth.accessToken) else { return }
-            loadedToken = .some(auth.accessToken)
-            vm.setSettingsProvider(store)
-            vm.updateHistoryEnabled(store.settings.historyState == .enabled)
-            await vm.updateAuthToken(auth.accessToken)
-            // A token reloads by itself; signed out, load the local (device) content.
-            if auth.accessToken == nil { vm.loadContent(refresh: true, source: "signedOut") }
-        }
+        BrowseFeedList(vm: vm, accessibilityID: accessibilityID, empty: empty, showsSearchShortcut: showsSearchShortcut)
+            .navigationTitle(title)
+            .tabRootHeader(isTabRoot ? title : nil)
+            .task(id: auth.accessToken) {
+                guard loadedToken != .some(auth.accessToken) else { return }
+                loadedToken = .some(auth.accessToken)
+                vm.setSettingsProvider(store)
+                vm.updateHistoryEnabled(store.settings.historyState == .enabled)
+                await vm.updateAuthToken(auth.accessToken)
+                // A token reloads by itself; signed out, load the local (device) content.
+                if auth.accessToken == nil { vm.loadContent(refresh: true, source: "signedOut") }
+            }
     }
 }

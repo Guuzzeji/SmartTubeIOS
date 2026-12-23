@@ -22,16 +22,17 @@ public struct PlaylistView: View {
     }
 
     public var body: some View {
-        Group {
+        // A real container, not Group, so the swap below animates as one.
+        ZStack {
             if vm.isLoading && vm.videos.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VideoFeedSkeleton()
             } else if vm.videos.isEmpty {
                 emptyState
             } else {
-                content
+                content.transition(.blurReplace)
             }
         }
+        .animation(AppMotion.reveal, value: vm.isLoading && vm.videos.isEmpty)
         .navigationTitle(playlistTitle)
         .toolbar {
             if playlistId == CurrentQueueStore.playlistID {
@@ -73,9 +74,10 @@ public struct PlaylistView: View {
                 .onAppear { vm.loadMoreIfNeeded(lastVideo: video) }
             }
             if vm.isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
+                VideoCardSkeleton()
+                    .shimmer()
                     .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
             }
         }
         .listStyle(.plain)

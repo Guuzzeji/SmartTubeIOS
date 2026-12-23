@@ -48,7 +48,9 @@ public struct PlayerView: View {
     }
 
     public var body: some View {
+        // The player chrome is always dark, whatever the app's appearance.
         bodyWithLifecycleModifiers
+            .environment(\.colorScheme, .dark)
     }
 
     // Lifecycle + player body → PlayerView+Lifecycle.swift

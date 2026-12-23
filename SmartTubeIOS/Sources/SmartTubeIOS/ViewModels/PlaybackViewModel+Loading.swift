@@ -15,6 +15,7 @@ extension PlaybackViewModel {
             "[load] load() called — id=\(video.id) currentVideo=\(self.currentVideo?.id ?? "nil") isLoading=\(self.isLoading) player.item=\(self.player.currentItem != nil)"
         )
         playerLog.notice("[benchmark] load started — videoId=\(video.id) title=\(video.title)")
+        cancelAutoplayCountdown()
         videoLoadStartedAt = Date()
         lastSuccessfulStreamType = "unknown"
         timeToPlayMs = 0
@@ -67,17 +68,7 @@ extension PlaybackViewModel {
             videoEnded = false
             error = nil
             wasPlayingBeforeSuspend = false
-            // Re-wire end-of-playback and stall observers on the still-alive item.
-            endObserverTask?.cancel()
-            endObserverTask = Task { [weak self, parkedItem] in
-                let notifications = NotificationCenter.default.notifications(
-                    named: AVPlayerItem.didPlayToEndTimeNotification, object: parkedItem
-                )
-                for await _ in notifications {
-                    guard let self, !Task.isCancelled else { return }
-                    self.handlePlaybackEnd()
-                }
-            }
+            // Re-wire the stall observer on the still-alive item.
             stallObserverTask?.cancel()
             stallObserverTask = Task { @MainActor [weak self, parkedItem] in
                 let notifications = NotificationCenter.default.notifications(
@@ -137,8 +128,17 @@ extension PlaybackViewModel {
         wasPlayingBeforeSuspend = false
         currentTime = 0
         duration = 0
+        liveWindow = nil
+        liveWindowTask?.cancel()
+        liveWindowTask = nil
         error = nil
+        // The loaded metadata, so Previous comes back with a title even when the video
+        // was opened from a bare link (title "").
+        let loadedCurrent = playerInfo?.video.id == currentVideo?.id ? playerInfo?.video : nil
         playerInfo = nil
+        // The watch page lists these as Up next; the old list must not outlive its video.
+        relatedVideos = []
+        hasNext = false
         controlsVisible = false
         controlsTimer?.cancel()
         seekDebounceTask?.cancel()
@@ -150,7 +150,8 @@ extension PlaybackViewModel {
 
         // Push the currently playing video onto the history stack before switching
         if let prev = currentVideo {
-            history.append(prev)
+            // Only for a bare entry; the original keeps queue tags (playlistId/Index).
+            history.append(prev.title.isEmpty ? (loadedCurrent ?? prev) : prev)
         }
         currentVideo = video
         // fix236: Record the intended video at load() time so checkWrongVideoOnFirstPlay()
@@ -451,17 +452,6 @@ extension PlaybackViewModel {
                     }
                 }
                 player.replaceCurrentItem(with: item)
-                endObserverTask?.cancel()
-                endObserverTask = Task { [weak self] in
-                    let notifications = NotificationCenter.default.notifications(
-                        named: AVPlayerItem.didPlayToEndTimeNotification,
-                        object: item
-                    )
-                    for await _ in notifications {
-                        guard let self, !Task.isCancelled else { return }
-                        self.handlePlaybackEnd()
-                    }
-                }
                 stallObserverTask?.cancel()
                 stallObserverTask = Task { @MainActor [weak self] in
                     let notifications = NotificationCenter.default.notifications(
@@ -983,19 +973,6 @@ extension PlaybackViewModel {
                 }
             }
 
-            // Observe end-of-item using NotificationCenter async sequence
-            endObserverTask?.cancel()
-            endObserverTask = Task { [weak self] in
-                let notifications = NotificationCenter.default.notifications(
-                    named: AVPlayerItem.didPlayToEndTimeNotification,
-                    object: item
-                )
-                for await _ in notifications {
-                    guard let self, !Task.isCancelled else { return }
-                    self.handlePlaybackEnd()
-                }
-            }
-
             // Observe playback stalls and record them as Crashlytics non-fatals (bug #193).
             stallObserverTask?.cancel()
             stallObserverTask = Task { @MainActor [weak self] in
@@ -1233,8 +1210,6 @@ extension PlaybackViewModel {
         }
         itemObserverTask?.cancel()
         itemObserverTask = nil
-        endObserverTask?.cancel()
-        endObserverTask = nil
         stallObserverTask?.cancel()
         stallObserverTask = nil
         durationObserverTask?.cancel()

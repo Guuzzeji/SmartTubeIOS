@@ -72,7 +72,7 @@ public final class TOSPlayerStateStore {
     /// from the window by UIKit's .fullScreen presentation style (so
     /// updateUIViewController never fires while the cover is on screen). Mirrors
     /// PlayerStateStore.dismissPlayerAction — see FullScreenPlayerDismissible.
-    var dismissPlayerAction: (() -> Void)?
+    var dismissPlayerAction: ((Bool) -> Void)?
 
     // MARK: - Init
 
@@ -225,7 +225,7 @@ public final class TOSPlayerStateStore {
         dismissPlayerAction = nil
         tosStoreLog.notice(
             "[TOSPlayerStateStore] minimize — presentation set to .miniPlayer, dismissPlayerAction=\(action != nil)")
-        action?()
+        action?(false)
 
         // Defense-in-depth: TOSMiniPlayerLayerView transplants the WKWebView into the
         // mini-player container so the embedded <video> stays attached to the window
@@ -275,7 +275,7 @@ public final class TOSPlayerStateStore {
         tosStoreLog.notice(
             "[TOSPlayerStateStore] stop — presentation set to .hidden, vm released, dismissPlayerAction=\(action != nil)"
         )
-        action?()
+        action?(true)
     }
 }
 

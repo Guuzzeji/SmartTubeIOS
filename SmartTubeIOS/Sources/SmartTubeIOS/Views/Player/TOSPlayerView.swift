@@ -526,12 +526,12 @@ public struct TOSPlayerView: View {
                 }
                 .accessibilityIdentifier("tosPlayer.seekBackButton")
 
-                secondaryControlButton(symbol: "backward.end.fill", isEnabled: vm.hasPrevious) {
+                secondaryControlButton(symbol: AppSymbol.previousVideo, isEnabled: vm.hasPrevious) {
                     vm.playPrevious()
                 }
                 .accessibilityIdentifier("tosPlayer.previousButton")
 
-                secondaryControlButton(symbol: "forward.end.fill", isEnabled: vm.hasNext) {
+                secondaryControlButton(symbol: AppSymbol.nextVideo, isEnabled: vm.hasNext) {
                     vm.playNext()
                 }
                 .accessibilityIdentifier("tosPlayer.nextButton")

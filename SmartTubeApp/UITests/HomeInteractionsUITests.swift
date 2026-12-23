@@ -62,7 +62,7 @@ final class HomeInteractionsUITests: XCTestCase {
     }
 
     private var searchBar: XCUIElement {
-        app.searchFields.firstMatch
+        app.textFields["search.field"]
     }
 
     /// Navigates to Search, clears any previous query, types `query`, and submits.

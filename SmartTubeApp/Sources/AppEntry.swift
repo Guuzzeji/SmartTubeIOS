@@ -113,6 +113,11 @@ struct AppEntry: App {
                 .environment(playerStateStore)
                 .environment(tosPlayerStateStore)
                 .environment(playerRouter)
+                // The view model keeps a copy of the settings; a change made while
+                // the player is up (the watch page's Autoplay switch) must reach it.
+                .onChange(of: settingsStore.settings, initial: true) { _, settings in
+                    playerStateStore.vm.updateSettings(settings)
+                }
                 .onChange(of: authService.accessToken, initial: true) { _, newToken in
                     playerStateStore.vm.updateAuthToken(newToken)
                     Task {

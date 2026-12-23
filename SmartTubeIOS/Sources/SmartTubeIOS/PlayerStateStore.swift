@@ -18,7 +18,13 @@ private let storeLog = Logger(subsystem: "com.void.smarttube.app", category: "Pl
 /// so no explicit removeFromSuperview is needed when transplanting.
 final class PersistentPlayerHostView: UIView {
 
-    let playerLayer = AVPlayerLayer()
+    /// The player layer is the view's backing layer. A manually added sublayer whose
+    /// frame is set in layoutSubviews gets CoreAnimation's implicit 0.25 s frame
+    /// animation on every transplant, so the video visibly zoomed inside the mini
+    /// player window after minimizing. The backing layer follows UIView's rules.
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 
     var videoGravity: AVLayerVideoGravity {
         get { playerLayer.videoGravity }
@@ -27,16 +33,10 @@ final class PersistentPlayerHostView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        playerLayer.backgroundColor = UIColor.black.cgColor
-        layer.addSublayer(playerLayer)
+        backgroundColor = .black
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        playerLayer.frame = bounds
-    }
 }
 
 // MARK: - PlayerStateStore
@@ -78,16 +78,16 @@ public final class PlayerStateStore {
     /// - When loading the very first video ever (history is empty): returns `nil` (the
     ///   MiniPlayer is hidden during a first-play full-screen open, so this is harmless).
     var playingVideo: Video? {
-        vm.isLoading ? vm.history.last : currentVideo
+        vm.isLoading ? vm.history.last : (vm.currentVideo ?? currentVideo)
     }
 
     // MARK: - Imperative dismiss hook
 
     /// Set by LandscapePresenter's coordinator when a full-screen player is presented.
-    /// Fired imperatively by minimize() / stop() to bypass the SwiftUI update-propagation
-    /// pause that occurs when the presenting VC's view is removed from the window by
-    /// UIKit's .fullScreen presentation style (so updateUIViewController never fires).
-    var dismissPlayerAction: (() -> Void)?
+    /// Fired imperatively by minimize() / stop() so the cover goes away in the same
+    /// run loop turn as the state change. The argument is `animated`: minimize passes
+    /// false (the mini player morphs out of the player's rect instead), stop slides down.
+    var dismissPlayerAction: ((Bool) -> Void)?
 
     // MARK: - Owned objects
 
@@ -174,7 +174,7 @@ public final class PlayerStateStore {
         dismissPlayerAction = nil
         storeLog.notice(
             "[PlayerStateStore] minimize — presentation set to .miniPlayer, dismissPlayerAction=\(action != nil)")
-        action?()
+        action?(false)
     }
 
     /// Expand the mini-player back to full-screen.
@@ -196,6 +196,6 @@ public final class PlayerStateStore {
         let action = dismissPlayerAction
         dismissPlayerAction = nil
         storeLog.notice("[PlayerStateStore] stop — presentation set to .hidden, dismissPlayerAction=\(action != nil)")
-        action?()
+        action?(true)
     }
 }

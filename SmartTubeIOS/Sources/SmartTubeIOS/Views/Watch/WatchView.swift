@@ -36,7 +36,8 @@ struct WatchView: View {
                 Color.black.frame(height: isLandscape ? 0 : topInset)
                 PlayerView(video: video, api: api)
                     .frame(height: isLandscape ? geo.size.height : geo.size.width * 9 / 16)
-                WatchInfoView(video: playerState.vm.playerInfo?.video ?? video)
+                // Up next loads in place, so the page follows the view model, not the cover's video.
+                WatchInfoView(video: playerState.vm.playerInfo?.video ?? playerState.vm.currentVideo ?? video)
                     .safeAreaPadding(.bottom, geo.safeAreaInsets.bottom)
                     .frame(height: isLandscape ? 0 : nil)
                     .opacity(isLandscape ? 0 : 1)
@@ -47,6 +48,9 @@ struct WatchView: View {
         .background(Color(.systemBackground))
         // Visible on the portrait watch page; hidden in full screen.
         .statusBarHidden(verticalSizeClass == .compact)
+        // As a container; without this the identifier replaces every child's
+        // (player.backButton, player.titleLabel, …).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AccessibilityID.Watch.page)
     }
 
@@ -73,6 +77,8 @@ private struct WatchInfoView: View {
     @State private var showChapters = false
     @State private var showPlaylistPicker = false
     @State private var channelAvatarURL: URL?
+    @State private var votes: ReturnYouTubeDislike.Votes?
+    @State private var scrollPosition = ScrollPosition(edge: .top)
 
     private var vm: PlaybackViewModel { playerState.vm }
 
@@ -82,15 +88,16 @@ private struct WatchInfoView: View {
                 titleBlock
                 channelRow
                 actionChips
-                chapters
-                commentsCard
                 upNext
+                    .animation(AppMotion.reveal, value: vm.relatedVideos.isEmpty)
             }
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
-        // Back to the top whenever another video loads in place.
-        .id(video.id)
+        .scrollPosition($scrollPosition)
+        // Back to the top whenever another video loads in place. Not `.id(video.id)`:
+        // the rebuilt scroll view in the cover kept drawing the old video's page.
+        .onChange(of: video.id) { scrollPosition.scrollTo(edge: .top) }
         .sheet(isPresented: $showDescription) {
             DescriptionSheet(video: video, chapters: vm.chapters) { seconds in
                 vm.seek(to: seconds)
@@ -117,7 +124,15 @@ private struct WatchInfoView: View {
                 channelAvatarURL = url
             }
         }
-        .task(id: video.id) { vm.comments.load(videoId: video.id) }
+        .task(id: video.id) {
+            if !video.isLive { vm.comments.load(videoId: video.id) }
+        }
+        // The countdown waits while the user reads.
+        .onChange(of: showDescription || showComments, initial: true) { vm.isAutoplayHeld = $1 }
+        .task(id: video.id) {
+            votes = nil
+            votes = await ReturnYouTubeDislike.votes(videoId: video.id)
+        }
     }
 
     // MARK: - Title and stats
@@ -127,11 +142,27 @@ private struct WatchInfoView: View {
             showDescription = true
         } label: {
             VStack(alignment: .leading, spacing: 4) {
+                // One line, faded at the trailing edge instead of "…". The hidden copy
+                // sizes the row; the full title draws in the overlay, so it can't widen
+                // the row. A short title ends before the fade, so it shows in full.
                 Text(video.title)
+                    .lineLimit(1)
+                    .hidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .leading) {
+                        Text(video.title)
+                            .foregroundStyle(.primary)
+                            .fixedSize()
+                    }
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
+                    .clipped()
+                    .accessibilityElement()
+                    .accessibilityLabel(video.title)
+                    .mask {
+                        LinearGradient(
+                            stops: [.init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
+                            startPoint: .leading, endPoint: .trailing)
+                    }
                     .accessibilityIdentifier(AccessibilityID.Watch.title)
                 HStack(spacing: 4) {
                     let stats = [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
@@ -194,172 +225,157 @@ private struct WatchInfoView: View {
 
     // MARK: - Action chips
 
+    /// Glass capsules for the video's actions, then icon-only glass circles for the
+    /// player options (they live here, not on the inline player).
     private var actionChips: some View {
         let favorites = LocalFavoritesStore.shared
         let isFavorite = favorites.contains(video.id)
         return ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                if auth.isSignedIn {
-                    Button {
-                        vm.like()
-                    } label: {
-                        chip("Like", vm.likeStatus == .like ? AppSymbol.thumbsUpFilled : AppSymbol.thumbsUp)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    // Counts from Return YouTube Dislike; rating needs an account.
+                    Group {
+                        Button {
+                            vm.like()
+                        } label: {
+                            chip(
+                                count(votes?.likes) ?? "Like",
+                                vm.likeStatus == .like ? AppSymbol.thumbsUpFilled : AppSymbol.thumbsUp)
+                        }
+                        .accessibilityLabel("Like")
+                        .accessibilityValue(count(votes?.likes) ?? "")
+                        Button {
+                            vm.dislike()
+                        } label: {
+                            chip(
+                                count(votes?.dislikes) ?? "Dislike",
+                                vm.likeStatus == .dislike ? AppSymbol.thumbsDownFilled : AppSymbol.thumbsDown)
+                        }
+                        .accessibilityLabel("Dislike")
+                        .accessibilityValue(count(votes?.dislikes) ?? "")
+                    }
+                    .disabled(!auth.isSignedIn)
+                    // Live streams have a chat, not comments.
+                    if !video.isLive {
+                        Button {
+                            vm.comments.load(videoId: video.id)
+                            showComments = true
+                        } label: {
+                            chip("Comments", AppSymbol.comments)
+                        }
+                        .accessibilityIdentifier(AccessibilityID.Watch.commentsRow)
                     }
                     Button {
-                        vm.dislike()
+                        favorites.toggle(video)
                     } label: {
                         chip(
-                            "Dislike",
-                            vm.likeStatus == .dislike ? AppSymbol.thumbsDownFilled : AppSymbol.thumbsDown)
+                            isFavorite ? "Favorited" : "Favorite",
+                            isFavorite ? AppSymbol.favoriteFilled : AppSymbol.favorite)
                     }
-                }
-                Button {
-                    favorites.toggle(video)
-                } label: {
-                    chip(
-                        isFavorite ? "Favorited" : "Favorite",
-                        isFavorite ? AppSymbol.favoriteFilled : AppSymbol.favorite)
-                }
-                .accessibilityIdentifier(AccessibilityID.Watch.favoriteButton)
-                if let url = video.shareURL {
-                    ShareLink(item: url) {
-                        chip("Share", AppSymbol.share)
+                    .accessibilityIdentifier(AccessibilityID.Watch.favoriteButton)
+                    if let url = video.shareURL {
+                        ShareLink(item: url) {
+                            chip("Share", AppSymbol.share)
+                        }
+                        .accessibilityIdentifier(AccessibilityID.Watch.shareButton)
                     }
-                    .accessibilityIdentifier(AccessibilityID.Watch.shareButton)
-                }
-                if auth.isSignedIn {
-                    Button {
-                        showPlaylistPicker = true
-                    } label: {
-                        chip("Save", AppSymbol.addToPlaylist)
+                    if !vm.chapters.isEmpty {
+                        // The current chapter; tap for the full list.
+                        Button {
+                            showChapters = true
+                        } label: {
+                            chip((vm.currentChapter ?? vm.chapters[0]).title, AppSymbol.chapters)
+                                .frame(maxWidth: 200)
+                        }
+                        .accessibilityIdentifier(AccessibilityID.Watch.chapters)
                     }
-                    .accessibilityIdentifier(AccessibilityID.Watch.playlistButton)
-                }
-                // Player options live here, not on the inline player.
-                if !vm.availableCaptions.isEmpty {
+                    if auth.isSignedIn {
+                        Button {
+                            showPlaylistPicker = true
+                        } label: {
+                            chip("Save", AppSymbol.addToPlaylist)
+                        }
+                        .accessibilityIdentifier(AccessibilityID.Watch.playlistButton)
+                    }
+                    if !vm.availableCaptions.isEmpty {
+                        Menu {
+                            CaptionsMenuContent(vm: vm)
+                        } label: {
+                            iconChip(vm.selectedCaption == nil ? AppSymbol.captions : AppSymbol.captionsOn)
+                        }
+                        .accessibilityLabel("Captions")
+                        .accessibilityIdentifier(AccessibilityID.Player.captionsMenu)
+                    }
                     Menu {
-                        CaptionsMenuContent(vm: vm)
+                        PlaybackOptionsMenuContent(vm: vm)
                     } label: {
-                        chip("Captions", vm.selectedCaption == nil ? AppSymbol.captions : AppSymbol.captionsOn)
+                        iconChip(AppSymbol.playbackOptions)
                     }
-                    .accessibilityIdentifier(AccessibilityID.Player.captionsMenu)
-                }
-                Menu {
-                    PlaybackOptionsMenuContent(vm: vm)
-                } label: {
-                    chip("Speed & quality", AppSymbol.playbackOptions)
-                }
-                // Warm every quality tier while the menu is up so a pick switches quickly.
-                .simultaneousGesture(TapGesture().onEnded { Task { await vm.prefetchAllQualityTracks() } })
-                .accessibilityIdentifier("player.moreButton")
-                if store.settings.pipEnabled, let pip = playerState.pipController {
-                    Button {
-                        if playerState.isPiPActive { pip.stopPictureInPicture() } else { pip.startPictureInPicture() }
-                    } label: {
-                        chip("Picture in Picture", playerState.isPiPActive ? AppSymbol.pipExit : AppSymbol.pipEnter)
+                    // Warm every quality tier while the menu is up so a pick switches quickly.
+                    .simultaneousGesture(TapGesture().onEnded { Task { await vm.prefetchAllQualityTracks() } })
+                    .accessibilityLabel("Speed and quality")
+                    .accessibilityIdentifier("player.moreButton")
+                    if store.settings.pipEnabled, let pip = playerState.pipController {
+                        Button {
+                            if playerState.isPiPActive {
+                                pip.stopPictureInPicture()
+                            } else {
+                                pip.startPictureInPicture()
+                            }
+                        } label: {
+                            iconChip(playerState.isPiPActive ? AppSymbol.pipExit : AppSymbol.pipEnter)
+                        }
+                        .accessibilityLabel("Picture in Picture")
+                        .accessibilityIdentifier("player.pipButton")
                     }
-                    .accessibilityIdentifier("player.pipButton")
                 }
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .tint(.primary)
+                .padding(.horizontal, 16)
+                // Room for the glass shadow, which the scroll view would clip.
+                .padding(.vertical, 4)
             }
-            .menuStyle(.button)
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .tint(.primary)
-            .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    /// "12K", or nil before the counts load.
+    private func count(_ value: Int?) -> String? {
+        value?.formatted(.number.notation(.compactName))
     }
 
     private func chip(_ title: String, _ symbol: String) -> some View {
         Label(title, systemImage: symbol)
+            .lineLimit(1)
             .font(.subheadline.weight(.medium))
+            .frame(height: 28)
     }
 
-    // MARK: - Chapters
-
-    /// One collapsed row like Comments: the current chapter, tap for the full list.
-    @ViewBuilder private var chapters: some View {
-        if !vm.chapters.isEmpty {
-            Button {
-                showChapters = true
-            } label: {
-                // One line: "Chapter 3 · 7:02 · End-to-end action".
-                let current = vm.currentChapter ?? vm.chapters[0]
-                let number = (vm.chapters.firstIndex { $0.id == current.id } ?? 0) + 1
-                HStack(spacing: 6) {
-                    Text("Chapter \(number)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("· \(formatDuration(current.startTime)) ·")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Text(current.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: AppSymbol.chevronRight)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .accessibilityIdentifier(AccessibilityID.Watch.chapters)
-        }
-    }
-
-    // MARK: - Comments
-
-    private var commentsCard: some View {
-        Button {
-            vm.comments.load(videoId: video.id)
-            showComments = true
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Comments")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Image(systemName: AppSymbol.chevronRight)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.tertiary)
-                }
-                if let first = vm.comments.comments.first {
-                    HStack(alignment: .top, spacing: 8) {
-                        AvatarImage(url: first.authorAvatarURL, name: first.author, size: 24)
-                        Text(first.text)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-                } else {
-                    Text(vm.comments.isLoading ? "Loading" : "Tap to read comments")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .accessibilityIdentifier(AccessibilityID.Watch.commentsRow)
+    /// Same height as `chip`, square, so the row reads as one line of glass.
+    private func iconChip(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.subheadline.weight(.medium))
+            .frame(width: 20, height: 28)
     }
 
     // MARK: - Up next
 
     @ViewBuilder private var upNext: some View {
-        if !vm.relatedVideos.isEmpty {
-            sectionHeader("Up next")
-                .accessibilityIdentifier(AccessibilityID.Watch.upNext)
+        if vm.relatedVideos.isEmpty {
+            // ponytail: also shows if a video has no related videos at all (rare); add a
+            // loaded flag to PlaybackViewModel if that shows up.
+            VStack(spacing: 28) {
+                ForEach(0..<3, id: \.self) { _ in VideoCardSkeleton() }
+            }
+            .shimmer()
+            .accessibilityElement()
+            .accessibilityLabel("Loading")
+            .transition(.blurReplace)
+        } else {
+            upNextHeader
             ForEach(Array(vm.relatedVideos.enumerated()), id: \.element.id) { index, related in
                 // No autoplay countdown: when a video ends, the first card is highlighted.
                 VideoRow(video: related, style: .card) { play(related) }
@@ -376,11 +392,23 @@ private struct WatchInfoView: View {
         vm.load(video: related)
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.headline.weight(.semibold))
-            .padding(.horizontal, 16)
+    /// "Up next" with the autoplay switch, as on YouTube's watch page.
+    private var upNextHeader: some View {
+        @Bindable var store = store
+        return HStack {
+            Text("Up next")
+                .font(.headline.weight(.semibold))
+                .accessibilityIdentifier(AccessibilityID.Watch.upNext)
+            Spacer()
+            Toggle("Autoplay", isOn: $store.settings.autoplayEnabled)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityIdentifier(AccessibilityID.Watch.autoplayToggle)
+        }
+        .padding(.horizontal, 16)
     }
+
 }
 
 // MARK: - ChaptersSheet
@@ -510,27 +538,18 @@ private struct CommentsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if controller.isLoading {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if controller.comments.isEmpty {
-                    Text("No comments yet")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(controller.comments) { CommentRowView(comment: $0) }
-                        .listStyle(.plain)
+            CommentsListView(controller: controller)
+                .navigationTitle("Comments")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
-            }
-            .navigationTitle("Comments")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
         }
         .presentationDetents([.medium, .large])
+        // Opaque: at the medium detent the glass sheet let the page bleed through the text.
+        .presentationBackground(Color(.systemBackground))
         .accessibilityIdentifier(AccessibilityID.Watch.commentsSheet)
     }
 }

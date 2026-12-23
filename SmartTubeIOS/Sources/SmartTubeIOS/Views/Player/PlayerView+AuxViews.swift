@@ -12,38 +12,41 @@ import UIKit
 
 struct CommentRowView: View {
     let comment: Comment
+    /// 36 for a comment, smaller for a reply so the thread reads as one.
+    var avatarSize: CGFloat = 36
+
+    /// Avatar to text; `CommentsListView` indents replies by avatar plus this gap.
+    static let avatarGap: CGFloat = 12
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            AsyncImage(url: comment.authorAvatarURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Circle().fill(Color.secondary.opacity(0.3))
-            }
-            .frame(width: 36, height: 36)
-            .clipShape(Circle())
+        HStack(alignment: .top, spacing: Self.avatarGap) {
+            AvatarImage(url: comment.authorAvatarURL, name: comment.author, size: avatarSize)
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(comment.author)
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                    Text(comment.publishedTime)
-                        .font(.caption)
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(comment.author)
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(1)
+                        Text(comment.publishedTime)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    // Sticker-only replies carry no text.
+                    if !comment.text.isEmpty {
+                        Text(timestampLinkedAttributedString(comment.text))
+                            .font(.subheadline)
+                    }
+                }
+                if !comment.likeCount.isEmpty {
+                    Label(comment.likeCount, systemImage: AppSymbol.thumbsUp)
+                        .font(.footnote.weight(.medium).monospacedDigit())
+                        .labelStyle(CommentLikeLabelStyle())
                         .foregroundStyle(.secondary)
                 }
-                Text(timestampLinkedAttributedString(comment.text))
-                    .font(.callout)
-                if !comment.likeCount.isEmpty {
-                    HStack(spacing: 4) {
-                        Image(systemName: "hand.thumbsup")
-                            .font(.caption2)
-                        Text(comment.likeCount)
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(.secondary)
-                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -54,6 +57,16 @@ struct CommentRowView: View {
             attributed[attrRange].link = URL(string: "smarttube://seek/\(Int(seconds))")
         }
         return attributed
+    }
+}
+
+/// Icon and count 4 apart; the default label gap is wider than the count itself.
+private struct CommentLikeLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
     }
 }
 

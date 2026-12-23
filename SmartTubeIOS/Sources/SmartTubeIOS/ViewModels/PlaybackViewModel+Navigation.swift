@@ -116,6 +116,52 @@ extension PlaybackViewModel {
             player.rate = Float(settings.playbackSpeed)
             return
         }
+        let inQueue = currentVideo?.playlistIndex != nil && currentVideo?.playlistId == CurrentQueueStore.playlistID
+        let willAdvance = inQueue || ((settings.autoplayEnabled || settings.shuffleEnabled) && !relatedVideos.isEmpty)
+        if willAdvance, settings.autoplayDelay > 0 {
+            startAutoplayCountdown()
+        } else {
+            advanceAfterEnd()
+        }
+    }
+
+    // MARK: - Autoplay countdown
+
+    /// Counts `autoplayDelay` seconds down with the video ended (Up next highlighted),
+    /// then moves on. Holds while `isAutoplayHeld` (the user is reading).
+    private func startAutoplayCountdown() {
+        autoplayCountdownTask?.cancel()
+        videoEnded = true
+        autoplayCountdown = settings.autoplayDelay
+        playerLog.notice("Autoplay: countdown \(self.settings.autoplayDelay)s")
+        autoplayCountdownTask = Task { [weak self] in
+            while let left = self?.autoplayCountdown, left > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                if !self.isAutoplayHeld { self.autoplayCountdown = left - 1 }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.playNextNow()
+        }
+    }
+
+    /// Skips the rest of the countdown.
+    public func playNextNow() {
+        cancelAutoplayCountdown()
+        videoEnded = false
+        advanceAfterEnd()
+    }
+
+    /// Stops the countdown and stays on the ended video.
+    public func cancelAutoplayCountdown() {
+        autoplayCountdownTask?.cancel()
+        autoplayCountdownTask = nil
+        autoplayCountdown = nil
+    }
+
+    /// What happens once a video ends: the next queue item, a shuffle pick or the first
+    /// recommendation, or the ended state when there's nothing to play.
+    private func advanceAfterEnd() {
         if let idx = currentVideo?.playlistIndex,
             currentVideo?.playlistId == CurrentQueueStore.playlistID
         {

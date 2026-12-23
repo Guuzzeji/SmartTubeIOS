@@ -61,10 +61,13 @@ public final class BrowseViewModel {
     private var enrichTask: Task<Void, Never>?
     /// When `false`, the History section returns empty content rather than fetching from YouTube.
     private var historyEnabled: Bool = true
-    /// True when Home or Recommended fell back to a `/search?q=popular` result
-    /// because the unauthenticated `/browse` home feed returned 0 videos.
-    /// In this mode, pagination must also go through `/search` (not `/browse`).
-    private var usesSearchFallback: Bool = false
+    /// The search the feed's continuation token belongs to, nil while the section's own
+    /// pages are showing. One of the section's `endlessSearchQueries` takes over once those
+    /// pages run out (or signed-out Recommended gets no home feed); pagination then goes
+    /// through `/search`, not `/browse`.
+    private var searchQuery: String?
+    /// Index into `endlessSearchQueries` of the search to start when the current one runs out.
+    private var nextSearchIndex = 0
     /// True when a non-nil auth token has been set via updateAuthToken(_:).
     /// Used to select between the authenticated YouTube endpoints and the local RSS feed path.
     private var hasAuthToken: Bool = false
@@ -215,7 +218,8 @@ public final class BrowseViewModel {
             let ids = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
             if !ids.isEmpty {
                 isAuthRequired = false
-                usesSearchFallback = false
+                searchQuery = nil
+                nextSearchIndex = 0
                 isLoading = false
                 // Use .row layout (eager HStack inside ScrollView(.horizontal)) so all cards
                 // are always rendered in the accessibility tree on iOS 26. LazyVGrid (.grid)
@@ -241,7 +245,7 @@ public final class BrowseViewModel {
     }
 
     /// Signed out there is no home feed, so Featured mixes the Popular topics round-robin.
-    /// A single page: `nextPageToken` is nil, so pagination stops.
+    /// A single page: `nextPageToken` is nil, so pagination moves on to the endless search.
     private func signedOutFeatured() async throws -> VideoGroup {
         async let music = api.fetchMusic()
         async let gaming = api.fetchGaming()
@@ -251,7 +255,9 @@ public final class BrowseViewModel {
         for index in 0..<(lists.map(\.count).max() ?? 0) {
             for list in lists where index < list.count { mixed.append(list[index]) }
         }
-        if mixed.isEmpty { return try await api.search(query: "popular") }
+        if mixed.isEmpty, let query = takeNextSearchQuery(for: .home) {
+            return try await api.search(query: query)
+        }
         return VideoGroup(title: BrowseSection.SectionType.home.defaultTitle, videos: deduplicated(mixed))
     }
 
@@ -265,10 +271,10 @@ public final class BrowseViewModel {
         // anywhere in the last raw group.
         guard let lastGroup = videoGroups.last,
             lastGroup.videos.contains(where: { $0.id == lastVideo.id }),
-            lastGroup.nextPageToken != nil,
+            hasMorePages,
             !isLoadingMore
         else {
-            let hasToken = videoGroups.last?.nextPageToken != nil
+            let hasToken = hasMorePages
             let lastVideoInGroup = videoGroups.last?.videos.contains(where: { $0.id == lastVideo.id }) == true
             browseLog.notice(
                 "loadMore skipped: section=\(currentSection.title) isLoading=\(isLoading) isLoadingMore=\(isLoadingMore) hasToken=\(hasToken) lastVideoMatch=\(lastVideoInGroup)"
@@ -279,6 +285,12 @@ public final class BrowseViewModel {
             "loadMore triggered: section=\(currentSection.title) currentCount=\(videoGroups.first?.videos.count ?? 0)")
         isLoadingMore = true  // synchronous guard — prevents duplicate pagination tasks before the Task body runs
         fetchTask = Task { await fetchNextPage(for: currentSection) }
+    }
+
+    /// A continuation token, or an endless feed with a search still to start (the feed
+    /// ends once its last search runs out).
+    private var hasMorePages: Bool {
+        videoGroups.last?.nextPageToken != nil || nextSearchIndex < currentSection.type.endlessSearchQueries.count
     }
 
     /// Refreshes the current section's feed if the last successful fetch was more than
@@ -371,13 +383,14 @@ public final class BrowseViewModel {
     }
 
     private func fetchSectionBody(_ section: BrowseSection) async throws {
+        searchQuery = nil
+        nextSearchIndex = 0
         switch section.type {
 
         case .home:
             let rows = try await api.fetchHomeRows()
             if !Task.isCancelled {
-                usesSearchFallback = rows.flatMap({ $0.videos }).isEmpty
-                if usesSearchFallback {
+                if rows.flatMap({ $0.videos }).isEmpty {
                     isAuthRequired = true
                     videoGroups = [try await signedOutFeatured()]
                 } else {
@@ -410,7 +423,6 @@ public final class BrowseViewModel {
                 guard !ids.isEmpty, !Task.isCancelled else { break }
                 let videos = ids.map { Video(id: $0, title: $0, channelTitle: "Test Channel") }
                 isAuthRequired = false
-                usesSearchFallback = false
                 videoGroups = [VideoGroup(title: "Recommended", videos: videos)]
                 break
             }
@@ -418,8 +430,7 @@ public final class BrowseViewModel {
             if !Task.isCancelled {
                 if group.videos.isEmpty {
                     isAuthRequired = true
-                    usesSearchFallback = true
-                    let popular = try await api.search(query: "popular")
+                    let popular = try await api.search(query: takeNextSearchQuery(for: section.type) ?? "popular")
                     browseLog.notice(
                         "Recommended: home feed empty, using search fallback (nextToken=\(popular.nextPageToken != nil))"
                     )
@@ -428,7 +439,6 @@ public final class BrowseViewModel {
                     videoGroups = [deduped]
                 } else {
                     isAuthRequired = false
-                    usesSearchFallback = false
                     var deduped = group
                     deduped.videos = deduplicated(group.videos)
                     videoGroups = [deduped]
@@ -603,58 +613,47 @@ public final class BrowseViewModel {
     }
 
     private func fetchNextPage(for section: BrowseSection, autoChainDepth: Int = 0) async {
-        guard let token = videoGroups.last?.nextPageToken else {
-            browseLog.notice("fetchNextPage: no token for section=\(section.title) — skipping")
-            return
-        }
-        browseLog.notice("fetchNextPage start: section=\(section.title) token=\(token.prefix(20))…")
+        let token = videoGroups.last?.nextPageToken
+        let countBefore = videoGroups.flatMap(\.videos).count
+        browseLog.notice("fetchNextPage start: section=\(section.title) token=\(token?.prefix(20) ?? "nil")…")
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
-            switch section.type {
-            case .home where usesSearchFallback:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.search(query: "popular", continuationToken: token, filter: .default)
-                }
-                if !Task.isCancelled { mergeIntoFirstGroup(group) }
-            case .home:
-                let newRows = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchHomeRows(continuationToken: token)
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    // Deduplicate new rows against all videos already in the feed.
-                    // YouTube continuation responses occasionally re-include videos
-                    // from earlier pages, causing blank cells in the grid.
-                    let existingIds = Set(videoGroups.flatMap(\.videos).map(\.id))
-                    var seenInPage = existingIds
-                    let filteredRows = newRows.map { row -> VideoGroup in
-                        var copy = row
-                        copy.videos = row.videos.filter { seenInPage.insert($0.id).inserted }
-                        return copy
-                    }.filter { !$0.videos.isEmpty }
-                    let count = filteredRows.flatMap(\.videos).count
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(count) nextToken=\(newRows.last?.nextPageToken != nil)"
-                    )
-                    videoGroups.append(contentsOf: filteredRows)
-                }
-            case .recommended:
-                if usesSearchFallback {
-                    browseLog.notice("fetchNextPage: Recommended using search fallback path")
-                    let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                        try await api.search(query: "popular", continuationToken: token, filter: .default)
+            // Endless feeds go on through their search once their own pages run out. Popular's
+            // topic pages have no continuation of their own, so they go straight to it; signed-in
+            // Featured first fetches a fresh home page (new recommendations).
+            let topicFeed: Set<BrowseSection.SectionType> = [.music, .gaming, .news, .live, .sports]
+            let freshHome = token == nil && section.type == .home && !isAuthRequired
+            if searchQuery != nil || topicFeed.contains(section.type) || (token == nil && !freshHome) {
+                try await appendSearchPage(for: section, token: searchQuery != nil ? token : nil)
+            } else {
+                switch section.type {
+                case .home:
+                    let newRows = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
+                        try await api.fetchHomeRows(continuationToken: token)
                     }
                     if Task.isCancelled {
                         browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
                     } else {
+                        // Deduplicate new rows against all videos already in the feed.
+                        // YouTube continuation responses occasionally re-include videos
+                        // from earlier pages, causing blank cells in the grid.
+                        let existingIds = Set(videoGroups.flatMap(\.videos).map(\.id))
+                        var seenInPage = existingIds
+                        let filteredRows = newRows.map { row -> VideoGroup in
+                            var copy = row
+                            copy.videos = row.videos.filter { seenInPage.insert($0.id).inserted }
+                            return copy
+                        }.filter { !$0.videos.isEmpty }
+                        let count = filteredRows.flatMap(\.videos).count
                         browseLog.notice(
-                            "fetchNextPage success (search fallback): section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
+                            "fetchNextPage success: section=\(section.title) newVideos=\(count) nextToken=\(newRows.last?.nextPageToken != nil)"
                         )
-                        mergeIntoFirstGroup(group)
+                        videoGroups.append(contentsOf: filteredRows)
+                        // A fresh home page with nothing new: recommendations are spent.
+                        if freshHome, filteredRows.isEmpty { try await appendSearchPage(for: section, token: nil) }
                     }
-                } else {
+                case .recommended:
                     let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
                         try await api.fetchHome(continuationToken: token)
                     }
@@ -664,134 +663,70 @@ public final class BrowseViewModel {
                         browseLog.notice(
                             "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
                         )
-                        mergeIntoFirstGroup(group)
+                        mergeIntoLastGroup(group)
                     }
-                }
-            case .subscriptions:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchSubscriptions(continuationToken: token)
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    let subs = group.videos.map {
-                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant)"
+                case .subscriptions:
+                    let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
+                        try await api.fetchSubscriptions(continuationToken: token)
                     }
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(subs) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    // Append new videos at the bottom without re-sorting. Re-sorting the
-                    // already-rendered feed after every page reorders visible rows mid-scroll,
-                    // which is jarring. The initial load (loadContent) sorts once before
-                    // anything is on screen; subsequent pages are simply appended in the
-                    // order the API returns them.
-                    if videoGroups.isEmpty {
-                        videoGroups.append(group)
+                    if Task.isCancelled {
+                        browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
                     } else {
-                        // Use a growing set so duplicate IDs within group.videos itself
-                        // (same video appearing twice in one page) are also caught.
-                        let firstGroupIDs = Set(videoGroups[0].videos.map(\.id))
-                        let mostRelevantIDs = Set(mostRelevantVideos.map(\.id))
-                        // When hideMostRelevantSection is enabled, allow the insertion of most relevant videos
-                        // when retrieved from pagination requests to preserver order, otherwise dedup as normal
-                        // since they might already have been fetched in the in first page load in the most relevant shelf
-                        var seenIds =
-                            (settingsProvider?.hideMostRelevantSection ?? false)
-                            ? firstGroupIDs.subtracting(mostRelevantIDs)
-                            : firstGroupIDs
-                        let newVideos = group.videos.filter { seenIds.insert($0.id).inserted }
-                        videoGroups[0].videos.append(contentsOf: newVideos)
-                        videoGroups[0].nextPageToken = group.nextPageToken
-                    }
-                }
-            case .history:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchHistory(continuationToken: token)
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    mergeIntoFirstGroup(group)
-                    // Auto-chain: when this page is empty (e.g. it held only Shorts, which the
-                    // parser drops), the view's .onAppear sentinel won't re-fire. Immediately
-                    // fetch the next page so history keeps loading.
-                    if autoChainDepth < 5,
-                        group.videos.isEmpty,
-                        group.nextPageToken != nil
-                    {
+                        let subs = group.videos.map {
+                            "id=\($0.id),isMostRelevant=\($0.isMostRelevant)"
+                        }
                         browseLog.notice(
-                            "fetchNextPage auto-chain (empty page): section=\(section.title) depth=\(autoChainDepth)"
+                            "fetchNextPage success: section=\(section.title) newVideos=\(subs) nextToken=\(group.nextPageToken != nil)"
                         )
-                        await fetchNextPage(for: section, autoChainDepth: autoChainDepth + 1)
+                        // Append new videos at the bottom without re-sorting. Re-sorting the
+                        // already-rendered feed after every page reorders visible rows mid-scroll,
+                        // which is jarring. The initial load (loadContent) sorts once before
+                        // anything is on screen; subsequent pages are simply appended in the
+                        // order the API returns them.
+                        if videoGroups.isEmpty {
+                            videoGroups.append(group)
+                        } else {
+                            // Use a growing set so duplicate IDs within group.videos itself
+                            // (same video appearing twice in one page) are also caught.
+                            let firstGroupIDs = Set(videoGroups[0].videos.map(\.id))
+                            let mostRelevantIDs = Set(mostRelevantVideos.map(\.id))
+                            // When hideMostRelevantSection is enabled, allow the insertion of most relevant videos
+                            // when retrieved from pagination requests to preserver order, otherwise dedup as normal
+                            // since they might already have been fetched in the in first page load in the most relevant shelf
+                            var seenIds =
+                                (settingsProvider?.hideMostRelevantSection ?? false)
+                                ? firstGroupIDs.subtracting(mostRelevantIDs)
+                                : firstGroupIDs
+                            let newVideos = group.videos.filter { seenIds.insert($0.id).inserted }
+                            videoGroups[0].videos.append(contentsOf: newVideos)
+                            videoGroups[0].nextPageToken = group.nextPageToken
+                        }
                     }
+                case .history:
+                    let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
+                        try await api.fetchHistory(continuationToken: token)
+                    }
+                    if Task.isCancelled {
+                        browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
+                    } else {
+                        browseLog.notice(
+                            "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
+                        )
+                        mergeIntoLastGroup(group)
+                    }
+                default:
+                    break
                 }
-            case .channels:
-                break  // channel list doesn't paginate via videoGroups
-            case .music:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchMusic()
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    mergeIntoFirstGroup(group)
-                }
-            case .gaming:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchGaming()
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    mergeIntoFirstGroup(group)
-                }
-            case .news:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchNews()
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    mergeIntoFirstGroup(group)
-                }
-            case .live:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchLive()
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    mergeIntoFirstGroup(group)
-                }
-            case .sports:
-                let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                    try await api.fetchSports()
-                }
-                if Task.isCancelled {
-                    browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                } else {
-                    browseLog.notice(
-                        "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
-                    )
-                    mergeIntoFirstGroup(group)
-                }
-            default:
-                break
+            }
+            // Auto-chain: when this page added nothing (e.g. it held only Shorts, which the
+            // parser drops, or only videos already shown), the view's .onAppear sentinel won't
+            // re-fire. Immediately fetch the next page so the feed keeps loading.
+            if !Task.isCancelled, autoChainDepth < 5, hasMorePages,
+                videoGroups.flatMap(\.videos).count == countBefore
+            {
+                browseLog.notice(
+                    "fetchNextPage auto-chain (empty page): section=\(section.title) depth=\(autoChainDepth)")
+                await fetchNextPage(for: section, autoChainDepth: autoChainDepth + 1)
             }
         } catch {
             if !Task.isCancelled {
@@ -801,19 +736,43 @@ public final class BrowseViewModel {
         }
     }
 
-    /// Appends `group.videos` into `videoGroups[0]` and updates its pagination token.
-    /// Falls back to inserting `group` as a new group if none exist yet.
-    private func mergeIntoFirstGroup(_ group: VideoGroup) {
-        if videoGroups.isEmpty {
-            videoGroups.append(group)
-        } else {
-            // Use a growing set so duplicate IDs within group.videos itself
-            // (same video appearing twice in one page) are also caught.
-            var seenIds = Set(videoGroups[0].videos.map(\.id))
-            let newVideos = group.videos.filter { seenIds.insert($0.id).inserted }
-            videoGroups[0].videos.append(contentsOf: newVideos)
-            videoGroups[0].nextPageToken = group.nextPageToken
+    /// One page of the current search; nil `token` starts the section's next search (a
+    /// related one once the current search runs out). No-op when all are spent.
+    private func appendSearchPage(for section: BrowseSection, token: String?) async throws {
+        guard let query = token != nil ? searchQuery : takeNextSearchQuery(for: section.type) else { return }
+        let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
+            try await api.search(query: query, continuationToken: token, filter: .default)
         }
+        guard !Task.isCancelled else { return }
+        browseLog.notice(
+            "fetchNextPage success (search \(query)): section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
+        )
+        mergeIntoLastGroup(group)
+    }
+
+    /// Moves on to the section's next endless search and makes it current; nil when spent.
+    private func takeNextSearchQuery(for type: BrowseSection.SectionType) -> String? {
+        let queries = type.endlessSearchQueries
+        guard nextSearchIndex < queries.count else { return nil }
+        searchQuery = queries[nextSearchIndex]
+        nextSearchIndex += 1
+        return searchQuery
+    }
+
+    /// Appends `group.videos` (minus any already in the feed) to the last group, below
+    /// everything shown, and takes over its pagination token. Falls back to inserting
+    /// `group` as a new group if none exist yet.
+    private func mergeIntoLastGroup(_ group: VideoGroup) {
+        guard !videoGroups.isEmpty else {
+            videoGroups.append(group)
+            return
+        }
+        // Use a growing set so duplicate IDs within group.videos itself
+        // (same video appearing twice in one page) are also caught.
+        var seenIds = Set(videoGroups.flatMap(\.videos).map(\.id))
+        let newVideos = group.videos.filter { seenIds.insert($0.id).inserted }
+        videoGroups[videoGroups.count - 1].videos.append(contentsOf: newVideos)
+        videoGroups[videoGroups.count - 1].nextPageToken = group.nextPageToken
     }
 
     /// Returns `videos` with duplicate IDs removed, preserving first-occurrence order.

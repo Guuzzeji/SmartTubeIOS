@@ -3,9 +3,10 @@ import SwiftUI
 
 // MARK: - SearchView
 //
-// The search tab. Uses the system search field (`.searchable`), which iOS 26 places
-// at the bottom next to the tab bar. Idle: recent searches and a browse grid. Typing:
-// recent matches and live suggestions as search completions. Submitted: results.
+// The search tab. Its own field in a top bar under the title, with the Filters button
+// where the system search field would put Cancel (`.searchable` has no way to swap
+// that button). Idle: recent searches and a browse grid. Typing: recent matches and
+// live suggestions. Submitted: results.
 
 public struct SearchView: View {
     @Environment(SearchViewModel.self) private var vm
@@ -19,9 +20,12 @@ public struct SearchView: View {
     public init() {}
 
     public var body: some View {
-        @Bindable var vm = vm
-        Group {
-            if vm.isLoading || !vm.results.isEmpty {
+        // A VStack, not a Group: modifiers on a Group apply per branch, so switching
+        // branches would rebuild the field and drop keyboard focus.
+        VStack(spacing: 0) {
+            if isSearchFocused, !vm.query.isEmpty {
+                suggestions
+            } else if vm.isLoading || !vm.results.isEmpty {
                 VStack(spacing: 0) {
                     filterChipsRow
                     resultsView
@@ -32,20 +36,13 @@ public struct SearchView: View {
                 browseView
             }
         }
-        .navigationTitle("Search")
-        .searchable(text: $vm.query, prompt: "Search YouTube")
-        .searchFocused($isSearchFocused)
-        .searchSuggestions { suggestions }
-        .onSubmit(of: .search) { submit() }
+        // Results: no title, the field is the header and the list gets the room.
+        .navigationTitle(showsResults ? "" : "Search")
+        .toolbarVisibility(showsResults ? .hidden : .automatic, for: .navigationBar)
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .safeAreaBar(edge: .top) { searchBar }
         .onChange(of: vm.query) { _, query in
             if query.isEmpty { hasSubmitted = false }
-        }
-        .toolbar {
-            if hasSubmitted || !vm.filter.isDefault {
-                ToolbarItem(placement: .topBarTrailing) {
-                    filterButton
-                }
-            }
         }
         .sheet(isPresented: $showFilterSheet) {
             SearchFilterSheet(current: vm.filter) { newFilter in
@@ -55,12 +52,53 @@ public struct SearchView: View {
         .task(id: vm.query) { await vm.updateSuggestions(for: vm.query) }
     }
 
+    private var showsResults: Bool { vm.isLoading || !vm.results.isEmpty }
+
+    private var searchBar: some View {
+        @Bindable var vm = vm
+        return HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: AppSymbol.search)
+                    .foregroundStyle(.secondary)
+                TextField("Search YouTube", text: $vm.query)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    .focused($isSearchFocused)
+                    .onSubmit(submit)
+                    .accessibilityIdentifier(AccessibilityID.Search.field)
+                if !vm.query.isEmpty {
+                    Button {
+                        vm.query = ""
+                        isSearchFocused = true
+                    } label: {
+                        Image(systemName: AppSymbol.xmarkCircle)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            filterButton
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
     private var filterButton: some View {
         Button {
             showFilterSheet = true
         } label: {
             Image(systemName: vm.filter.isDefault ? AppSymbol.filter : AppSymbol.filterActive)
+                .font(.body.weight(.medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("Filters")
         .accessibilityIdentifier("search.filterButton")
     }
@@ -78,17 +116,26 @@ public struct SearchView: View {
 
     // MARK: - Suggestions (while typing)
 
-    @ViewBuilder private var suggestions: some View {
-        if !vm.query.isEmpty {
+    private var suggestions: some View {
+        List {
             ForEach(vm.filteredHistory.prefix(3)) { entry in
-                Label(entry.query, systemImage: AppSymbol.clock)
-                    .searchCompletion(entry.query)
+                Button {
+                    search(entry.query)
+                } label: {
+                    Label(entry.query, systemImage: AppSymbol.clock)
+                }
             }
             ForEach(vm.suggestions, id: \.self) { suggestion in
-                Label(suggestion, systemImage: AppSymbol.search)
-                    .searchCompletion(suggestion)
+                Button {
+                    search(suggestion)
+                } label: {
+                    Label(suggestion, systemImage: AppSymbol.search)
+                }
             }
         }
+        .listStyle(.plain)
+        .tint(.primary)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     // MARK: - Browse (idle)
@@ -262,12 +309,20 @@ public struct SearchView: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
             }
             if vm.isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .listRowSeparator(.hidden)
+                // A screen's worth before the first results, one card while paging.
+                ForEach(0..<(displayResults.isEmpty ? 3 : 1), id: \.self) { _ in
+                    VideoCardSkeleton()
+                        .shimmer()
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
+                }
             }
         }
         .listStyle(.plain)
+        .animation(AppMotion.reveal, value: displayResults.count)
+        // The navigation bar is hidden on results, so ask for the fade under the field
+        // and status bar ourselves.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .accessibilityIdentifier("search.results")
         .scrollDismissesKeyboard(.immediately)
     }

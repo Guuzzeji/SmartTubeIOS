@@ -30,15 +30,16 @@ public struct ChannelView: View {
     }
 
     public var body: some View {
-        Group {
+        // A real container, not Group, so the swap below animates as one.
+        ZStack {
             if vm.isLoading && vm.channel == nil {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VideoFeedSkeleton()
                     .accessibilityIdentifier("channel.view")
             } else {
-                content
+                content.transition(.blurReplace)
             }
         }
+        .animation(AppMotion.reveal, value: vm.isLoading && vm.channel == nil)
         .navigationTitle(vm.channel?.title ?? "Channel")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if vm.channel == nil { vm.load(channelId: channelId) } }
@@ -290,9 +291,15 @@ public struct ChannelView: View {
                     .onAppear { if video.id == vm.videos.last?.id { vm.loadMore() } }
             }
             if vm.isLoading {
-                ProgressView().frame(maxWidth: .infinity)
+                // A screen's worth before the first page, one card while paging.
+                VStack(spacing: 28) {
+                    ForEach(0..<(vm.videos.isEmpty ? 3 : 1), id: \.self) { _ in VideoCardSkeleton() }
+                }
+                .shimmer()
+                .transition(.blurReplace)
             }
         }
+        .animation(AppMotion.reveal, value: vm.videos.count)
         .padding(.top, 8)
     }
 
@@ -319,7 +326,11 @@ public struct ChannelView: View {
                     .padding(.top, 8)
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 32)
+                VStack(spacing: 28) {
+                    ForEach(0..<3, id: \.self) { _ in VideoCardSkeleton() }
+                }
+                .shimmer()
+                .padding(.top, 8)
             }
         }
         .task { await vm.loadPlaylists() }
@@ -336,11 +347,11 @@ private struct ChannelPlaylistRow: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack(alignment: .top) {
                 // Two plates behind the thumbnail read as a stack of videos.
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color(.tertiarySystemFill))
                     .padding(.horizontal, 12)
                     .offset(y: -6)
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color(.secondarySystemFill))
                     .padding(.horizontal, 6)
                     .offset(y: -3)
@@ -352,7 +363,7 @@ private struct ChannelPlaylistRow: View {
                             Color.clear
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(alignment: .bottomTrailing) {
                         if let count = playlist.videoCount {
                             Label("\(count)", systemImage: AppSymbol.playlists)

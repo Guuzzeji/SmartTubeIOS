@@ -73,6 +73,14 @@ extension PlayerView {
                 )
                 .ignoresSafeArea(edges: fullScreenEdges)
                 .accessibilityHidden(true)
+                // Poster while the next video resolves: load() clears the item, so the
+                // layer would snap to black until the first frame.
+                if vm.isLoading, let thumb = (vm.currentVideo ?? video).thumbnailURL {
+                    ThumbnailFillView(primaryURL: thumb)
+                        .ignoresSafeArea(edges: fullScreenEdges)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 // Audio-only mode: overlay the thumbnail over the (hidden) player layer.
                 // The AVPlayerLayer stays in the hierarchy so PiP attachment is undisturbed.
                 if vm.isAudioOnlyMode {
@@ -108,21 +116,7 @@ extension PlayerView {
                         // Suppress toggle-controls when end cards are active — taps belong to the cards.
                         if !vm.hasVisibleEndCards { vm.toggleControls() }
                     },
-                    onDoubleTap: { normalizedX in
-                        if normalizedX < 1.0 / 3.0 {
-                            vm.seekRelative(seconds: -Double(store.settings.seekBackSeconds))
-                            seekToastMessage = "← \(store.settings.seekBackSeconds)s"
-                        } else if normalizedX > 2.0 / 3.0 {
-                            vm.seekRelative(seconds: Double(store.settings.seekForwardSeconds))
-                            seekToastMessage = "\(store.settings.seekForwardSeconds)s →"
-                        } else {
-                            let newMode: AppSettings.VideoGravityMode =
-                                store.settings.videoGravityMode == .fit ? .fill : .fit
-                            store.settings.videoGravityMode = newMode
-                            scaleToast = newMode == .fill ? "Fill" : "Fit"
-                            seekToastMessage = newMode == .fill ? "Fill" : "Fit"  // diagnostic: also set seekToast
-                        }
-                    },
+                    onDoubleTap: handleDoubleTap,
                     onPanChanged: { dx in
                         guard !isTransitioning else { return }
                         if (dx < 0 && vm.hasNext) || (dx > 0 && vm.hasPrevious) {
@@ -255,6 +249,16 @@ extension PlayerView {
                     .transition(.opacity)
                     .animation(AppMotion.standard, value: vm.controlsVisible)
                 }
+
+                // Autoplay countdown, over everything once the video ends.
+                ZStack {
+                    if let left = vm.autoplayCountdown {
+                        AutoplayCountdownOverlay(vm: vm, left: left)
+                            .ignoresSafeArea(edges: fullScreenEdges)
+                            .transition(.blurReplace)
+                    }
+                }
+                .animation(AppMotion.reveal, value: vm.autoplayCountdown == nil)
             }
             .offset(x: slideOffset)
         }
@@ -464,8 +468,26 @@ extension PlayerView {
             video: video,
             pipController: pipController,
             isPiPActive: isPiPActive,
-            isLandscapeLocked: $isLandscapeLocked
+            isLandscapeLocked: $isLandscapeLocked,
+            onDoubleTap: handleDoubleTap
         )
+    }
+
+    /// Double-tap on the player, with or without the controls up: the left third seeks
+    /// back, the right third forward, the middle toggles Fit / Fill.
+    private func handleDoubleTap(normalizedX: CGFloat) {
+        if normalizedX < 1.0 / 3.0 {
+            vm.seekRelative(seconds: -Double(store.settings.seekBackSeconds))
+            seekToastMessage = "← \(store.settings.seekBackSeconds)s"
+        } else if normalizedX > 2.0 / 3.0 {
+            vm.seekRelative(seconds: Double(store.settings.seekForwardSeconds))
+            seekToastMessage = "\(store.settings.seekForwardSeconds)s →"
+        } else {
+            let newMode: AppSettings.VideoGravityMode = store.settings.videoGravityMode == .fit ? .fill : .fit
+            store.settings.videoGravityMode = newMode
+            scaleToast = newMode == .fill ? "Fill" : "Fit"
+            seekToastMessage = newMode == .fill ? "Fill" : "Fit"  // diagnostic: also set seekToast
+        }
     }
 
     // MARK: - Audio-only thumbnail overlay

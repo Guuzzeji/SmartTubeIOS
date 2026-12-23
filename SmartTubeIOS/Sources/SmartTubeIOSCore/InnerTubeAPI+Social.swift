@@ -224,21 +224,26 @@ extension InnerTubeAPI {
     /// Fetches the first page of top-level comments for a video.
     /// Uses the WEB client: calls `/next` with the videoId to extract the
     /// comments continuation token from `engagementPanels`, then fetches comments.
-    /// Returns an empty array when comments are disabled or the token is absent.
-    public func fetchComments(videoId: String) async throws -> [Comment] {
+    /// Returns an empty page when comments are disabled or the token is absent.
+    public func fetchComments(videoId: String) async throws -> CommentsPage {
         var body = makeBody(client: webClientContext)
         body["videoId"] = videoId
         let nextData = try await post(endpoint: "next", body: body)
         guard let token = parseCommentsContinuationToken(from: nextData) else {
             tubeLog.notice("fetchComments: no comments token for videoId=\(videoId, privacy: .public)")
-            return []
+            return CommentsPage(comments: [], nextToken: nil)
         }
-        let commentsBody = makeBody(client: webClientContext, continuationToken: token)
-        let commentsData = try await post(endpoint: "next", body: commentsBody)
-        let comments = parseComments(from: commentsData)
+        let page = try await fetchComments(continuation: token)
         tubeLog.notice(
-            "fetchComments videoId=\(videoId, privacy: .public) → \(comments.count, privacy: .public) comments")
-        return comments
+            "fetchComments videoId=\(videoId, privacy: .public) → \(page.comments.count, privacy: .public) comments")
+        return page
+    }
+
+    /// Fetches the page a comments continuation points to: the next page of top-level
+    /// comments (`CommentsPage.nextToken`) or a page of replies (`Comment.repliesToken`).
+    public func fetchComments(continuation token: String) async throws -> CommentsPage {
+        let body = makeBody(client: webClientContext, continuationToken: token)
+        return parseComments(from: try await post(endpoint: "next", body: body))
     }
 
     // MARK: - Private social parsers
@@ -407,89 +412,84 @@ extension InnerTubeAPI {
         return nil
     }
 
-    /// Parses `commentRenderer` objects from a comments continuation `/next` response.
-    private func parseComments(from json: [String: Any]) -> [Comment] {
-        var comments: [Comment] = []
-
-        // New entity-based format (YouTube InnerTube v2):
-        // frameworkUpdates.entityBatchUpdate.mutations[].payload.commentEntityPayload
-        // The comment list in onResponseReceivedEndpoints now holds only `commentViewModel`
-        // key-references; the actual data is in entity mutations.
-        if let frameworkUpdates = json["frameworkUpdates"] as? [String: Any],
-            let entityBatch = frameworkUpdates["entityBatchUpdate"] as? [String: Any],
-            let mutations = entityBatch["mutations"] as? [[String: Any]]
-        {
-            for mutation in mutations {
-                guard let payload = mutation["payload"] as? [String: Any],
-                    let cep = payload["commentEntityPayload"] as? [String: Any]
-                else { continue }
-                let properties = cep["properties"] as? [String: Any]
-                let author = cep["author"] as? [String: Any]
-
-                let id = properties?["commentId"] as? String ?? UUID().uuidString
-                let authorName = author?["displayName"] as? String ?? ""
-                let avatarURL = (author?["avatarThumbnailUrl"] as? String).flatMap { URL(string: $0) }
-                let text = (properties?["content"] as? [String: Any])?["content"] as? String ?? ""
-                let publishedTime = properties?["publishedTime"] as? String ?? ""
-                let toolbarState = properties?["toolbarState"] as? [String: Any]
-                let likeCount = toolbarState?["likeCountNotliked"] as? String ?? ""
-                let isLiked = (toolbarState?["likeState"] as? String) == "LIKE_STATE_LIKED"
-                comments.append(
-                    Comment(
-                        id: id,
-                        author: authorName,
-                        authorAvatarURL: avatarURL,
-                        text: text,
-                        likeCount: likeCount,
-                        publishedTime: publishedTime,
-                        isLiked: isLiked
-                    ))
-            }
-            if !comments.isEmpty {
-                tubeLog.notice("parseComments: entity format → \(comments.count, privacy: .public) comments")
-                return comments
-            }
+    /// Parses a comments or replies continuation `/next` response.
+    /// The item list (`onResponseReceivedEndpoints[]` reload/append `continuationItems`)
+    /// gives the order, each thread's replies token and the next-page token. The text,
+    /// author and counts live in `frameworkUpdates.entityBatchUpdate.mutations[]`
+    /// as `commentEntityPayload`, matched by `commentId`.
+    func parseComments(from json: [String: Any]) -> CommentsPage {
+        // Thread items nest it twice (`commentViewModel.commentViewModel`), reply items once.
+        func commentId(_ obj: Any?) -> String? {
+            ((obj as? [String: Any])?["commentViewModel"] as? [String: Any])?["commentId"] as? String
+        }
+        // Infinite-scroll items carry `continuationEndpoint`; "Show more replies" a button.
+        func token(_ obj: Any?) -> String? {
+            guard let item = obj as? [String: Any] else { return nil }
+            let command =
+                (item["continuationEndpoint"] as? [String: Any])
+                ?? (((item["button"] as? [String: Any])?["buttonRenderer"] as? [String: Any])?["command"]
+                    as? [String: Any])
+            return (command?["continuationCommand"] as? [String: Any])?["token"] as? String
         }
 
-        // Legacy format: commentRenderer nested in the response tree.
-        func walk(_ obj: Any, depth: Int = 0) {
-            guard depth < 50 else { return }
-            if let dict = obj as? [String: Any] {
-                if let cr = dict["commentRenderer"] as? [String: Any] {
-                    let id = cr["commentId"] as? String ?? UUID().uuidString
-                    let author = (cr["authorText"] as? [String: Any]).flatMap { extractText($0) } ?? ""
-                    let avatarURL = ((cr["authorThumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]])?
-                        .last.flatMap { $0["url"] as? String }.flatMap { URL(string: $0) }
-                    let text = (cr["contentText"] as? [String: Any]).flatMap { extractText($0) } ?? ""
-                    let likeCount = (cr["voteCount"] as? [String: Any]).flatMap { extractText($0) } ?? ""
-                    let publishedTime = (cr["publishedTimeText"] as? [String: Any]).flatMap { extractText($0) } ?? ""
-                    let isLiked = cr["isLiked"] as? Bool ?? false
-                    comments.append(
-                        Comment(
-                            id: id,
-                            author: author,
-                            authorAvatarURL: avatarURL,
-                            text: text,
-                            likeCount: likeCount,
-                            publishedTime: publishedTime,
-                            isLiked: isLiked
-                        ))
-                    return
+        var order: [String] = []
+        var repliesTokens: [String: String] = [:]
+        var nextToken: String?
+        for endpoint in json["onResponseReceivedEndpoints"] as? [[String: Any]] ?? [] {
+            let action =
+                (endpoint["reloadContinuationItemsCommand"] ?? endpoint["appendContinuationItemsAction"])
+                as? [String: Any]
+            for item in action?["continuationItems"] as? [[String: Any]] ?? [] {
+                if let thread = item["commentThreadRenderer"] as? [String: Any] {
+                    guard let id = commentId(thread["commentViewModel"]) else { continue }
+                    order.append(id)
+                    let replies =
+                        (thread["replies"] as? [String: Any])?["commentRepliesRenderer"] as? [String: Any]
+                    let first = (replies?["contents"] as? [[String: Any]])?.first
+                    repliesTokens[id] = token(first?["continuationItemRenderer"])
+                } else if let id = commentId(item) {
+                    order.append(id)
+                } else if let next = token(item["continuationItemRenderer"]) {
+                    nextToken = next
                 }
-                for v in dict.values { walk(v, depth: depth + 1) }
-            } else if let arr = obj as? [Any] {
-                for item in arr { walk(item, depth: depth + 1) }
             }
         }
-        walk(json)
-        if !comments.isEmpty {
-            tubeLog.notice(
-                "parseComments: legacy commentRenderer format → \(comments.count, privacy: .public) comments")
-        } else {
-            let topKeys = Array(json.keys.prefix(6))
-            tubeLog.notice("parseComments: 0 comments — top-level keys: \(topKeys, privacy: .public)")
+
+        let mutations =
+            ((json["frameworkUpdates"] as? [String: Any])?["entityBatchUpdate"] as? [String: Any])?["mutations"]
+            as? [[String: Any]] ?? []
+        let payloads = mutations.compactMap { $0["payload"] as? [String: Any] }
+        // The like state is its own entity, keyed by the comment's `toolbarStateKey`.
+        let likedKeys = Set(
+            payloads.compactMap { payload -> String? in
+                let state = payload["engagementToolbarStateEntityPayload"] as? [String: Any]
+                return state?["likeState"] as? String == "TOOLBAR_LIKE_STATE_LIKED" ? state?["key"] as? String : nil
+            })
+        var byId: [String: Comment] = [:]
+        for payload in payloads {
+            guard let cep = payload["commentEntityPayload"] as? [String: Any],
+                let properties = cep["properties"] as? [String: Any],
+                let id = properties["commentId"] as? String
+            else { continue }
+            let author = cep["author"] as? [String: Any]
+            let toolbar = cep["toolbar"] as? [String: Any]
+            let isLiked = (properties["toolbarStateKey"] as? String).map(likedKeys.contains) ?? false
+            byId[id] = Comment(
+                id: id,
+                author: author?["displayName"] as? String ?? "",
+                authorAvatarURL: (author?["avatarThumbnailUrl"] as? String).flatMap { URL(string: $0) },
+                text: (properties["content"] as? [String: Any])?["content"] as? String ?? "",
+                likeCount: toolbar?[isLiked ? "likeCountLiked" : "likeCountNotliked"] as? String ?? "",
+                publishedTime: properties["publishedTime"] as? String ?? "",
+                isLiked: isLiked,
+                replyCount: toolbar?["replyCount"] as? String ?? "",
+                repliesToken: repliesTokens[id]
+            )
         }
-        return comments
+        let comments = order.compactMap { byId[$0] }
+        tubeLog.notice(
+            "parseComments → \(comments.count, privacy: .public) comments, next=\(nextToken != nil, privacy: .public)")
+        return CommentsPage(comments: comments, nextToken: nextToken)
     }
 
     // MARK: - Private: parseVideoRenderer passthrough

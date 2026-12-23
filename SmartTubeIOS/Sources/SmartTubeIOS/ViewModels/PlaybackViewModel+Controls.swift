@@ -11,6 +11,7 @@ extension PlaybackViewModel {
 
     public func togglePlayPause() {
         if videoEnded {
+            cancelAutoplayCountdown()
             videoEnded = false
             seek(to: 0)
             player.rate = Float(settings.playbackSpeed)
@@ -89,7 +90,9 @@ extension PlaybackViewModel {
     }
 
     public func seekRelative(seconds: TimeInterval) {
-        seek(to: max(0, currentTime + seconds))
+        var target = max(0, currentTime + seconds)
+        if let liveWindow { target = min(max(target, liveWindow.lowerBound), liveWindow.upperBound) }
+        seek(to: target)
         showControls()
     }
 

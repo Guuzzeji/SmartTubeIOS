@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - AppSettings
 
 /// Persisted app-wide preferences (mirrors Android `PlayerData`, `MainUIData`, `GeneralData`, etc.).
-public struct AppSettings: Codable {
+public struct AppSettings: Codable, Equatable {
     // MARK: Player
     public var preferredQuality: VideoQuality
     /// Quality cap on an expensive or constrained network (cellular, Low Data Mode).
@@ -12,6 +12,8 @@ public struct AppSettings: Codable {
     public var cellularQuality: VideoQuality
     public var playbackSpeed: Double
     public var autoplayEnabled: Bool
+    /// Seconds the end-of-video countdown waits before autoplay moves on; 0 moves on at once.
+    public var autoplayDelay: Int
     public var subtitlesLanguage: String?
     public var backgroundPlaybackEnabled: Bool
     /// When `true`, the player automatically rotates to landscape when a video starts on iPhone.
@@ -248,7 +250,8 @@ public struct AppSettings: Codable {
         preferredQuality = .auto
         cellularQuality = .q480
         playbackSpeed = 1.0
-        autoplayEnabled = false
+        autoplayEnabled = true
+        autoplayDelay = 5
         subtitlesLanguage = nil
         backgroundPlaybackEnabled = true
         landscapeAlwaysPlay = false
@@ -331,6 +334,7 @@ extension AppSettings {
         case cellularQuality
         case playbackSpeed
         case autoplayEnabled
+        case autoplayDelay
         case subtitlesLanguage
         case backgroundPlaybackEnabled
         case landscapeAlwaysPlay
@@ -380,6 +384,7 @@ extension AppSettings {
         cellularQuality = c.safeDecode(VideoQuality.self, forKey: .cellularQuality, default: d.cellularQuality)
         playbackSpeed = c.safeDecode(Double.self, forKey: .playbackSpeed, default: d.playbackSpeed)
         autoplayEnabled = c.safeDecode(Bool.self, forKey: .autoplayEnabled, default: d.autoplayEnabled)
+        autoplayDelay = c.safeDecode(Int.self, forKey: .autoplayDelay, default: d.autoplayDelay)
         subtitlesLanguage = c.safeDecode(String?.self, forKey: .subtitlesLanguage, default: d.subtitlesLanguage)
         backgroundPlaybackEnabled = c.safeDecode(
             Bool.self, forKey: .backgroundPlaybackEnabled, default: d.backgroundPlaybackEnabled)

@@ -31,10 +31,10 @@ final class ClassicShellSmokeUITests: XCTestCase {
 
     func testEachTabShowsItsRootScreen() {
         let roots: [(tab: String, root: XCUIElement)] = [
-            ("tab.popular", app.descendants(matching: .any)["popular.picker"]),
+            ("tab.popular", app.descendants(matching: .any)["popular.pager"]),
             ("tab.subscriptions", app.navigationBars["Subscriptions"]),
             ("tab.account", app.descendants(matching: .any)["account.list"]),
-            ("tab.search", app.searchFields.firstMatch),
+            ("tab.search", app.textFields["search.field"]),
             ("tab.featured", app.navigationBars["Featured"]),
         ]
         for (tab, root) in roots {

@@ -43,6 +43,7 @@ enum AppSymbol {
 
     // MARK: - Navigation / chevrons
     static let chevronLeft = "chevron.left"
+    static let chevronUp = "chevron.up"
     static let chevronDown = "chevron.down"
     static let chevronRight = "chevron.right"
 
@@ -50,11 +51,14 @@ enum AppSymbol {
     static let play = "play.fill"
     static let pause = "pause.fill"
     static let replay = "arrow.counterclockwise"
+    static let previousVideo = "backward.end.fill"
+    static let nextVideo = "forward.end.fill"
     static let pipEnter = "pip.enter"
     static let pipExit = "pip.exit"
     static let captions = "captions.bubble"
     static let captionsOn = "captions.bubble.fill"
     static let playbackOptions = "slider.horizontal.3"
+    static let chapters = "list.bullet"
     static let more = "ellipsis"
     static let enterFullScreen = "arrow.up.left.and.arrow.down.right"
     static let exitFullScreen = "arrow.down.right.and.arrow.up.left"
@@ -67,11 +71,6 @@ enum AppSymbol {
     static let audioTrack = "waveform"
     static let sleepTimer = "moon.zzz"
 
-    /// "gobackward.10" / "goforward.10" — SF Symbols ships these for 5, 10, 15, 30, 45, 60, 75, 90.
-    static func seek(seconds: Int) -> String {
-        seconds < 0 ? "gobackward.\(-seconds)" : "goforward.\(seconds)"
-    }
-
     // MARK: - Actions
     static let checkmark = "checkmark"
     static let plus = "plus"
@@ -82,6 +81,7 @@ enum AppSymbol {
     static let fillQuery = "arrow.up.left"
     static let openExternal = "arrow.up.right"
     static let share = "square.and.arrow.up"
+    static let comments = "bubble.left.and.bubble.right"
     static let watchLater = "clock"
     static let addToPlaylist = "text.badge.plus"
     static let favorite = "star"
@@ -114,4 +114,6 @@ enum AppMotion {
     static let standard = Animation.easeOut(duration: 0.2)
     /// Physical moves the finger drives (the mini player snapping to a corner).
     static let snap = Animation.spring(response: 0.35, dampingFraction: 0.85)
+    /// Loaded content dissolving in over its skeleton (thumbnails, feeds, Up next).
+    static let reveal = Animation.smooth(duration: 0.6)
 }

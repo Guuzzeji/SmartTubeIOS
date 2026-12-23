@@ -15,9 +15,10 @@ extension Notification.Name {
 // MARK: - VideoRow
 //
 // The one video item used everywhere, in two styles:
-// - `.card` (feeds, search, Up next): an edge-to-edge 16:9 thumbnail, then the channel
-//   avatar, a two-line title and "channel · 1.2M views · 3 days ago", with a ⋯ menu.
-// - `.row` (library lists): a 120pt thumbnail next to the title and metadata.
+// - `.card` (feeds, search, Up next): an inset, well-rounded 16:9 thumbnail (App Store
+//   style), then the channel avatar, a two-line title and "channel · 1.2M views ·
+//   3 days ago", with a ⋯ menu.
+// - `.row` (library lists): a 140pt thumbnail next to the title and metadata.
 // Tapping plays the video through PlayerRouter (or `onTap` when the caller owns
 // playback, e.g. Up next); the menu and context menu carry the secondary actions.
 
@@ -84,9 +85,8 @@ struct VideoRow: View {
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         case .card:
             VStack(alignment: .leading, spacing: 12) {
-                // Full bleed: the thumbnail spans the screen edge to edge.
                 Button(action: play) {
-                    VideoThumbnail(video: video, progress: progress, cornerRadius: 0)
+                    VideoThumbnail(video: video, progress: progress, cornerRadius: VideoThumbnail.cardCornerRadius)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(VideoRowLabel.accessibilityText(for: video))
@@ -134,8 +134,8 @@ struct VideoRow: View {
                     .tint(.secondary)
                     .accessibilityLabel("More actions")
                 }
-                .padding(.horizontal, 16)
             }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -232,7 +232,7 @@ struct VideoRowLabel: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VideoThumbnail(video: video, progress: progress, cornerRadius: 8)
+            VideoThumbnail(video: video, progress: progress, cornerRadius: 12)
                 .frame(width: 140)
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.displayTitle(for: video, settings: store.settings))
@@ -271,6 +271,9 @@ struct VideoRowLabel: View {
 /// 16:9 thumbnail with the duration (or Live) badge and the watched-progress bar.
 /// Fills the width it is given.
 struct VideoThumbnail: View {
+    /// Card thumbnails: inset 16 pt from the screen edge with this radius, like App Store cards.
+    static let cardCornerRadius: CGFloat = 20
+
     let video: Video
     var progress: Double? = nil
     var cornerRadius: CGFloat = 12
@@ -297,7 +300,10 @@ struct VideoThumbnail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(alignment: .bottomTrailing) { badge.padding(cornerRadius == 0 || cornerRadius > 8 ? 8 : 4) }
+            // Lifts the image off the background, like App Store artwork.
+            .shadow(color: .black.opacity(0.14), radius: cornerRadius / 2, y: cornerRadius / 5)
+            // Keeps the badge clear of the rounded corner.
+            .overlay(alignment: .bottomTrailing) { badge.padding(cornerRadius / 2) }
             .accessibilityHidden(true)
     }
 
@@ -310,7 +316,7 @@ struct VideoThumbnail: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
     }
 

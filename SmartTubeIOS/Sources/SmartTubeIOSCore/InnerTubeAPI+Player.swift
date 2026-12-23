@@ -634,7 +634,12 @@ extension InnerTubeAPI {
         let description = videoDetails?["shortDescription"] as? String
         let durationStr = videoDetails?["lengthSeconds"] as? String
         let duration = durationStr.flatMap { Double($0) }
-        let isLive = videoDetails?["isLiveContent"] as? Bool ?? false
+        // `isLiveContent` is also true for replays of past streams; `isLive` only while
+        // the stream is on air. Some clients omit `isLive`, so a live-content video
+        // without a length counts as live too.
+        let isLive =
+            videoDetails?["isLive"] as? Bool
+            ?? ((videoDetails?["isLiveContent"] as? Bool ?? false) && (duration ?? 0) == 0)
         let viewCount = (videoDetails?["viewCount"] as? String).flatMap { Int($0) }
         let thumbURL = ((videoDetails?["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]])?
             .last.flatMap { $0["url"] as? String }.flatMap { URL(string: $0) }

@@ -73,8 +73,18 @@ public final class PlaybackViewModel {
         }
     }
     public internal(set) var videoEnded: Bool = false
+    /// Seconds left before autoplay moves on, while the end-of-video countdown runs.
+    public internal(set) var autoplayCountdown: Int?
+    /// Set by the watch page while the description or comments are open; the countdown
+    /// waits until they close.
+    public var isAutoplayHeld = false
+    @ObservationIgnored var autoplayCountdownTask: Task<Void, Never>?
     public internal(set) var currentTime: TimeInterval = 0
     public internal(set) var duration: TimeInterval = 0
+    /// Live streams only: the seekable (DVR) window, refreshed with `currentTime`.
+    public internal(set) var liveWindow: ClosedRange<TimeInterval>?
+    /// Keeps `liveWindow` moving while paused, when the periodic time observer is quiet.
+    @ObservationIgnored var liveWindowTask: Task<Void, Never>?
 
     // MARK: - Forwarding computed properties (views unchanged)
 
@@ -461,6 +471,7 @@ public final class PlaybackViewModel {
             playerLog.error("AVAudioSession category setup failed: \(error.localizedDescription)")
         }
         setupTimeObserver()
+        setupEndObserver()
         setupRateObserver()
         setupRemoteCommandCenter()
         setupAudioSessionObserver()

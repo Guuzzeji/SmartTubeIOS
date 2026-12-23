@@ -13,18 +13,14 @@ struct BrowseFeedList: View {
     var empty = FeedEmptyState.Content(title: "No videos yet", text: "", symbol: AppSymbol.playRectangle)
     /// Adds a Search button to the empty state (Subscriptions).
     var showsSearchShortcut = false
-    /// Tab roots (Featured, Subscriptions): the title sits at the leading edge of a
-    /// compact, always-visible bar, which also gives the native scroll-edge fade. (A
-    /// bar toggled on scroll changed the safe area mid-scroll and made the feed jump;
-    /// a large title left a tall empty band above the feed.)
-    var header: String? = nil
 
     var body: some View {
         let videos = vm.videoGroups.flattenedUniqueVideos
-        Group {
+        // A real container, not Group, so the swap below animates as one.
+        ZStack {
             if videos.isEmpty {
                 if vm.isLoading {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VideoFeedSkeleton()
                 } else {
                     FeedEmptyState(
                         content: vm.error == nil ? empty : .loadFailed,
@@ -32,7 +28,7 @@ struct BrowseFeedList: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 28) {
+                    LazyVStack(alignment: .leading, spacing: 32) {
                         ForEach(videos) { video in
                             item(video)
                                 .onAppear {
@@ -40,32 +36,22 @@ struct BrowseFeedList: View {
                                 }
                         }
                         if vm.isLoading {
-                            ProgressView().frame(maxWidth: .infinity)
+                            VideoCardSkeleton().shimmer()
                         }
                     }
-                    // Cards are full bleed; playlist rows pad themselves.
+                    // Cards and playlist rows pad themselves.
                     .padding(.top, 8)
                     .padding(.bottom, 24)
+                    // Each new page dissolves in as the paging skeleton goes.
+                    .animation(AppMotion.reveal, value: videos.count)
                 }
                 .accessibilityIdentifier(accessibilityID)
+                .transition(.blurReplace)
             }
         }
+        // The first page dissolves in over the skeleton.
+        .animation(AppMotion.reveal, value: videos.isEmpty)
         .refreshable { vm.loadContent(refresh: true, source: "pullToRefresh") }
-        .toolbar {
-            if let header {
-                ToolbarItem(placement: .topBarLeading) {
-                    // Large-title size, like Account and Search, inside the compact bar.
-                    Text(header)
-                        .font(.largeTitle.bold())
-                        .fixedSize()
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .sharedBackgroundVisibility(.hidden)
-                // Hides the centered inline title; navigationTitle still names the back button.
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-            }
-        }
-        .navigationBarTitleDisplayMode(header == nil ? .automatic : .inline)
     }
 
     @ViewBuilder private func item(_ video: Video) -> some View {
@@ -77,6 +63,73 @@ struct BrowseFeedList: View {
             .padding(.horizontal, 16)
         } else {
             VideoRow(video: video, style: .card)
+        }
+    }
+}
+
+// MARK: - tabRootHeader
+
+extension View {
+    /// Tab roots (Featured, Popular, Subscriptions): native large title in the bar's own
+    /// row (no empty band above it) and the account button top-right. The title scrolls
+    /// away with the feed and the bar turns to glass with the scroll-edge fade. (A bar
+    /// toggled on scroll changed the safe area mid-scroll and made the feed jump; a fixed
+    /// toolbar title had no scroll-edge fade, so cards ran under the text.) nil: no-op.
+    func tabRootHeader(_ title: String?) -> some View {
+        modifier(TabRootHeader(title: title))
+    }
+}
+
+private struct TabRootHeader: ViewModifier {
+    let title: String?
+
+    func body(content: Content) -> some View {
+        if let title {
+            content
+                .navigationTitle(title)
+                .toolbarTitleDisplayMode(.inlineLarge)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { AccountToolbarButton() }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - AccountToolbarButton
+
+/// The signed-in account's avatar in the top-right of every tab root. Tap: switch
+/// account or channel; signed out, sign in.
+struct AccountToolbarButton: View {
+    @Environment(AuthService.self) private var auth
+    @State private var showSheet = false
+
+    var body: some View {
+        Button {
+            showSheet = true
+        } label: {
+            if auth.isSignedIn {
+                AvatarImage(url: auth.accountAvatarURL, name: auth.accountName, size: 30)
+            } else {
+                Image(systemName: AppSymbol.account)
+            }
+        }
+        .accessibilityLabel(auth.accountName ?? "Sign in")
+        .accessibilityIdentifier(AccessibilityID.Feed.accountButton)
+        .sheet(isPresented: $showSheet) {
+            if auth.isSignedIn {
+                NavigationStack {
+                    AccountSwitcherView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showSheet = false }
+                            }
+                        }
+                }
+            } else {
+                SignInView()
+            }
         }
     }
 }

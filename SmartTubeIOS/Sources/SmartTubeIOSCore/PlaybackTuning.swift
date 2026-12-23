@@ -15,4 +15,7 @@ public enum PlaybackTuning {
     public static let prefetchedStreamTTL: TimeInterval = 30 * 60
     /// At most this many prefetched streams are held at once ("the first few visible videos").
     public static let streamPrefetchLimit = 4
+    /// A live stream within this many seconds of the seekable end counts as live (no
+    /// forward seek, red Live badge). AVPlayer holds a few segments back from the end.
+    public static let liveEdgeTolerance: TimeInterval = 10
 }

@@ -25,13 +25,14 @@ struct ThumbnailFillView: View {
 
     var body: some View {
         GeometryReader { geo in
-            AsyncImage(url: activeURL) { phase in
+            AsyncImage(url: activeURL, transaction: Transaction(animation: AppMotion.reveal)) { phase in
                 switch phase {
                 case .success(let img):
                     img.resizable()
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
+                        .transition(.blurReplace)
                 case .failure:
                     let next = fallbackIndex < 0 ? 0 : fallbackIndex + 1
                     Color.secondary.opacity(0.15)
@@ -39,8 +40,7 @@ struct ThumbnailFillView: View {
                             if next < fallbackURLs.count { fallbackIndex = next }
                         }
                 default:
-                    Color.secondary.opacity(0.15)
-                        .overlay { ProgressView().tint(.white) }
+                    Color.secondary.opacity(0.15).shimmer()
                 }
             }
         }

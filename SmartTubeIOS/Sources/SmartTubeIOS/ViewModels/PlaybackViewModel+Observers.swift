@@ -27,11 +27,28 @@ extension PlaybackViewModel {
                 // or a stale value. currentTime is restored by qualityItemDidBecomeReady.
                 guard !self.isQualityChangePending else { return }
                 self.currentTime = seconds
+                if self.isLive { self.refreshLiveWindow() }
                 self.checkSponsorSkip(at: seconds)
                 self.updateCaptionCue(for: seconds)
                 if self.isPlaying, self.settings.historyState == .enabled, self.duration > 0 {
                     await self.tracker.checkpointIfDue(position: seconds, duration: self.duration)
                 }
+            }
+        }
+    }
+
+    /// One end observer for whichever item is current. Items are installed from many
+    /// load, fallback, audio-only and quality paths; per-item observers missed most of
+    /// them (the default VisionOS HLS path had none), so autoplay never fired.
+    func setupEndObserver() {
+        endObserverTask = Task { [weak self] in
+            let notifications = NotificationCenter.default.notifications(
+                named: AVPlayerItem.didPlayToEndTimeNotification)
+            for await note in notifications {
+                guard let self else { return }
+                guard (note.object as AnyObject?) === self.player.currentItem else { continue }
+                playerLog.notice("[end] didPlayToEnd id=\(self.currentVideo?.id ?? "nil")")
+                self.handlePlaybackEnd()
             }
         }
     }

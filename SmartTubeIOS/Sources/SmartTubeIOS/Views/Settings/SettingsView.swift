@@ -66,6 +66,13 @@ public struct SettingsView: View {
             }
             .accessibilityIdentifier("settings.cellularQualityPicker")
             Toggle("Autoplay next video", isOn: $store.settings.autoplayEnabled)
+            if store.settings.autoplayEnabled {
+                Picker("Wait before next video", selection: $store.settings.autoplayDelay) {
+                    Text("Don't wait").tag(0)
+                    ForEach([3, 5, 10, 15], id: \.self) { Text("\($0) seconds").tag($0) }
+                }
+                .accessibilityIdentifier("settings.autoplayDelayPicker")
+            }
             Toggle("Background play", isOn: $store.settings.backgroundPlaybackEnabled)
             Toggle("Picture in Picture", isOn: $store.settings.pipEnabled)
         }

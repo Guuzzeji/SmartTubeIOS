@@ -71,34 +71,36 @@ struct MainTabView: View {
             }
         )
         TabView(selection: $selectedTab) {
-            Tab("Featured", systemImage: AppSymbol.featured, value: AppTab.featured) {
-                stack(.featured) { FeaturedView() }
+            // No `.search` role: one pill when the bar minimizes, not a tab pill plus a
+            // search button. The search field sits under the Search title.
+            Tab("Search", systemImage: AppSymbol.search, value: AppTab.search) {
+                stack(.search) { SearchView() }
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.featured)
-            Tab("Popular", systemImage: AppSymbol.popular, value: AppTab.popular) {
-                stack(.popular) { PopularView(api: api) }
-            }
-            .accessibilityIdentifier(AccessibilityID.Tab.popular)
-            Tab("Subscriptions", systemImage: AppSymbol.subscriptions, value: AppTab.subscriptions) {
-                stack(.subscriptions) { SubscriptionsView() }
-            }
-            .accessibilityIdentifier(AccessibilityID.Tab.subscriptions)
+            .accessibilityIdentifier(AccessibilityID.Tab.search)
             Tab("Account", systemImage: AppSymbol.account, value: AppTab.account) {
                 stack(.account) { AccountView() }
             }
             .accessibilityIdentifier(AccessibilityID.Tab.account)
-            Tab("Search", systemImage: AppSymbol.search, value: AppTab.search, role: .search) {
-                stack(.search) { SearchView() }
+            Tab("Subscriptions", systemImage: AppSymbol.subscriptions, value: AppTab.subscriptions) {
+                stack(.subscriptions) { SubscriptionsView() }
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.search)
+            .accessibilityIdentifier(AccessibilityID.Tab.subscriptions)
+            Tab("Popular", systemImage: AppSymbol.popular, value: AppTab.popular) {
+                stack(.popular) { PopularView(api: api) }
+            }
+            .accessibilityIdentifier(AccessibilityID.Tab.popular)
+            Tab("Featured", systemImage: AppSymbol.featured, value: AppTab.featured) {
+                stack(.featured) { FeaturedView() }
+            }
+            .accessibilityIdentifier(AccessibilityID.Tab.featured)
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .overlay {
-            if playerState.presentation == .miniPlayer {
-                MiniPlayerView()
-            }
-        }
-        .animation(AppMotion.standard, value: playerState.presentation == .miniPlayer)
+        // ponytail: the minimized bar pins to the leading edge with no API to move it;
+        // mirroring the TabView puts it bottom-right for the thumb. Tabs are declared
+        // in reverse so they still read left to right, and each tab's content and the
+        // accessory reset to left-to-right. Drop this when SwiftUI exposes alignment.
+        .environment(\.layoutDirection, .rightToLeft)
+        .overlay { MiniPlayerView() }
         .modifier(MiniPlayerAccessory())
         .environment(searchVM)
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSearch)) { _ in
@@ -168,6 +170,8 @@ struct MainTabView: View {
                     PlaylistView(playlistId: $0.playlistId, playlistTitle: $0.title, api: api)
                 }
         }
+        // Undo the TabView's mirroring (see body) for the stack and its navigation bar.
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -193,7 +197,7 @@ private struct MiniPlayerAccessory: ViewModifier {
 
     @ViewBuilder private var bar: some View {
         if tosState.presentation == .miniPlayer {
-            TOSMiniPlayerView()
+            TOSMiniPlayerView().environment(\.layoutDirection, .leftToRight)
         }
     }
 }

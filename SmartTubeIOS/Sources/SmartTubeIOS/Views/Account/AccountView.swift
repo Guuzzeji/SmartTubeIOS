@@ -43,6 +43,7 @@ struct AccountView: View {
         .tint(.primary)
         .accessibilityIdentifier(AccessibilityID.Account.list)
         .navigationTitle("Account")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Destination.settings) {

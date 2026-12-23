@@ -29,7 +29,7 @@ public struct NextInfo: Sendable, Codable {
 
 // MARK: - Comment
 
-/// A single top-level YouTube comment returned by the `/next` continuation endpoint.
+/// A YouTube comment (top-level or reply) returned by the `/next` continuation endpoint.
 public struct Comment: Sendable, Identifiable {
     public let id: String
     public let author: String
@@ -38,6 +38,17 @@ public struct Comment: Sendable, Identifiable {
     public let likeCount: String
     public let publishedTime: String
     public let isLiked: Bool
+    /// "793", "1.2K"; empty without replies.
+    public let replyCount: String
+    /// Continuation for the first page of replies; nil without replies.
+    public let repliesToken: String?
+}
+
+/// One page of comments or replies, in display order.
+public struct CommentsPage: Sendable {
+    public let comments: [Comment]
+    /// Continuation for the next page; nil on the last page.
+    public let nextToken: String?
 }
 
 // MARK: - EndCard

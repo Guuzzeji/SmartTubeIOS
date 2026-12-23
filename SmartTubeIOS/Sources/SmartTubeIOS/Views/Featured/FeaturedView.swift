@@ -11,8 +11,8 @@ struct FeaturedView: View {
     @Environment(BrowseViewModel.self) private var vm
 
     var body: some View {
-        BrowseFeedList(vm: vm, accessibilityID: AccessibilityID.Feed.featured, header: "Featured")
-            .navigationTitle("Featured")
+        BrowseFeedList(vm: vm, accessibilityID: AccessibilityID.Feed.featured)
+            .tabRootHeader("Featured")
             .task {
                 if vm.videoGroups.isEmpty, !vm.isLoading { vm.loadContent(source: "featured") }
             }

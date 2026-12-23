@@ -30,6 +30,7 @@ struct PlaybackEndAutoplayTests {
         vm.settings.queueShuffleEnabled = false
         vm.settings.shuffleEnabled = false
         vm.settings.autoplayEnabled = true
+        vm.settings.autoplayDelay = 0
 
         // currentVideo is the single queue item at index 0, tagged with playlistId/playlistIndex
         vm.currentVideo = await CurrentQueueStore.shared.videoAt(index: 0)
@@ -68,6 +69,7 @@ struct PlaybackEndAutoplayTests {
         vm.settings.queueShuffleEnabled = false
         vm.settings.shuffleEnabled = false
         vm.settings.autoplayEnabled = false
+        vm.settings.autoplayDelay = 0
 
         vm.currentVideo = await CurrentQueueStore.shared.videoAt(index: 0)
         vm.relatedVideos = []
@@ -84,5 +86,45 @@ struct PlaybackEndAutoplayTests {
         }
 
         #expect(ended, "videoEnded should become true when the queue is exhausted and there is nothing to autoplay")
+    }
+
+    @Test("Autoplay delay → countdown starts, the next video waits, Cancel stays on the ended video")
+    func autoplayDelayStartsCountdown() {
+        let vm = PlaybackViewModel()
+        vm.settings.loopEnabled = false
+        vm.settings.shuffleEnabled = false
+        vm.settings.autoplayEnabled = true
+        vm.settings.autoplayDelay = 5
+        vm.currentVideo = Video(id: "current", title: "Current", channelTitle: "Ch")
+        vm.relatedVideos = [Video(id: "next", title: "Next", channelTitle: "Ch")]
+
+        vm.handlePlaybackEnd()
+
+        #expect(vm.autoplayCountdown == 5)
+        #expect(vm.videoEnded)
+        #expect(vm.currentVideo?.id == "current")
+
+        vm.cancelAutoplayCountdown()
+
+        #expect(vm.autoplayCountdown == nil)
+        #expect(vm.videoEnded)
+        #expect(vm.currentVideo?.id == "current")
+    }
+
+    @Test("Play now during the countdown loads the next video")
+    func playNowSkipsCountdown() {
+        let vm = PlaybackViewModel()
+        vm.settings.loopEnabled = false
+        vm.settings.shuffleEnabled = false
+        vm.settings.autoplayEnabled = true
+        vm.settings.autoplayDelay = 5
+        vm.currentVideo = Video(id: "current", title: "Current", channelTitle: "Ch")
+        vm.relatedVideos = [Video(id: "next", title: "Next", channelTitle: "Ch")]
+
+        vm.handlePlaybackEnd()
+        vm.playNextNow()
+
+        #expect(vm.autoplayCountdown == nil)
+        #expect(vm.currentVideo?.id == "next")
     }
 }

@@ -19,6 +19,9 @@ struct PlayerControlsOverlay: View {
     let pipController: AVPictureInPictureController?
     let isPiPActive: Bool
     @Binding var isLandscapeLocked: Bool
+    /// Double-tap on the scrim, x from 0 to 1: seeks at the edges (the same handler as
+    /// with the controls hidden).
+    let onDoubleTap: (CGFloat) -> Void
     @Environment(PlayerStateStore.self) private var playerState
     var vm: PlaybackViewModel { playerState.vm }
     @Environment(SettingsStore.self) var store
@@ -27,11 +30,18 @@ struct PlayerControlsOverlay: View {
 
     private var isFullScreen: Bool { verticalSizeClass == .compact }
 
+    /// Clear glass tinted black: dark on every frame. Regular glass flips to its light
+    /// look on bright video, and untinted clear glass takes on the frame's colors.
+    static let glass = Glass.clear.tint(.black.opacity(0.55)).interactive()
+
     var body: some View {
         ZStack {
             // Flat scrim (no gradient) so white glyphs stay legible; tapping it hides the controls.
             Color.black.opacity(0.3)
                 .contentShape(Rectangle())
+                .onTapGesture(count: 2) { location in
+                    onDoubleTap(location.x / max(size.width, 1))
+                }
                 .onTapGesture {
                     controlsLog.notice("[controls] scrim tap — controlsVisible=\(vm.controlsVisible)")
                     vm.toggleControls()
@@ -77,11 +87,11 @@ struct PlayerControlsOverlay: View {
                     }
                     moreMenu
                 }
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(Self.glass, in: .capsule)
             }
             AirPlayRoutePickerView()
                 .frame(width: 40, height: 40)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffect(Self.glass, in: .circle)
                 .accessibilityLabel("AirPlay")
             Button {
                 isLandscapeLocked.toggle()
@@ -113,10 +123,20 @@ struct PlayerControlsOverlay: View {
     // MARK: - Middle: back, play/pause, forward
 
     private var transport: some View {
-        HStack(spacing: 32) {
-            seekButton(seconds: -store.settings.seekBackSeconds)
+        HStack(spacing: 20) {
+            // No going back to the previous video from a live stream.
+            if !vm.isLive {
+                videoSkipButton(
+                    AppSymbol.previousVideo, label: "Previous video", isEnabled: vm.hasPrevious,
+                    id: "player.previousVideoButton"
+                ) { vm.playPrevious() }
+            }
+            // Seeking is a double-tap on the player's edges; VoiceOver gets it as actions
+            // on play/pause.
             playPauseButton
-            seekButton(seconds: store.settings.seekForwardSeconds)
+            videoSkipButton(
+                AppSymbol.nextVideo, label: "Next video", isEnabled: vm.hasNext, id: "player.nextVideoButton"
+            ) { vm.playNext() }
         }
         .buttonStyle(.plain)
         .disabled(vm.isLoading)
@@ -127,16 +147,45 @@ struct PlayerControlsOverlay: View {
 
     private var bottomBar: some View {
         HStack(spacing: 4) {
-            Text(formatDuration(vm.currentTime))
-                .accessibilityIdentifier("player.currentTimeLabel")
-            progressBar
-            Text(formatDuration(vm.duration))
-                .accessibilityIdentifier("player.durationLabel")
+            if vm.isLive {
+                // Behind the live edge the left label counts how far; there is no total.
+                if !vm.isAtLiveEdge {
+                    Text("-" + formatDuration(vm.secondsBehindLive))
+                }
+                if vm.liveWindow != nil { progressBar } else { Spacer(minLength: 0) }
+                liveButton
+            } else {
+                Text(formatDuration(vm.currentTime))
+                    .accessibilityIdentifier("player.currentTimeLabel")
+                progressBar
+                Text(formatDuration(vm.duration))
+                    .accessibilityIdentifier("player.durationLabel")
+            }
         }
         .font(.caption.weight(.medium).monospacedDigit())
         // The side times step aside while scrubbing; the scrub time shows in the middle.
         .foregroundStyle(.white.opacity(vm.isScrubbing ? 0 : 1))
         .animation(AppMotion.standard, value: vm.isScrubbing)
+    }
+
+    /// Red dot at the live edge; behind it, a grey dot, and a tap jumps back to live.
+    private var liveButton: some View {
+        Button {
+            vm.goLive()
+        } label: {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(vm.isAtLiveEdge ? Color.red : Color.white.opacity(0.5))
+                    .frame(width: 8, height: 8)
+                Text("Live")
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(vm.isAtLiveEdge ? "Live" : "Go to live")
+        .accessibilityIdentifier(AccessibilityID.Player.liveButton)
     }
 
     private var captionsMenu: some View {
@@ -188,7 +237,7 @@ struct PlayerControlsOverlay: View {
     }
 
     private func glassIcon(_ symbol: String) -> some View {
-        icon(symbol).glassEffect(.regular.interactive(), in: .circle)
+        icon(symbol).glassEffect(Self.glass, in: .circle)
     }
 }
 
@@ -205,25 +254,37 @@ extension PlayerControlsOverlay {
             Image(systemName: vm.videoEnded ? AppSymbol.replay : (vm.isPlaying ? AppSymbol.pause : AppSymbol.play))
                 .font(.title.weight(.medium))
                 .frame(width: 64, height: 64)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffect(Self.glass, in: .circle)
+                .contentShape(.circle)
         }
         .accessibilityLabel(vm.videoEnded ? "Replay" : (vm.isPlaying ? "Pause" : "Play"))
+        .accessibilityAction(named: "Back \(store.settings.seekBackSeconds) seconds") {
+            vm.seekRelative(seconds: -Double(store.settings.seekBackSeconds))
+        }
+        .accessibilityAction(named: "Forward \(store.settings.seekForwardSeconds) seconds") {
+            vm.seekRelative(seconds: Double(store.settings.seekForwardSeconds))
+        }
         .accessibilityIdentifier("player.playPauseButton")
     }
 
-    // MARK: - Seek buttons
+    // MARK: - Previous / next video
 
-    func seekButton(seconds: Int) -> some View {
-        Button {
-            vm.seekRelative(seconds: TimeInterval(seconds))
-        } label: {
-            Image(systemName: AppSymbol.seek(seconds: seconds))
-                .font(.title3.weight(.medium))
-                .frame(width: 48, height: 48)
-                .glassEffect(.regular.interactive(), in: .circle)
+    /// Smaller than the seek buttons, at the ends of the row; dimmed when there's nowhere to go.
+    func videoSkipButton(
+        _ symbol: String, label: String, isEnabled: Bool, id: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.callout.weight(.medium))
+                .frame(width: 40, height: 40)
+                .glassEffect(Self.glass, in: .circle)
+                // Glass isn't hit-testable; without this only the glyph took taps.
+                .contentShape(.circle)
         }
-        .accessibilityLabel(seconds < 0 ? "Back \(-seconds) seconds" : "Forward \(seconds) seconds")
-        .accessibilityIdentifier(seconds < 0 ? "player.seekBackButton" : "player.seekForwardButton")
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     // MARK: - Progress bar
@@ -238,7 +299,10 @@ extension PlayerControlsOverlay {
             let hPad = Self.trackInset
             let trackW = max(geo.size.width - hPad * 2, 1)
             let time = vm.isScrubbing ? vm.scrubTime : vm.currentTime
-            let progress = vm.duration > 0 ? CGFloat(time / vm.duration) : 0
+            // Live streams scrub across the DVR window; videos from 0 to the duration.
+            let range = vm.liveWindow ?? 0...max(vm.duration, 0)
+            let span = range.upperBound - range.lowerBound
+            let progress = span > 0 ? CGFloat((time - range.lowerBound) / span) : 0
             let thumbX = hPad + trackW * min(max(progress, 0), 1)
 
             ZStack(alignment: .leading) {
@@ -264,7 +328,7 @@ extension PlayerControlsOverlay {
                     .onChanged { value in
                         let fraction = min(max((value.location.x - hPad) / trackW, 0), 1)
                         if !vm.isScrubbing { vm.beginScrubbing() }
-                        vm.updateScrub(to: Double(fraction) * vm.duration)
+                        vm.updateScrub(to: range.lowerBound + Double(fraction) * span)
                     }
                     .onEnded { _ in vm.commitScrub() }
             )
@@ -362,7 +426,7 @@ extension PlayerView {
                     Button("Skip \(seg.category.displayName)") {
                         vm.skipToastSegment()
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.glass(PlayerControlsOverlay.glass))
                     .padding()
                     .transition(.move(edge: .trailing))
                 }

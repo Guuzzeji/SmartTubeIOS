@@ -85,6 +85,30 @@ public struct BrowseSection: Identifiable, Hashable, Sendable {
             case .settings: return "Settings"
             }
         }
+
+        /// Searches that keep an endless feed going once its own pages run out, in order:
+        /// each takes over when the one before it runs out of pages. Empty: the feed is
+        /// finite and ends (Subscriptions, History, Watch Later, ...).
+        public var endlessSearchQueries: [String] {
+            switch self {
+            case .home, .recommended:
+                return ["popular", "trending", "viral videos", "most viewed", "new this week", "best of the year"]
+            case .music:
+                return ["music", "new music", "top songs", "music video", "live performance", "official audio"]
+            case .news:
+                return ["news today", "breaking news", "world news", "news live", "tech news", "business news"]
+            case .gaming:
+                return ["gaming", "gameplay", "game trailer", "speedrun", "lets play", "gaming news"]
+            case .live:
+                return ["live stream", "live now", "live music", "live gaming", "live news", "24/7 live"]
+            case .sports:
+                return [
+                    "sports", "sports highlights", "football highlights", "basketball highlights", "soccer goals",
+                    "tennis highlights",
+                ]
+            case .subscriptions, .history, .playlists, .channels, .watchLater, .settings: return []
+            }
+        }
     }
 
     public init(id: String, title: String, type: SectionType) {

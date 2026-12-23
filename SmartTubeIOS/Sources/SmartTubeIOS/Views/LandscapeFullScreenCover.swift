@@ -12,13 +12,11 @@ private let landscapeLog = Logger(subsystem: "com.void.smarttube.app", category:
 /// either pipeline without referencing the other's concrete type.
 ///
 /// `dismissPlayerAction` is set by LandscapePresenter's coordinator when this store's
-/// full-screen player is presented, and fired by minimize()/stop() to bypass the
-/// SwiftUI update-propagation pause that occurs when the presenting VC's view is
-/// removed from the window by UIKit's .fullScreen presentation style (so
-/// updateUIViewController never fires while the cover is on screen).
+/// full-screen player is presented, and fired by minimize()/stop() with `animated` so
+/// the cover is dismissed in the same run loop turn as the state change.
 @MainActor
 protocol FullScreenPlayerDismissible: AnyObject {
-    var dismissPlayerAction: (() -> Void)? { get set }
+    var dismissPlayerAction: ((Bool) -> Void)? { get set }
 }
 
 extension PlayerStateStore: FullScreenPlayerDismissible {}
@@ -136,13 +134,8 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
         Task { @MainActor in
             guard coordinator.presentationGeneration == capturedGen else { return }
             // Dismiss path: sync() doesn't use `root` when latestItem is nil — the dismiss
-            // is done via the stored hostedVC reference. Skip the window guard here because
-            // UIKit removes the presenting VC's view from the window during a .fullScreen
-            // presentation, making vc.view.window nil while the player is on screen.
+            // is done via the stored hostedVC reference.
             if coordinator.latestItem == nil {
-                landscapeLog.notice(
-                    "[LandscapePresenter] updateUIViewController — item nil, calling sync for dismiss (bypassing window guard)"
-                )
                 coordinator.sync(root: UIViewController())
                 return
             }
@@ -169,33 +162,30 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
         var capturedDismissStore: (any FullScreenPlayerDismissible)?
         var hostedVC: LandscapeAwareHostingController?
         var presentedID: AnyHashable?
-        var isTransitioning = false
+        /// A sync that arrives mid-transition is replayed when the transition ends, so a
+        /// tap during the previous cover's dismiss animation still opens the player.
+        var isTransitioning = false {
+            didSet {
+                guard !isTransitioning, let root = pendingRoot else { return }
+                pendingRoot = nil
+                sync(root: root)
+            }
+        }
+        private var pendingRoot: UIViewController?
         /// Incremented on dismiss; Tasks capture the value at creation and abort if it changed.
         var presentationGeneration = 0
-        /// After a dismiss, block re-presentations until this date. Prevents the
-        /// SwiftUI binding oscillation that occurs when playerIsActive toggles and
-        /// UIKit re-queries orientations, causing updateUIViewController(nil) followed
-        /// by updateUIViewController(video) within the same run-loop batch.
-        var suppressPresentUntil: Date = .distantPast
-        /// When the current player was presented. Used to ignore spurious nil updates
-        /// that arrive immediately after a present (while UIKit is settling).
-        var presentedAt: Date = .distantPast
 
         func sync(root: UIViewController) {
 
-            guard !isTransitioning else { return }
+            guard !isTransitioning else {
+                pendingRoot = root
+                return
+            }
 
             if let currentItem = latestItem {
                 // Already presenting this exact item — nothing to do.
                 guard presentedID != AnyHashable(currentItem.id) else { return }
                 guard let contentBuilder else { return }
-
-                // Suppress rapid re-presentation while SwiftUI/UIKit binding is settling
-                // after a dismiss (binding can oscillate between nil and video).
-                guard Date() >= suppressPresentUntil else {
-                    landscapeLog.notice("[LandscapePresenter] sync — suppressing present (within dismiss window)")
-                    return
-                }
 
                 isTransitioning = true
 
@@ -219,15 +209,17 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                     }
 
                     let hc = LandscapeAwareHostingController(rootView: contentBuilder(currentItem))
-                    hc.modalPresentationStyle = .fullScreen
+                    // Over, not replacing: .fullScreen detaches the tab shell from the
+                    // window while the cover is up, and SwiftUI updates made in that state
+                    // (the mini player appearing on minimize) were never rendered, so the
+                    // mini player stayed invisible or black until the next state change.
+                    hc.modalPresentationStyle = .overFullScreen
+                    hc.modalPresentationCapturesStatusBarAppearance = true
                     // Avoid a white flash during the presentation animation, before
                     // the hosted SwiftUI content's own black background renders.
                     hc.view.backgroundColor = .black
                     hc.onDismiss = { [weak self] in
                         landscapeLog.notice("[LandscapePresenter] onDismiss — clearing binding and hosted VC")
-                        // Suppress new presentations for 0.5 s while the SwiftUI binding
-                        // and UIKit orientation state settle after the dismiss.
-                        self?.suppressPresentUntil = Date().addingTimeInterval(0.5)
                         // Invalidate all Tasks queued before this dismiss fires.
                         self?.presentationGeneration += 1
                         self?.latestItem = nil
@@ -239,29 +231,29 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                     }
                     self.hostedVC = hc
                     self.presentedID = AnyHashable(currentItem.id)
-                    self.presentedAt = Date()
-                    // Register imperative dismiss hook so minimize()/stop() can dismiss
-                    // the VC directly without relying on SwiftUI's updateUIViewController,
-                    // which stalls when the hosting VC's view is off-screen (.fullScreen style).
-                    self.capturedDismissStore?.dismissPlayerAction = { [weak hc, weak self] in
+                    // Register imperative dismiss hook so minimize()/stop() dismiss the VC
+                    // in the same turn as the state change.
+                    self.capturedDismissStore?.dismissPlayerAction = { [weak hc, weak self] animated in
                         guard let hc, !hc.isBeingDismissed,
                             hc.presentingViewController != nil
                         else { return }
                         landscapeLog.notice("[LandscapePresenter] dismissPlayerAction fired — dismissing")
                         self?.isTransitioning = true
-                        hc.dismiss(animated: false) { [weak self] in
+                        hc.dismiss(animated: animated) { [weak self] in
                             self?.isTransitioning = false
                         }
                     }
                     landscapeLog.notice(
                         "[LandscapePresenter] presenting LandscapeAwareHostingController from \(type(of: top))")
-                    top.present(hc, animated: false) { [weak self] in
+                    top.present(hc, animated: true) { [weak self] in
                         self?.isTransitioning = false
                     }
                 }
 
                 if let existing = hostedVC, existing.presentingViewController != nil {
                     landscapeLog.notice("[LandscapePresenter] dismissing existing VC before presenting new")
+                    // Its onDismiss would clear latestItem and minimize the new video.
+                    existing.onDismiss = nil
                     existing.dismiss(animated: false) { doPresent() }
                 } else {
                     doPresent()
@@ -269,12 +261,6 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
 
             } else {
                 // item == nil — dismiss the hosted VC if still on screen.
-                // Ignore spurious nils that arrive within 0.5 s of the present
-                // (UIKit orientation re-queries can cause immediate nil updates).
-                guard Date() >= presentedAt.addingTimeInterval(0.5) else {
-                    landscapeLog.notice("[LandscapePresenter] item nil — ignoring spurious nil (within present window)")
-                    return
-                }
                 guard let hc = hostedVC else {
                     presentedID = nil
                     return

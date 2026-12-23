@@ -16,10 +16,15 @@ enum AccessibilityID {
     enum Feed {
         static let featured = "featured.list"
         static let popular = "popular.list"
-        static let popularPicker = "popular.picker"
+        static let popularPager = "popular.pager"
+        static let accountButton = "feed.accountButton"
         static let subscriptions = "subscriptions.list"
         static let emptyState = "feed.emptyState"
         static let emptySearchButton = "feed.emptyState.searchButton"
+    }
+
+    enum Search {
+        static let field = "search.field"
     }
 
     enum Account {
@@ -39,6 +44,7 @@ enum AccessibilityID {
     enum Watch {
         static let page = "watch.page"
         static let title = "watch.title"
+        static let autoplayToggle = "watch.autoplayToggle"
         static let stats = "watch.stats"
         static let channelRow = "watch.channelRow"
         static let subscribeButton = "watch.subscribeButton"
@@ -54,6 +60,8 @@ enum AccessibilityID {
 
     enum Player {
         static let captionsMenu = "player.captionsMenu"
+        static let liveButton = "player.liveButton"
+        static let autoplayCountdown = "player.autoplayCountdown"
     }
 
     enum Settings {
