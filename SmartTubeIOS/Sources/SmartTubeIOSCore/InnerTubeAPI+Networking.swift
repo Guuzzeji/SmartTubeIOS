@@ -42,14 +42,29 @@ extension InnerTubeAPI {
     /// before its JS-less VisionOS player request. The watch-page response seeds
     /// youtube.com cookies and exposes visitorData required to avoid false
     /// `LOGIN_REQUIRED` bot-detection responses on otherwise public videos.
+    /// Reuses the last seed (joining it while in flight) for `PlaybackTuning.visionOSSeedTTL`
+    /// while `visitorData` still holds the value it produced.
     func seedVisionOSSession(videoId: String) async {
+        if let seed = visionOSSeed,
+            Date().timeIntervalSince(seed.startedAt) < PlaybackTuning.visionOSSeedTTL,
+            let seeded = await seed.task.value, seeded == visitorData
+        {
+            return
+        }
+        let task = Task { await loadVisionOSWatchPage(videoId: videoId) }
+        visionOSSeed = (task, Date())
+        _ = await task.value
+    }
+
+    /// Fetches the watch page and stores its visitorData. Returns it, or nil on failure.
+    private func loadVisionOSWatchPage(videoId: String) async -> String? {
         var components = URLComponents(string: "https://www.youtube.com/watch")!
         components.queryItems = [
             URLQueryItem(name: "v", value: videoId),
             URLQueryItem(name: "bpctr", value: "9999999999"),
             URLQueryItem(name: "has_verified", value: "1"),
         ]
-        guard let url = components.url else { return }
+        guard let url = components.url else { return nil }
 
         if let consentCookie = HTTPCookie(properties: [
             .domain: ".youtube.com",
@@ -71,14 +86,15 @@ extension InnerTubeAPI {
             let http = response as? HTTPURLResponse,
             (200..<300).contains(http.statusCode),
             let html = String(data: data, encoding: .utf8)
-        else { return }
+        else { return nil }
 
         if let value = extractYouTubeVisitorData(from: html) {
             visitorData = value
             tubeLog.notice("VisionOS session seeded (visitorData len=\(value.count, privacy: .public))")
-            return
+            return value
         }
         tubeLog.notice("VisionOS session watch page loaded without visitorData")
+        return nil
     }
 
     // MARK: - signatureTimestamp fetch
@@ -96,6 +112,16 @@ extension InnerTubeAPI {
         {
             return sts
         }
+        // Join an in-flight fetch: the homepage is ~1 MB and several clients ask at once.
+        if let inFlight = signatureTimestampTask { return await inFlight.value }
+        let task = Task { await fetchSignatureTimestamp() }
+        signatureTimestampTask = task
+        let sts = await task.value
+        signatureTimestampTask = nil
+        return sts
+    }
+
+    private func fetchSignatureTimestamp() async -> Int? {
         guard let url = URL(string: "https://www.youtube.com/") else { return nil }
         do {
             let (data, _) = try await session.data(from: url)

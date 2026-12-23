@@ -40,6 +40,10 @@ public actor InnerTubeAPI {
     // The value is fetched lazily from YouTube's homepage and cached for 1 hour.
     var signatureTimestamp: Int?
     var signatureTimestampFetchedAt: Date?
+    /// In-flight STS fetch, joined by concurrent callers.
+    var signatureTimestampTask: Task<Int?, Never>?
+    /// Last VISIONOS watch-page seed: the visitorData it produced (nil on failure) and when it started.
+    var visionOSSeed: (task: Task<String?, Never>, startedAt: Date)?
 
     // MARK: - poToken storage (Step 1)
     //
@@ -89,7 +93,9 @@ public actor InnerTubeAPI {
     /// after the first successful pipeline run.
     public func prefetchPoToken(for videoId: String) async {
         guard let provider = poTokenProvider, poToken == nil || poTokenVideoId != videoId else { return }
-        if let pot = try? await provider.token(for: videoId) {
+        // Re-check after the await: a source may have stored its own token for this video
+        // meanwhile (WebSafari's storeExternalPoToken); never overwrite it.
+        if let pot = try? await provider.token(for: videoId), poToken == nil || poTokenVideoId != videoId {
             poToken = pot
             poTokenVideoId = videoId
             tubeLog.notice("[InnerTube] prefetchPoToken ✅ (len=\(pot.count)) for \(videoId, privacy: .public)")

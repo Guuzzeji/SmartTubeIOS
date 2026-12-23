@@ -8,6 +8,11 @@ public enum PlaybackTuning {
     public static let streamResolutionBudget: Duration = .seconds(10)
     /// Longest the `webview-hls` source waits for `YouTubeWebViewHLSExtractor`.
     public static let webViewHLSSourceTimeout: Duration = .seconds(4)
+    /// Longest the legacy IOS-client tail waits for the background BotGuard PO token.
+    public static let poTokenLegacyWait: Duration = .seconds(2)
+    /// A VISIONOS watch-page seed (visitorData + cookies) is reused this long while
+    /// `visitorData` is unchanged. A network change clears `visitorData`, forcing a reseed.
+    public static let visionOSSeedTTL: TimeInterval = 30 * 60
     /// `ClientConfigStore` refetches the remote client config at most this often.
     public static let clientConfigRefreshInterval: Duration = .seconds(6 * 3600)
     /// How long a prefetched VISIONOS HLS result stays usable. googlevideo URLs live ~6 h;

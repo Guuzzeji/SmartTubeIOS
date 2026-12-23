@@ -366,22 +366,18 @@ extension PlaybackViewModel {
         }
         updateNowPlayingInfo()
 
-        // Fetch the BotGuard PO token before the primary stream attempt.
-        // Awaited (with a 2 s safety timeout) so api.hasPoToken(for:) returns true during
-        // the rqh=1 adaptive stream check in tryAllStreams — preventing an unnecessary
-        // WKWebView fallback on every cold start.
-        // BotGuardClient completes in <500 ms on first run; cached result returns in <1 ms
-        // thereafter (TTL ~12 h). The 2 s timeout is a safety net for slow networks only.
+        // Fetch the BotGuard PO token in the background. No pipeline source reads it
+        // (WebSafari mints its own), so the pipeline starts at once; the legacy tail below
+        // waits for it (2 s cap) so api.hasPoToken(for:) is true for tryAllStreams' rqh=1 check.
         let capturedAPI = api
         let capturedVideoId = video.id
-        if !(await api.hasPoToken(for: video.id)) {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await capturedAPI.prefetchPoToken(for: capturedVideoId) }
-                group.addTask { try? await Task.sleep(nanoseconds: 2_000_000_000) }
-                _ = await group.next()
-                group.cancelAll()
+        let poTokenTask: Task<Bool?, Never>? =
+            await api.hasPoToken(for: video.id)
+            ? nil
+            : Task {
+                await capturedAPI.prefetchPoToken(for: capturedVideoId)
+                return true
             }
-        }
         // Fire-and-forget: start WKWebView BotGuard pipeline in the background.
         // Takes 3–8 s; by the time the primary attempt fails and exhaustiveRetry runs,
         // it may be ready to provide a full getMinter-minted token (CDN-accepted for rqh=1).
@@ -392,31 +388,10 @@ extension PlaybackViewModel {
                 await BotGuardWebViewRunner.shared.prepare(for: capturedVideoIdForWV)
             }
         }
-        // Fire-and-forget: start WKWebView HLS extraction concurrently with the primary path.
-        // For rqh=1 videos the ~2 s extraction overlaps the primary iOS attempt so the URL
-        // is ready (or nearly ready) by the time exhaustiveRetry reaches Phase -2, saving
-        // the serial 2–4 s wait. For non-rqh=1 videos the task completes silently unused.
-        // Use priorityExtract() (not serialExtract) so earlyTask starts wv.load() IMMEDIATELY
-        // without waiting for any in-flight VideoCardView second-serialExtract. A background
-        // card extraction (e.g. POTUARPb1CU) may have captured pendingSerialTask just before
-        // the tap; chaining onto it (serialExtract's behaviour) delays wv.load() by ~2.3 s,
-        // making CDN trust too stale (~0.5 s) for AndroidVR loadTracks (R12 regression).
-        // priorityExtract registers itself in pendingSerialTask so race-failed handlers still
-        // chain onto it correctly via serialExtract.
-        let capturedVideoIdForHLS = video.id
-        // Reuse an in-flight pre-warm started by stop() for the same video (fix10).
-        // If stop() already started serialExtract for this videoId, wkHLSEarlyTask is
-        // non-nil and for the same video — just let it run; racePathB awaits its value.
-        if wkHLSEarlyTask == nil {
-            wkHLSEarlyTaskVideoId = capturedVideoIdForHLS
-            wkHLSEarlyTask = Task { @MainActor in
-                // priorityExtract bypasses pendingSerialTask chaining → wv.load() starts
-                // immediately at tap time. For pfa/1 rqh=1 videos like _DY9cTWakcM, this
-                // refreshes CDN IP-level trust so it is only ~2.5 s old when AndroidVR
-                // loadTracks runs — within the ~2.5 s trust window.
-                return await YouTubeWebViewHLSExtractor.shared.priorityExtract(videoId: capturedVideoIdForHLS)
-            }
-        }
+        // WKWebView HLS extraction (hidden web view, several MB) is no longer started here:
+        // it is the last pipeline source, so startWKHLSEarlyTaskIfNeeded runs once the
+        // pipeline gets past VisionOS (or at once when WebViewHLS last won), and before the
+        // legacy tail.
 
         // Local-file fast path — bypass all network fetches for downloaded videos.
         // The path must be inside Documents/SmartTubeDownloads/ to prevent path-traversal
@@ -566,6 +541,10 @@ extension PlaybackViewModel {
                 pipeline = pipeline.dropping(through: resolved.source)
             }
         }
+
+        // Legacy tail: the 2 s-capped PO token wait that used to sit before the pipeline.
+        if let poTokenTask { _ = await Self.value(of: poTokenTask, timeout: PlaybackTuning.poTokenLegacyWait) }
+        startWKHLSEarlyTaskIfNeeded(videoId: video.id)
 
         do {
             // --- Cache-first load ---
@@ -1254,34 +1233,9 @@ extension PlaybackViewModel {
     ) async {
         guard !Task.isCancelled else { return }
 
-        // --- SponsorBlock cache miss or stale ---
-        if !sponsorCached, settings.sponsorBlockEnabled {
-            let channelIsExcluded =
-                video.channelId.map {
-                    settings.sponsorBlockExcludedChannels.keys.contains($0)
-                } ?? false
-            if !channelIsExcluded {
-                let videoId = video.id
-                let cats = settings.activeSponsorCategories
-                let minDur = settings.sponsorBlockMinSegmentDuration
-                if cached.staleFields.contains(.sponsorSegments) {
-                    // Stale data was already applied in Phase 1 — revalidate silently.
-                    Task(priority: .background) { [weak self] in
-                        guard let self else { return }
-                        let segments = await self.sponsorBlock.fetchSegments(videoId: videoId, categories: cats)
-                        await VideoPreloadCache.shared.store(sponsorSegments: segments, for: videoId)
-                    }
-                } else {
-                    // Full miss — fetch now and apply.
-                    var segments = await sponsorBlock.fetchSegments(videoId: videoId, categories: cats)
-                    await VideoPreloadCache.shared.store(sponsorSegments: segments, for: videoId)
-                    guard !Task.isCancelled else { return }
-                    if minDur > 0 { segments = segments.filter { ($0.end - $0.start) >= minDur } }
-                    sponsorSegments = segments
-                    playerLog.notice("[sponsorBlock] phase2 applied \(segments.count) segments for \(videoId)")
-                }
-            }
-        }
+        // --- SponsorBlock cache miss or stale --- (runs alongside the related-videos fetch)
+        async let sponsorDone: Void = loadPhase2SponsorSegments(
+            video: video, staleFields: cached.staleFields, sponsorCached: sponsorCached)
 
         guard !Task.isCancelled else { return }
 
@@ -1441,21 +1395,78 @@ extension PlaybackViewModel {
             }
         }
 
+        await sponsorDone
+    }
+
+    /// Phase 2 SponsorBlock step: fetches and applies segments on a cache miss, or
+    /// revalidates stale cached segments (already applied in Phase 1) in the background.
+    private func loadPhase2SponsorSegments(
+        video: Video, staleFields: Set<CachedVideoData.DataType>, sponsorCached: Bool
+    ) async {
+        if !sponsorCached, settings.sponsorBlockEnabled {
+            let channelIsExcluded =
+                video.channelId.map {
+                    settings.sponsorBlockExcludedChannels.keys.contains($0)
+                } ?? false
+            if !channelIsExcluded {
+                let videoId = video.id
+                let cats = settings.activeSponsorCategories
+                let minDur = settings.sponsorBlockMinSegmentDuration
+                if staleFields.contains(.sponsorSegments) {
+                    // Stale data was already applied in Phase 1 — revalidate silently.
+                    Task(priority: .background) { [weak self] in
+                        guard let self else { return }
+                        let segments = await self.sponsorBlock.fetchSegments(videoId: videoId, categories: cats)
+                        await VideoPreloadCache.shared.store(sponsorSegments: segments, for: videoId)
+                    }
+                } else {
+                    // Full miss — fetch now and apply.
+                    var segments = await sponsorBlock.fetchSegments(videoId: videoId, categories: cats)
+                    await VideoPreloadCache.shared.store(sponsorSegments: segments, for: videoId)
+                    guard !Task.isCancelled else { return }
+                    if minDur > 0 { segments = segments.filter { ($0.end - $0.start) >= minDur } }
+                    sponsorSegments = segments
+                    playerLog.notice("[sponsorBlock] phase2 applied \(segments.count) segments for \(videoId)")
+                }
+            }
+        }
+    }
+
+    /// Starts the WKWebView HLS extraction that racePathB and the WebViewHLS source await,
+    /// unless one is already running (e.g. stop()'s fix10 pre-warm). Returns it.
+    /// Uses priorityExtract() (not serialExtract) so wv.load() starts IMMEDIATELY without
+    /// chaining onto an in-flight background card extraction (~2.3 s delay, R12 regression);
+    /// priorityExtract registers itself in pendingSerialTask so race-failed handlers still
+    /// chain onto it via serialExtract. No-op from a cancelled (stale) load.
+    @discardableResult
+    func startWKHLSEarlyTaskIfNeeded(videoId: String) -> Task<URL?, Never>? {
+        if wkHLSEarlyTask == nil, !Task.isCancelled {
+            wkHLSEarlyTaskVideoId = videoId
+            wkHLSEarlyTask = Task { @MainActor in
+                await YouTubeWebViewHLSExtractor.shared.priorityExtract(videoId: videoId)
+            }
+        }
+        return wkHLSEarlyTaskVideoId == videoId ? wkHLSEarlyTask : nil
     }
 
     // MARK: - Stream sources (Phase 3b)
 
     /// Every `StreamSource` this build has, keyed by `StreamSourceID`. `ClientConfig` picks
     /// the order and kill switches. All /player calls here stay signed out.
+    /// Every source but VisionOS first starts the WKWebView HLS extraction, so it only
+    /// runs once VisionOS (normally first) has failed or another source leads.
     func streamSources(for video: Video) -> [any StreamSource] {
         let api = api
-        let earlyTask = wkHLSEarlyTaskVideoId == video.id ? wkHLSEarlyTask : nil
         return [
             VisionOSHLSSource(api: api),
             // ponytail: no PoToken for MWEB; fetchPlayerInfoMWEB has no pot= wiring and the
             // BotGuard token is bound to the WEB session visitorData, not MWEB's.
-            HLSFetchSource(id: .mweb, name: "MWEB") { try await api.fetchPlayerInfoMWEB(videoId: $0) },
-            HLSFetchSource(id: .webSafari, name: "WebSafari") { videoID in
+            HLSFetchSource(id: .mweb, name: "MWEB") { [weak self] videoID in
+                await self?.startWKHLSEarlyTaskIfNeeded(videoId: videoID)
+                return try await api.fetchPlayerInfoMWEB(videoId: videoID)
+            },
+            HLSFetchSource(id: .webSafari, name: "WebSafari") { [weak self] videoID in
+                await self?.startWKHLSEarlyTaskIfNeeded(videoId: videoID)
                 // Same mint as exhaustiveRetry Path A, but only when BotGuard is already warm.
                 if await BotGuardWebViewRunner.shared.isReady {
                     let webVD = await BotGuardWebViewRunner.shared.webVisitorData
@@ -1469,12 +1480,13 @@ extension PlaybackViewModel {
                 }
                 return try await api.fetchPlayerInfoWebSafari(videoId: videoID, anonymous: true)
             },
-            HLSFetchSource(id: .tvEmbedded, name: "TVEmbedded") {
-                try await api.fetchPlayerInfoTVEmbedded(videoId: $0)
+            HLSFetchSource(id: .tvEmbedded, name: "TVEmbedded") { [weak self] videoID in
+                await self?.startWKHLSEarlyTaskIfNeeded(videoId: videoID)
+                return try await api.fetchPlayerInfoTVEmbedded(videoId: videoID)
             },
-            // Waits for the wkHLSEarlyTask extraction loadAsync already started; played by racePathB.
-            HLSFetchSource(id: .webViewHLS, name: "WebViewHLS") { _ in
-                guard let earlyTask,
+            // Waits for the wkHLSEarlyTask extraction (starting it if needed); played by racePathB.
+            HLSFetchSource(id: .webViewHLS, name: "WebViewHLS") { [weak self] videoID in
+                guard let earlyTask = await self?.startWKHLSEarlyTaskIfNeeded(videoId: videoID),
                     let url = await Self.value(of: earlyTask, timeout: PlaybackTuning.webViewHLSSourceTimeout)
                 else { throw APIError.unavailable("WebView HLS extraction not ready") }
                 return .hlsOnly(video: video, hlsURL: url)

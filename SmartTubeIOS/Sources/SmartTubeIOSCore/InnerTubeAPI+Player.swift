@@ -339,11 +339,14 @@ extension InnerTubeAPI {
         // signatureTimestamp (STS) validates the player JS version on YouTube's backend.
         // Without it, TV auth player requests return "The page needs to be reloaded" for
         // sign-in-required or age-restricted content even with a valid Bearer token.
-        let sts = await fetchSignatureTimestampIfNeeded()
+        // STS and att/get are independent; fetch them together.
+        async let stsFetch = fetchSignatureTimestampIfNeeded()
+        async let attFetch = fetchAttestationToken(videoId: videoId)
+        let sts = await stsFetch
         var cpbc: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
         if let sts { cpbc["signatureTimestamp"] = sts }
 
-        let attToken = await fetchAttestationToken(videoId: videoId)
+        let attToken = await attFetch
 
         func buildBody(fields: [String: Any]) -> [String: Any] {
             var body = makeBody(client: ["client": fields])
@@ -358,36 +361,6 @@ extension InnerTubeAPI {
         }
 
         let firstData = try await postTV(endpoint: "player", body: buildBody(fields: clientFields))
-
-        // D-16 SABR probe: test if serverAbrStreamingUrl accepts a simple GET with Bearer.
-        // This is the endpoint the official YouTube TV app uses for all playback.
-        // If Bearer auth satisfies it and it returns video data or a redirect to a CDN URL
-        // without rqh=1, it could provide a playback path we can use via AVURLAsset or
-        // AVAssetResourceLoader without BotGuard/pot= tokens.
-        if let sabrStr = (firstData["streamingData"] as? [String: Any])?["serverAbrStreamingUrl"] as? String,
-            let sabrURL = URL(string: sabrStr),
-            let bearerToken = authToken
-        {
-            tubeLog.notice("D-16 SABR URL (first 200): \(sabrStr.prefix(200), privacy: .public)")
-            let capturedToken = bearerToken
-            Task.detached {
-                var req = URLRequest(url: sabrURL)
-                req.setValue("Bearer \(capturedToken)", forHTTPHeaderField: "Authorization")
-                req.setValue(InnerTubeClients.TV.userAgent, forHTTPHeaderField: "User-Agent")
-                req.timeoutInterval = 8
-                if let (data, resp) = try? await URLSession(configuration: .ephemeral).data(for: req),
-                    let http = resp as? HTTPURLResponse
-                {
-                    let ct = http.value(forHTTPHeaderField: "Content-Type") ?? "?"
-                    let preview = String(data: data.prefix(300), encoding: .utf8) ?? "(binary \(data.count) bytes)"
-                    tubeLog.notice(
-                        "D-16 SABR GET Bearer: HTTP \(http.statusCode, privacy: .public) ct=\(ct, privacy: .public) body_preview=\(preview.prefix(200), privacy: .public)"
-                    )
-                } else {
-                    tubeLog.notice("D-16 SABR GET Bearer: fail/timeout")
-                }
-            }
-        }
 
         // TV auth responses always contain responseContext.visitorData, even when unplayable.
         // On the very first call visitorData is nil, which causes YouTube to return no

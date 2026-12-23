@@ -1008,18 +1008,12 @@ extension PlaybackViewModel {
             let videoId = video.id
             let allVariantURLs: [Int: URL]
             if hlsPolicy.filtersMasterManifest {
-                let fetched = await qualityManager.fetchHLSVariantURLs(
-                    url: hlsURL, userAgent: hlsPolicy.userAgent
-                )
-                if fetched.isEmpty,
-                    let cached = PlaybackQualityManager.cachedHLSVariants(for: videoId)
-                {
-                    allVariantURLs = cached
-                } else {
-                    allVariantURLs = fetched
-                }
-                if !fetched.isEmpty {
-                    PlaybackQualityManager.cacheHLSVariants(fetched, for: videoId)
+                // This path always plays the master through the proxy loader, which fetches it
+                // itself. The variant map only feeds the quality picker, so it is fetched in the
+                // background instead of before AVPlayer starts; the cached map stands in until then.
+                allVariantURLs = PlaybackQualityManager.cachedHLSVariants(for: videoId) ?? [:]
+                Task { [weak self] in
+                    await self?.applyBackgroundHLSVariants(masterURL: hlsURL, videoId: videoId, policy: hlsPolicy)
                 }
             } else if let cached = PlaybackQualityManager.cachedHLSVariants(for: videoId) {
                 playerLog.notice("[\(label)] HLS: using cached manifest for \(videoId) variantCount=\(cached.count)")
@@ -1066,100 +1060,6 @@ extension PlaybackViewModel {
                     } else {
                         effectiveURL = chosen.value
                         playerLog.notice("[\(label)] HLS: selected variant \(chosen.key)p")
-                    }
-                    // DIAGNOSTIC D-14: probe variant playlist + first segment before handing to AVPlayer.
-                    // Ephemeral session → no cookies, no shared state.
-                    // 200 → URL is publicly accessible; 403 → YouTube session (SAPISID) required.
-                    // Also logs first segment URL to determine if rqh=1 is enforced at segment level.
-                    let variantURL = chosen.value
-                    let capturedLabel = label
-                    let capturedAuthToken = currentAuthToken
-                    Task.detached {
-                        var diagReq = URLRequest(url: variantURL)
-                        diagReq.setValue(
-                            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
-                            forHTTPHeaderField: "User-Agent"
-                        )
-                        diagReq.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
-                        diagReq.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
-                        diagReq.timeoutInterval = 8
-                        guard
-                            let (diagData, diagResp) = try? await URLSession(configuration: .ephemeral).data(
-                                for: diagReq),
-                            let http = diagResp as? HTTPURLResponse
-                        else {
-                            playerLog.notice(
-                                "[\(capturedLabel)] D-14 HLS variant probe: fail/timeout (no-cookie/Safari UA)")
-                            return
-                        }
-                        let playlistText = String(data: diagData, encoding: .utf8) ?? ""
-                        // Find first absolute segment URL (https:// line not starting with #)
-                        let firstSegURL =
-                            playlistText.components(separatedBy: "\n")
-                            .first { $0.hasPrefix("https://") } ?? "(no absolute URL found)"
-                        // rqh=1 appears as /rqh/1/ path-style in HLS URLs (not ?rqh=1 query-style)
-                        let hasRqh =
-                            firstSegURL.contains("/rqh/1") || firstSegURL.contains("rqh=1")
-                            || firstSegURL.contains("rqh%3D1")
-                        playerLog.notice(
-                            "[\(capturedLabel)] D-14 HLS variant probe: HTTP \(http.statusCode) bytes=\(diagData.count) firstSeg_rqh=\(hasRqh) firstSeg=\(firstSegURL.prefix(600))"
-                        )
-                        // If no absolute URL, log the first non-comment line to see relative segment format
-                        if !firstSegURL.hasPrefix("https://") {
-                            let firstNonComment =
-                                playlistText.components(separatedBy: "\n")
-                                .first { !$0.hasPrefix("#") && !$0.isEmpty } ?? "(empty)"
-                            playerLog.notice(
-                                "[\(capturedLabel)] D-14 first non-comment line: \(firstNonComment.prefix(200))")
-                        }
-                        // Also test first segment URL (if absolute) to see if segments need auth
-                        if firstSegURL.hasPrefix("https://"), let segURL = URL(string: firstSegURL) {
-                            var segReq = URLRequest(url: segURL)
-                            segReq.setValue(
-                                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
-                                forHTTPHeaderField: "User-Agent"
-                            )
-                            segReq.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
-                            segReq.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
-                            segReq.timeoutInterval = 8
-                            // Range request — just the first byte to test access
-                            segReq.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-                            if let (_, segResp) = try? await URLSession(configuration: .ephemeral).data(for: segReq),
-                                let segHttp = segResp as? HTTPURLResponse
-                            {
-                                playerLog.notice(
-                                    "[\(capturedLabel)] D-14 segment probe (Safari UA/no-cookie): HTTP \(segHttp.statusCode) rqh=\(hasRqh)"
-                                )
-                            } else {
-                                playerLog.notice("[\(capturedLabel)] D-14 segment probe: fail/timeout")
-                            }
-
-                            // D-15: probe same segment WITH Bearer token — determines if
-                            // OAuth2 Bearer satisfies rqh=1 for HLS path-style segments.
-                            // If this returns 200/206, resource-loader interception is viable.
-                            if let bearerToken = capturedAuthToken, hasRqh {
-                                var segBearerReq = URLRequest(url: segURL)
-                                segBearerReq.setValue(
-                                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
-                                    forHTTPHeaderField: "User-Agent"
-                                )
-                                segBearerReq.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
-                                segBearerReq.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
-                                segBearerReq.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
-                                segBearerReq.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-                                segBearerReq.timeoutInterval = 8
-                                if let (_, segResp2) = try? await URLSession(configuration: .ephemeral).data(
-                                    for: segBearerReq),
-                                    let segHttp2 = segResp2 as? HTTPURLResponse
-                                {
-                                    playerLog.notice(
-                                        "[\(capturedLabel)] D-15 segment probe (Safari UA+Bearer): HTTP \(segHttp2.statusCode) rqh=\(hasRqh)"
-                                    )
-                                } else {
-                                    playerLog.notice("[\(capturedLabel)] D-15 segment probe (Bearer): fail/timeout")
-                                }
-                            }
-                        }
                     }
                 }
             } else {
@@ -1307,6 +1207,21 @@ extension PlaybackViewModel {
             }
         }
         return false
+    }
+
+    /// Background half of `attemptURL`'s filtered-master path: fetches the variant map and
+    /// narrows the quality picker, if that master is still the stream being played.
+    private func applyBackgroundHLSVariants(masterURL: URL, videoId: String, policy: HLSPlaybackPolicy) async {
+        let fetched = await qualityManager.fetchHLSVariantURLs(url: masterURL, userAgent: policy.userAgent)
+        guard !fetched.isEmpty else { return }
+        PlaybackQualityManager.cacheHLSVariants(fetched, for: videoId)
+        guard currentVideo?.id == videoId, lastAttemptedStreamURL == masterURL else { return }
+        let variantURLs = policy.maximumHeight.map { cap in fetched.filter { $0.key <= cap } } ?? fetched
+        guard !variantURLs.isEmpty else { return }
+        hlsVariantURLs = variantURLs
+        availableFormats = availableFormats.filter { variantURLs.keys.contains($0.height) }
+        qualityManager.setSelectedFormatForCurrentPreference()
+        playerLog.notice("HLS variants (bg): \(variantURLs.keys.sorted().reversed()) for \(videoId)")
     }
 
     /// Composes a video-only + audio-only adaptive stream pair via `AVMutableComposition`.
@@ -1644,18 +1559,24 @@ extension PlaybackViewModel {
         phase2Task = Task(priority: .utility) { [weak self] in
             // Use the caller-supplied cached data when available so Phase 2 can use
             // already-consumed nextInfo/endCards/sponsorSegments instead of re-fetching.
-            // Falls back to empty (full network fetch) when no cached data is passed
-            // (e.g. from the 3-attempt retry loop which doesn't have the original cached struct).
-            let p2Cached =
-                cached
-                ?? CachedVideoData(
-                    playerInfo: nil, trackingURLs: nil, nextInfo: nil,
-                    endCards: nil, sponsorSegments: nil, deArrowBranding: nil,
-                    staleFields: []
+            // Otherwise (pipeline sources, retry loops) read what VideoPreloadCache prefetched.
+            // Sponsor segments are left out of that read: only the legacy Phase 1 applies
+            // cached segments, so Phase 2 must still fetch them.
+            let p2Cached: CachedVideoData
+            if let cached {
+                p2Cached = cached
+            } else {
+                let prefetched = await VideoPreloadCache.shared.consume(videoId: video.id)
+                p2Cached = CachedVideoData(
+                    playerInfo: prefetched.playerInfo, trackingURLs: prefetched.trackingURLs,
+                    nextInfo: prefetched.nextInfo, endCards: prefetched.endCards, sponsorSegments: nil,
+                    deArrowBranding: prefetched.deArrowBranding,
+                    staleFields: prefetched.staleFields.subtracting([.sponsorSegments])
                 )
+            }
             await self?.loadAsyncPhase2(
                 video: video, cached: p2Cached, info: info,
-                cachedTrackingURLs: cached?.trackingURLs ?? nil, authTrackingTask: nil,
+                cachedTrackingURLs: p2Cached.trackingURLs.flatMap { $0 }, authTrackingTask: nil,
                 sponsorCached: cached?.sponsorSegments != nil
             )
         }
