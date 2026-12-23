@@ -132,6 +132,16 @@ struct AppEntry: App {
                 .onChange(of: networkCostMonitor.isCostly, initial: true) { _, costly in
                     playerStateStore.vm.updateNetworkCost(isCostly: costly)
                 }
+                // --uitesting-slow-animations: quarter-speed window layers so QA
+                // recordings can inspect transitions frame by frame.
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    guard phase == .active,
+                        ProcessInfo.processInfo.arguments.contains("--uitesting-slow-animations")
+                    else { return }
+                    for scene in UIApplication.shared.connectedScenes {
+                        (scene as? UIWindowScene)?.windows.forEach { $0.layer.speed = 0.25 }
+                    }
+                }
                 .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
                     browseViewModel.updateHistoryEnabled(newState == .enabled)
                 }

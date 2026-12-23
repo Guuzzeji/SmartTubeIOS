@@ -1,0 +1,21 @@
+name: QADriver
+options:
+  bundleIdPrefix: com.void.qadriver
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  CODE_SIGNING_ALLOWED: NO
+  GENERATE_INFOPLIST_FILE: YES
+targets:
+  QADriverHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+  QADriver:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Support
+      - path: Tests
+    dependencies:
+      - target: QADriverHost
