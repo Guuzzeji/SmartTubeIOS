@@ -76,6 +76,8 @@ private struct WatchInfoView: View {
     @State private var showComments = false
     @State private var showChapters = false
     @State private var showPlaylistPicker = false
+    @State private var alert: DownloadAlertItem?
+    @State private var toast: String?
     @State private var channelAvatarURL: URL?
     @State private var votes: ReturnYouTubeDislike.Votes?
     @State private var scrollPosition = ScrollPosition(edge: .top)
@@ -115,8 +117,19 @@ private struct WatchInfoView: View {
         }
         .sheet(isPresented: $showPlaylistPicker) {
             PlaylistPickerSheet(
-                mode: .copy, video: video, sourcePlaylistId: nil, api: api, onFinished: { _ in })
+                mode: .copy, video: video, sourcePlaylistId: nil, api: api,
+                onFinished: { result in
+                    switch result {
+                    case .success(let playlist): toast = "Added to \(playlist.title)"
+                    case .failure(let error):
+                        alert = DownloadAlertItem(title: "Can't add to playlist", message: error.localizedDescription)
+                    }
+                })
         }
+        .alert(item: $alert) { item in
+            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
+        }
+        .toast(message: $toast)
         .task(id: video.channelId) {
             channelAvatarURL = video.channelAvatarURL
             guard let channelId = video.channelId, !channelId.isEmpty else { return }
@@ -207,8 +220,10 @@ private struct WatchInfoView: View {
             .accessibilityIdentifier(AccessibilityID.Watch.channelRow)
             Spacer(minLength: 0)
             if let channelId = video.channelId, !channelId.isEmpty {
-                SubscribeButton(channelId: channelId, title: video.channelTitle, thumbnailURL: channelAvatarURL)
-                    .accessibilityIdentifier(AccessibilityID.Watch.subscribeButton)
+                SubscribeButton(
+                    channelId: channelId, title: video.channelTitle, thumbnailURL: channelAvatarURL, videoId: video.id
+                )
+                .accessibilityIdentifier(AccessibilityID.Watch.subscribeButton)
             }
         }
         .padding(.horizontal, 16)

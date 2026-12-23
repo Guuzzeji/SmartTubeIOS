@@ -35,6 +35,8 @@ public struct ChannelView: View {
             if vm.isLoading && vm.channel == nil {
                 VideoFeedSkeleton()
                     .accessibilityIdentifier("channel.view")
+            } else if vm.channel == nil && vm.error != nil {
+                FeedEmptyState(content: .loadFailed("channel"), retry: { vm.load(channelId: channelId) })
             } else {
                 content.transition(.blurReplace)
             }
@@ -43,7 +45,9 @@ public struct ChannelView: View {
         .navigationTitle(vm.channel?.title ?? "Channel")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if vm.channel == nil { vm.load(channelId: channelId) } }
-        .alert("Can't load channel", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
+        // Paging failures only; a failed first load is the empty state above.
+        .alert("Can't load channel", isPresented: .constant(vm.channel != nil && vm.error != nil), presenting: vm.error)
+        { _ in
             Button("Retry") { vm.load(channelId: channelId) }
             Button("Dismiss", role: .cancel) { vm.error = nil }
         } message: { err in
@@ -228,7 +232,8 @@ public struct ChannelView: View {
                     .accessibilityHint("Shows the channel description")
                 }
                 SubscribeButton(
-                    channelId: channel.id, title: channel.title, thumbnailURL: channel.thumbnailURL, isWide: true)
+                    channelId: channel.id, title: channel.title, thumbnailURL: channel.thumbnailURL,
+                    handle: channel.handle, videoId: vm.videos.first?.id, isWide: true)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
@@ -307,7 +312,11 @@ public struct ChannelView: View {
 
     @ViewBuilder private var playlistsList: some View {
         Group {
-            if let playlists = vm.playlists {
+            if vm.playlistsError != nil {
+                // Inside the page's scroll view, so give the (scrolling) empty state a height.
+                FeedEmptyState(content: .loadFailed("playlists"), retry: { Task { await vm.loadPlaylists() } })
+                    .frame(height: 320)
+            } else if let playlists = vm.playlists {
                 if playlists.isEmpty {
                     Text("No playlists")
                         .foregroundStyle(.secondary)
@@ -436,11 +445,15 @@ private struct ChannelAboutSheet: View {
 // MARK: - SubscribeButton
 
 /// Signed out, follows a channel on this device (LocalSubscriptionStore). Signed in,
-/// subscribes the account on YouTube; the state comes from AccountSubscriptionStore.
+/// subscribes the account on YouTube; the state comes from AccountSubscriptionStore,
+/// read per channel from the subscribe button on `videoId` when there is one.
 struct SubscribeButton: View {
     let channelId: String
     let title: String
     var thumbnailURL: URL? = nil
+    var handle: String? = nil
+    /// One of the channel's videos; its `/next` response carries the account's real state.
+    var videoId: String? = nil
     /// Full width, large (channel page header).
     var isWide = false
 
@@ -450,13 +463,13 @@ struct SubscribeButton: View {
     @State private var account = AccountSubscriptionStore.shared
     @State private var isFollowing = false
     @State private var isBusy = false
+    @State private var isLoading = false
+    @State private var failure: String?
     /// Bumped only by taps, so loading the saved state doesn't fire a haptic.
     @State private var taps = 0
     @Namespace private var glass
 
-    private var isSubscribed: Bool { auth.isSignedIn ? account.contains(channelId) : isFollowing }
-    /// Signed in, hidden until the account's subscriptions load, so it never flips.
-    private var isReady: Bool { !auth.isSignedIn || account.channelIds != nil }
+    private var isSubscribed: Bool { auth.isSignedIn ? account.contains(channelId, handle: handle) : isFollowing }
 
     /// Red glass "Subscribe" melts into clear glass "Subscribed". Unsubscribing goes through
     /// a menu so a stray tap on "Subscribed" can't undo it.
@@ -480,12 +493,27 @@ struct SubscribeButton: View {
             }
             .accessibilityIdentifier("channel.followButton")
         }
-        .opacity(isReady ? 1 : 0)
-        .disabled(!isReady || isBusy)
+        .disabled(isLoading || isBusy)
         .sensoryFeedback(trigger: taps) { _, _ in isSubscribed ? .success : .impact(weight: .light) }
-        .task(id: "\(channelId)|\(auth.isSignedIn)") {
+        .alert(
+            "Can't update subscription", isPresented: Binding(get: { failure != nil }, set: { _ in failure = nil })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
+        }
+        .task(id: "\(channelId)|\(videoId ?? "")|\(auth.activeAccountID ?? "")|\(auth.isSignedIn)") {
             if auth.isSignedIn {
-                await account.loadIfNeeded { [api] in try await api.fetchSubscribedChannels() }
+                // A spinner only until there's a first answer; a failed load leaves
+                // "Subscribe" usable (subscribing twice is harmless).
+                isLoading = !account.isKnown(channelId)
+                defer { isLoading = false }
+                if let videoId, let state = try? await api.fetchIsSubscribed(channelId: channelId, videoId: videoId) {
+                    guard !Task.isCancelled else { return }
+                    account.mark(channelId, subscribed: state)
+                } else {
+                    await account.loadIfNeeded { [api] in try await api.fetchSubscribedChannels() }
+                }
             } else {
                 isFollowing = await LocalSubscriptionStore.shared.isFollowing(channelId)
             }
@@ -498,6 +526,8 @@ struct SubscribeButton: View {
             systemImage: isSubscribed ? AppSymbol.checkmark : AppSymbol.plus
         )
         .contentTransition(.symbolEffect(.replace))
+        .opacity(isLoading ? 0 : 1)
+        .overlay { if isLoading { ProgressView().tint(.white) } }
         .font((isWide ? Font.body : .subheadline).weight(.semibold))
         .foregroundStyle(isSubscribed ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
         .padding(.horizontal, isWide ? 20 : 14)
@@ -521,6 +551,7 @@ struct SubscribeButton: View {
                 }
             } catch {
                 subscribeLog.error("subscribe=\(subscribe) failed: \(error.localizedDescription, privacy: .public)")
+                failure = error.localizedDescription
                 return
             }
             withAnimation(reduceMotion ? .default : .bouncy) { account.mark(channelId, subscribed: subscribe) }

@@ -3,9 +3,10 @@ import Observation
 
 // MARK: - AccountSubscriptionStore
 //
-// The signed-in account's subscribed channel IDs, so Subscribe buttons can show
-// "Subscribed". Loaded once per account from the subscribed-channel list, then
-// updated by the buttons' own subscribe/unsubscribe calls.
+// The signed-in account's subscriptions, so Subscribe buttons can show "Subscribed".
+// Two sources: each channel's own subscribe-button state (`mark`, authoritative), and
+// a list loaded once per account from the subscription feed, which only names
+// channels with recent videos, some by @handle. The list is the fallback.
 @Observable
 @MainActor
 public final class AccountSubscriptionStore {
@@ -13,6 +14,8 @@ public final class AccountSubscriptionStore {
 
     /// `nil` until loaded.
     public private(set) var channelIds: Set<String>?
+    /// Per-channel state from YouTube's subscribe button or the user's own taps.
+    private var states: [String: Bool] = [:]
     private var loadTask: Task<Void, Never>?
 
     init() {}
@@ -35,11 +38,20 @@ public final class AccountSubscriptionStore {
         await loadTask?.value
     }
 
-    public func contains(_ channelId: String) -> Bool {
-        channelIds?.contains(channelId) == true
+    /// `handle` matches list entries the feed named by @handle.
+    public func contains(_ channelId: String, handle: String? = nil) -> Bool {
+        if let state = states[channelId] { return state }
+        guard let channelIds else { return false }
+        return channelIds.contains(channelId) || handle.map(channelIds.contains) == true
+    }
+
+    /// Whether `contains` has anything to go on for this channel yet.
+    public func isKnown(_ channelId: String) -> Bool {
+        states[channelId] != nil || channelIds != nil
     }
 
     public func mark(_ channelId: String, subscribed: Bool) {
+        states[channelId] = subscribed
         if subscribed { channelIds?.insert(channelId) } else { channelIds?.remove(channelId) }
     }
 
@@ -48,5 +60,6 @@ public final class AccountSubscriptionStore {
         loadTask?.cancel()
         loadTask = nil
         channelIds = nil
+        states = [:]
     }
 }

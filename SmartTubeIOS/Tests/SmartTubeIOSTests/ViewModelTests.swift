@@ -135,6 +135,7 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     var channelPlaylistsResult: [PlaylistInfo] = []
     func fetchChannelPlaylists(channelId: String) async throws -> [PlaylistInfo] {
         calls.append(Call(method: "fetchChannelPlaylists", args: [channelId]))
+        if let e = errorToThrow { throw e }
         return channelPlaylistsResult
     }
 
@@ -377,6 +378,32 @@ struct BrowseViewModelTests {
         #expect(vm.error != nil)
     }
 
+    @Test("A failed next page sets error and keeps the videos; retrying clears it (QA-008)")
+    func loadMoreFailureKeepsVideos() async {
+        struct TestError: Error {}
+        let mock = MockInnerTubeAPI()
+        let first = makeVideo("rec_AAAAAAA")
+        mock.homeResult = VideoGroup(title: "Rec", videos: [first], nextPageToken: "page2")
+        let section = BrowseSection(type: .recommended)
+        let vm = BrowseViewModel(api: mock, initialSection: section)
+        vm.loadContent(for: section, refresh: true, source: "test")
+        await waitForTasks(until: { !vm.videoGroups.isEmpty && !vm.isLoading })
+
+        mock.errorToThrow = TestError()
+        vm.loadMoreIfNeeded(lastVideo: first)
+        await vm.awaitFetch()
+        #expect(vm.error != nil)
+        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == [first.id])
+
+        mock.errorToThrow = nil
+        mock.homeResult = VideoGroup(title: "Rec", videos: [makeVideo("rec_BBBBBBB")])
+        vm.loadMoreIfNeeded(lastVideo: first)
+        #expect(vm.error == nil)
+        await vm.awaitFetch()
+        #expect(vm.error == nil)
+        #expect(vm.videoGroups.flattenedUniqueVideos.count == 2)
+    }
+
     @Test("isLoading is false after fetch completes")
     func isLoadingFalseAfterFetch() async {
         let mock = MockInnerTubeAPI()
@@ -574,6 +601,27 @@ struct SearchViewModelTests {
         #expect(!vm.isLoading)
     }
 
+    @Test("A failed search sets error; searching again clears it (QA-003)")
+    func failedSearchSetsErrorAndRetryClears() async {
+        struct TestError: Error {}
+        let mock = MockInnerTubeAPI()
+        mock.errorToThrow = TestError()
+
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "swift"
+        vm.search()
+        await waitForTasks(until: { vm.error != nil })
+        #expect(vm.error != nil)
+        #expect(vm.results.isEmpty)
+
+        mock.errorToThrow = nil
+        mock.searchResult = VideoGroup(title: "R", videos: [makeVideo("vid_AAAAAAA")])
+        vm.search()
+        #expect(vm.error == nil)
+        await waitForTasks(until: { !vm.results.isEmpty })
+        #expect(vm.error == nil)
+    }
+
     @Test("applyFilter reruns search with new filter")
     func applyFilterReruns() async {
         let mock = MockInnerTubeAPI()
@@ -647,6 +695,25 @@ struct PlaylistViewModelTests {
 
         #expect(vm.videos.count == 1)
         #expect(vm.videos[0].id == "vid_BBBBBBB")
+    }
+
+    @Test("A failed load sets error; loading again clears it (QA-007)")
+    func failedLoadSetsErrorAndRetryClears() async {
+        struct TestError: Error {}
+        let mock = MockInnerTubeAPI()
+        mock.errorToThrow = TestError()
+
+        let vm = PlaylistViewModel(api: mock)
+        vm.load(playlistId: "PLtest1234567")
+        await waitForTasks(until: { vm.error != nil })
+        #expect(vm.error != nil)
+        #expect(vm.videos.isEmpty)
+
+        mock.errorToThrow = nil
+        mock.playlistVideosResult = VideoGroup(title: "PL", videos: [makeVideo("vid_AAAAAAA")])
+        vm.load(playlistId: "PLtest1234567")
+        await waitForTasks(until: { !vm.videos.isEmpty })
+        #expect(vm.error == nil)
     }
 
     @Test("loadMoreIfNeeded appends next page when on last video")

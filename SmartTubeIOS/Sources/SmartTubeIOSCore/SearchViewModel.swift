@@ -54,6 +54,7 @@ public final class SearchViewModel {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         results = []
+        error = nil
         nextPageToken = nil
         searchTask?.cancel()
         searchTask = Task { await performSearch(query: trimmed, filter: filter) }
@@ -94,6 +95,7 @@ public final class SearchViewModel {
         filter = newFilter
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         results = []
+        error = nil
         nextPageToken = nil
         searchTask?.cancel()
         searchTask = Task { await performSearch(query: query, filter: filter) }
@@ -166,6 +168,8 @@ public final class ChannelViewModel {
     public private(set) var videos: [Video] = []
     /// The Playlists tab; loaded on first request.
     public private(set) var playlists: [PlaylistInfo]?
+    /// The last Playlists load failed; `playlists` stays `nil` so the next call retries.
+    public private(set) var playlistsError: Error?
     public private(set) var isLoading: Bool = false
     public var error: Error?
 
@@ -184,6 +188,7 @@ public final class ChannelViewModel {
 
     func loadAsync(channelId: String) async {
         isLoading = true
+        error = nil
         defer { isLoading = false }
         do {
             let (ch, home) = try await api.fetchChannel(channelId: channelId)
@@ -211,10 +216,15 @@ public final class ChannelViewModel {
         Task { await loadMoreAsync() }
     }
 
-    /// Fetches the Playlists tab once; an error leaves an empty list.
+    /// Fetches the Playlists tab once it succeeds.
     public func loadPlaylists() async {
         guard playlists == nil, let id = channel?.id else { return }
-        playlists = (try? await api.fetchChannelPlaylists(channelId: id)) ?? []
+        playlistsError = nil
+        do {
+            playlists = try await api.fetchChannelPlaylists(channelId: id)
+        } catch {
+            playlistsError = error
+        }
     }
 
     func loadMoreAsync() async {

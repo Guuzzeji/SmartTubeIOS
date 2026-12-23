@@ -52,6 +52,46 @@ extension InnerTubeAPI {
         _ = try await postTV(endpoint: "subscription/unsubscribe", body: body)
     }
 
+    /// Whether the signed-in account subscribes to `channelId`, read from the subscribe
+    /// button on one of its videos (TVHTML5 `/next`, where Android SmartTube reads it).
+    /// `nil` when the response has no button for that channel.
+    public func fetchIsSubscribed(channelId: String, videoId: String) async throws -> Bool? {
+        var body = makeBody(client: tvClientContext)
+        body["videoId"] = videoId
+        return parseIsSubscribed(from: try await postTV(endpoint: "next", body: body), channelId: channelId)
+    }
+
+    /// The `subscribeButtonRenderer` or `videoOwnerRenderer.subscriptionButton` for
+    /// `channelId`. Buttons for other channels (related videos' menus) are skipped.
+    nonisolated func parseIsSubscribed(from json: [String: Any], channelId: String) -> Bool? {
+        var found: Bool?
+        func walk(_ obj: Any, depth: Int = 0) {
+            guard found == nil, depth < 50 else { return }
+            if let dict = obj as? [String: Any] {
+                if let button = dict["subscribeButtonRenderer"] as? [String: Any],
+                    button["channelId"] as? String == channelId,
+                    let subscribed = button["subscribed"] as? Bool
+                {
+                    found = subscribed
+                    return
+                }
+                if let owner = dict["videoOwnerRenderer"] as? [String: Any],
+                    let browse = (owner["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any],
+                    browse["browseId"] as? String == channelId,
+                    let subscribed = (owner["subscriptionButton"] as? [String: Any])?["subscribed"] as? Bool
+                {
+                    found = subscribed
+                    return
+                }
+                for value in dict.values { walk(value, depth: depth + 1) }
+            } else if let array = obj as? [Any] {
+                for item in array { walk(item, depth: depth + 1) }
+            }
+        }
+        walk(json)
+        return found
+    }
+
     /// Adds a video to the authenticated user's Watch Later playlist (id "WL").
     /// Uses the TVHTML5 client's `browse_edit_playlist` endpoint with ACTION_ADD_VIDEO,
     /// mirroring the Android SmartTube `PlaylistPresenter` → `ACTION_ADD_VIDEO` flow.

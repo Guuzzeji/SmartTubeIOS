@@ -88,4 +88,35 @@ struct ChannelViewModelTests {
         #expect(vm.videos.map(\.id) == ["homeVideo1", "homeVideo2"])
         #expect(vm.error == nil)
     }
+
+    @Test("A failed Playlists load stays unloaded with an error, and the next call retries (QA-007)")
+    func playlistsFailureRetries() async {
+        let (vm, mock) = await loadedVM(home: [], videosTab: VideoGroup(title: "V", videos: [video("grid1")]))
+        mock.errorToThrow = FetchFailure()
+        await vm.loadPlaylists()
+        #expect(vm.playlists == nil)
+        #expect(vm.playlistsError != nil)
+
+        mock.errorToThrow = nil
+        mock.channelPlaylistsResult = [PlaylistInfo(id: "PL1", title: "One")]
+        await vm.loadPlaylists()
+        #expect(vm.playlists?.map(\.id) == ["PL1"])
+        #expect(vm.playlistsError == nil)
+    }
+
+    @Test("Retrying a failed channel load clears the error (QA-007)")
+    func failedLoadRetryClearsError() async {
+        let mock = MockInnerTubeAPI()
+        mock.errorToThrow = FetchFailure()
+        let vm = ChannelViewModel(api: mock)
+        await vm.loadAsync(channelId: "UCchannel")
+        #expect(vm.error != nil)
+        #expect(vm.channel == nil)
+
+        mock.errorToThrow = nil
+        mock.channelResult = (Channel(id: "UCchannel", title: "Channel"), VideoGroup(title: "Home", videos: []))
+        await vm.loadAsync(channelId: "UCchannel")
+        #expect(vm.error == nil)
+        #expect(vm.channel?.id == "UCchannel")
+    }
 }
