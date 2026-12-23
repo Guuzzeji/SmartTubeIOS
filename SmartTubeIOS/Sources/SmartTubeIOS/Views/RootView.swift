@@ -73,26 +73,36 @@ struct MainTabView: View {
         TabView(selection: $selectedTab) {
             // No `.search` role: one pill when the bar minimizes, not a tab pill plus a
             // search button. The search field sits under the Search title.
-            Tab("Search", systemImage: AppSymbol.search, value: AppTab.search) {
+            Tab(value: AppTab.search) {
                 stack(.search) { SearchView() }
+            } label: {
+                Label("Search", systemImage: AppSymbol.search)
+                    .accessibilityIdentifier(AccessibilityID.Tab.search)
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.search)
-            Tab("Account", systemImage: AppSymbol.account, value: AppTab.account) {
+            Tab(value: AppTab.account) {
                 stack(.account) { AccountView() }
+            } label: {
+                Label("Account", systemImage: AppSymbol.account)
+                    .accessibilityIdentifier(AccessibilityID.Tab.account)
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.account)
-            Tab("Subscriptions", systemImage: AppSymbol.subscriptions, value: AppTab.subscriptions) {
+            Tab(value: AppTab.subscriptions) {
                 stack(.subscriptions) { SubscriptionsView() }
+            } label: {
+                Label("Subscriptions", systemImage: AppSymbol.subscriptions)
+                    .accessibilityIdentifier(AccessibilityID.Tab.subscriptions)
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.subscriptions)
-            Tab("Popular", systemImage: AppSymbol.popular, value: AppTab.popular) {
+            Tab(value: AppTab.popular) {
                 stack(.popular) { PopularView(api: api) }
+            } label: {
+                Label("Popular", systemImage: AppSymbol.popular)
+                    .accessibilityIdentifier(AccessibilityID.Tab.popular)
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.popular)
-            Tab("Featured", systemImage: AppSymbol.featured, value: AppTab.featured) {
+            Tab(value: AppTab.featured) {
                 stack(.featured) { FeaturedView() }
+            } label: {
+                Label("Featured", systemImage: AppSymbol.featured)
+                    .accessibilityIdentifier(AccessibilityID.Tab.featured)
             }
-            .accessibilityIdentifier(AccessibilityID.Tab.featured)
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         // ponytail: the minimized bar pins to the leading edge with no API to move it;

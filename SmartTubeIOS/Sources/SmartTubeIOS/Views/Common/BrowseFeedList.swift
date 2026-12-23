@@ -23,8 +23,9 @@ struct BrowseFeedList: View {
                     VideoFeedSkeleton()
                 } else {
                     FeedEmptyState(
-                        content: vm.error == nil ? empty : .loadFailed,
-                        showsSearchShortcut: showsSearchShortcut && vm.error == nil)
+                        content: vm.error == nil ? empty : .loadFailed(),
+                        showsSearchShortcut: showsSearchShortcut && vm.error == nil,
+                        retry: vm.error == nil ? nil : { vm.loadContent(refresh: true, source: "retry") })
                 }
             } else {
                 ScrollView {
@@ -37,6 +38,8 @@ struct BrowseFeedList: View {
                         }
                         if vm.isLoading {
                             VideoCardSkeleton().shimmer()
+                        } else if vm.error != nil, let last = videos.last {
+                            LoadMoreRetryFooter { vm.loadMoreIfNeeded(lastVideo: last) }
                         }
                     }
                     // Cards and playlist rows pad themselves.
@@ -143,12 +146,15 @@ struct FeedEmptyState: View {
         var text: String
         var symbol: String
 
-        static let loadFailed = Content(
-            title: "Can't load videos", text: "Check your connection, then pull to retry", symbol: AppSymbol.offline)
+        static func loadFailed(_ what: String = "videos") -> Content {
+            Content(title: "Can't load \(what)", text: "Check your connection and try again", symbol: AppSymbol.offline)
+        }
     }
 
     let content: Content
     var showsSearchShortcut = false
+    /// Adds a Try again button (load failures).
+    var retry: (() -> Void)?
 
     var body: some View {
         ScrollView {
@@ -165,9 +171,36 @@ struct FeedEmptyState: View {
                     .buttonBorderShape(.capsule)
                     .accessibilityIdentifier(AccessibilityID.Feed.emptySearchButton)
                 }
+                if let retry {
+                    Button("Try again", action: retry)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .accessibilityIdentifier(AccessibilityID.Feed.retryButton)
+                }
             }
             .containerRelativeFrame(.vertical)
         }
         .accessibilityIdentifier(AccessibilityID.Feed.emptyState)
+    }
+}
+
+// MARK: - LoadMoreRetryFooter
+
+/// End of a list whose next page failed to load: paging stops here until the user retries.
+struct LoadMoreRetryFooter: View {
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Can't load more")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button("Try again", action: retry)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .accessibilityIdentifier(AccessibilityID.Feed.retryButton)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(16)
     }
 }

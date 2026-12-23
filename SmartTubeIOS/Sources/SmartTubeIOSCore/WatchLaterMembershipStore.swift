@@ -88,6 +88,13 @@ public final class WatchLaterMembershipStore {
         savedVideos[videoId]?.setVideoId
     }
 
+    /// The token that removes `video` from Watch later when it is shown in `playlistId`'s list:
+    /// its own token inside Watch later, else the one saved this session. Another playlist's
+    /// row carries that playlist's token, which Watch later rejects. nil: no way to remove it.
+    public func removalToken(for video: Video, in playlistId: String?) -> String? {
+        (playlistId == "WL" ? video.setVideoId : nil) ?? setVideoId(for: video.id)
+    }
+
     /// Videos saved this session within `interval` seconds of `now`, newest first.
     public func recentlySavedVideos(within interval: TimeInterval, now: Date = Date()) -> [Video] {
         savedAt.filter { now.timeIntervalSince($0.value) <= interval }

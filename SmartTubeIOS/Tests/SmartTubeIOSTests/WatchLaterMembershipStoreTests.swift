@@ -65,6 +65,20 @@ struct WatchLaterMembershipStoreTests {
         #expect(store.recentlySaved(within: 120, now: now) == ["V"])
     }
 
+    @Test("removalToken: own token in Watch later, session token elsewhere, never another playlist's (QA-011)")
+    func removalTokenPicksWatchLaterEntry() {
+        let (store, _) = freshStore()
+        var inOtherPlaylist = Video(id: "VID_R", title: "R", channelTitle: "C")
+        inOtherPlaylist.setVideoId = "PL_TOKEN"
+        #expect(store.removalToken(for: inOtherPlaylist, in: "PL123") == nil)
+        #expect(store.removalToken(for: inOtherPlaylist, in: "WL") == "PL_TOKEN")
+        store.markSaved(inOtherPlaylist, setVideoId: "WL_TOKEN")
+        #expect(store.removalToken(for: inOtherPlaylist, in: "PL123") == "WL_TOKEN")
+        #expect(store.removalToken(for: inOtherPlaylist, in: nil) == "WL_TOKEN")
+        store.markRemoved("VID_R")
+        #expect(store.removalToken(for: inOtherPlaylist, in: nil) == nil)
+    }
+
     @Test("markSaved(video:) keeps the video with its token; markRemoved forgets it (#157)")
     func savedVideoKeepsToken() {
         let (store, _) = freshStore()

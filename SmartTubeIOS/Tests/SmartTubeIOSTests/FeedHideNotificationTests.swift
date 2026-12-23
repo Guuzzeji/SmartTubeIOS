@@ -187,11 +187,11 @@ private struct EmptyQueueLoader: QueuedPlaylistLoader {
 @MainActor
 struct PlaylistViewModelFeedHideTests {
 
-    private func loadedVM(videos: [Video]) async throws -> PlaylistViewModel {
+    private func loadedVM(videos: [Video], playlistId: String = "pl_test_123") async throws -> PlaylistViewModel {
         let mock = MockInnerTubeAPI()
         mock.playlistVideosResult = VideoGroup(title: "Playlist", videos: videos)
         let vm = PlaylistViewModel(api: mock, queueLoader: EmptyQueueLoader())
-        vm.load(playlistId: "pl_test_123")
+        vm.load(playlistId: playlistId)
         let deadline = Date().addingTimeInterval(2)
         while vm.videos.isEmpty && Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
@@ -213,6 +213,19 @@ struct PlaylistViewModelFeedHideTests {
 
         #expect(vm.videos.count == 1)
         #expect(vm.videos.first?.id == id1)
+    }
+
+    @Test("Remove from Watch later drops the row from an open Watch later playlist (QA-006)")
+    func watchLaterRemovalLeavesWatchLaterPlaylist() async throws {
+        let keep = "wl-keep-\(UUID().uuidString)"
+        let remove = "wl-remove-\(UUID().uuidString)"
+        let vm = try await loadedVM(videos: [makeVideo(id: remove), makeVideo(id: keep)], playlistId: "WL")
+        #expect(vm.videos.count == 2)
+
+        WatchLaterMembershipStore(defaults: UserDefaults(suiteName: "wl-\(UUID().uuidString)")!).markRemoved(remove)
+        try? await Task.sleep(for: .milliseconds(100))
+
+        #expect(vm.videos.map(\.id) == [keep])
     }
 
     @Test("hideChannelFromFeed removes all videos from that channel in playlist")

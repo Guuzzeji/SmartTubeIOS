@@ -284,6 +284,7 @@ public final class BrowseViewModel {
         browseLog.notice(
             "loadMore triggered: section=\(currentSection.title) currentCount=\(videoGroups.first?.videos.count ?? 0)")
         isLoadingMore = true  // synchronous guard — prevents duplicate pagination tasks before the Task body runs
+        error = nil  // a failed page shows a retry footer; retrying hides it
         fetchTask = Task { await fetchNextPage(for: currentSection) }
     }
 

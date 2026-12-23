@@ -16,6 +16,8 @@ final class CommentsController {
 
     private(set) var comments: [Comment] = []
     private(set) var isLoading = false
+    /// The first page failed; `retry()` (or `load` for the same video) tries again.
+    private(set) var loadFailed = false
     /// Loaded replies per top-level comment id.
     private(set) var replies: [String: [Comment]] = [:]
     /// Threads whose replies are being fetched.
@@ -41,8 +43,9 @@ final class CommentsController {
     /// Fetches the first page of top-level comments for `videoId`. No-op if they're
     /// already loaded or in flight for that video; a different video replaces them.
     func load(videoId: String) {
-        guard videoId != self.videoId else { return }
+        guard videoId != self.videoId || loadFailed else { return }
         self.videoId = videoId
+        loadFailed = false
         comments = []
         replies = [:]
         loadingReplies = []
@@ -58,10 +61,15 @@ final class CommentsController {
                 }
             } catch {
                 logError("fetchComments failed: \(String(describing: error))")
-                if self.videoId == videoId { self.videoId = nil }  // allow a retry
+                if self.videoId == videoId { loadFailed = true }
             }
-            if self.videoId == videoId || self.videoId == nil { isLoading = false }
+            if self.videoId == videoId { isLoading = false }
         }
+    }
+
+    /// Fetches the first page again after it failed.
+    func retry() {
+        if let videoId { load(videoId: videoId) }
     }
 
     /// Appends the next page of top-level comments, if any.

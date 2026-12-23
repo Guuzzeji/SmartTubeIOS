@@ -19,6 +19,8 @@ struct CommentsListView: View {
             Group {
                 if controller.isLoading {
                     ProgressView()
+                } else if controller.loadFailed {
+                    FeedEmptyState(content: .loadFailed("comments"), retry: controller.retry)
                 } else {
                     Text("No comments yet")
                         .foregroundStyle(.secondary)

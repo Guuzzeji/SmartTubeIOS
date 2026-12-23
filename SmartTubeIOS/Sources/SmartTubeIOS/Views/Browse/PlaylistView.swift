@@ -51,12 +51,6 @@ public struct PlaylistView: View {
         .onAppear {
             vm.load(playlistId: playlistId)
         }
-        .alert("Can't load playlist", isPresented: .constant(vm.error != nil), presenting: vm.error) { _ in
-            Button("Retry") { vm.load(playlistId: playlistId) }
-            Button("Dismiss", role: .cancel) { vm.error = nil }
-        } message: { err in
-            Text(err.localizedDescription)
-        }
     }
 
     private var content: some View {
@@ -78,6 +72,9 @@ public struct PlaylistView: View {
                     .shimmer()
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
+            } else if vm.error != nil, let last = vm.videos.last {
+                LoadMoreRetryFooter { vm.loadMoreIfNeeded(lastVideo: last) }
+                    .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -85,8 +82,12 @@ public struct PlaylistView: View {
         .refreshable { vm.load(playlistId: playlistId, refresh: true) }
     }
 
-    private var emptyState: some View {
-        FeedEmptyState(
-            content: .init(title: "No videos", text: "This playlist is empty", symbol: AppSymbol.playlists))
+    @ViewBuilder private var emptyState: some View {
+        if vm.error != nil {
+            FeedEmptyState(content: .loadFailed(), retry: { vm.load(playlistId: playlistId) })
+        } else {
+            FeedEmptyState(
+                content: .init(title: "No videos", text: "This playlist is empty", symbol: AppSymbol.playlists))
+        }
     }
 }

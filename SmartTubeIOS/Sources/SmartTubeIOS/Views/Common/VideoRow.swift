@@ -40,6 +40,7 @@ struct VideoRow: View {
     @Environment(\.innerTubeAPI) private var api
     @State private var progress: Double?
     @State private var alert: DownloadAlertItem?
+    @State private var toast: String?
     @State private var showPlaylistPicker = false
 
     private var playlistId: String? { currentPlaylistId ?? video.playlistId }
@@ -66,13 +67,16 @@ struct VideoRow: View {
                 PlaylistPickerSheet(
                     mode: .copy, video: video, sourcePlaylistId: playlistId, api: api,
                     onFinished: { result in
-                        if case .failure(let error) = result {
+                        switch result {
+                        case .success(let playlist): toast = "Added to \(playlist.title)"
+                        case .failure(let error):
                             alert = DownloadAlertItem(
                                 title: "Can't add to playlist", message: error.localizedDescription)
                         }
                     }
                 )
             }
+            .toast(message: $toast)
     }
 
     @ViewBuilder private var content: some View {
@@ -128,11 +132,13 @@ struct VideoRow: View {
                         Image(systemName: AppSymbol.more)
                             .font(.body)
                             .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .tint(.secondary)
                     .accessibilityLabel("More actions")
+                    // 44 pt hit target laid out in the old 32 pt slot, so the glyph doesn't move.
+                    .padding(-6)
                 }
             }
             .padding(.horizontal, 16)
@@ -163,7 +169,8 @@ struct VideoRow: View {
                 systemImage: isFavorite ? AppSymbol.favoriteFilled : AppSymbol.favorite)
         }
         if auth.isSignedIn {
-            if playlistId == "WL" {
+            let membership = WatchLaterMembershipStore.shared
+            if playlistId == "WL" || membership.removalToken(for: video, in: playlistId) != nil {
                 Button(role: .destructive) {
                     Task { await removeFromWatchLater() }
                 } label: {
@@ -198,6 +205,7 @@ struct VideoRow: View {
         do {
             let setVideoId = try await api.addToWatchLater(videoId: video.id)
             WatchLaterMembershipStore.shared.markSaved(video, setVideoId: setVideoId)
+            toast = "Saved to Watch later"
         } catch {
             alert = DownloadAlertItem(title: "Can't save to Watch later", message: error.localizedDescription)
         }
@@ -206,8 +214,7 @@ struct VideoRow: View {
     private func removeFromWatchLater() async {
         // Removal is keyed by the playlist-entry token, not the video id (#122). A video
         // saved this session may be listed before YouTube indexed it; use the saved token.
-        guard let setVideoId = video.setVideoId ?? WatchLaterMembershipStore.shared.setVideoId(for: video.id)
-        else {
+        guard let setVideoId = WatchLaterMembershipStore.shared.removalToken(for: video, in: playlistId) else {
             alert = DownloadAlertItem(
                 title: "Can't remove from Watch later", message: "This video's playlist entry is missing")
             return
@@ -215,6 +222,7 @@ struct VideoRow: View {
         do {
             try await api.removeFromWatchLater(setVideoId: setVideoId)
             WatchLaterMembershipStore.shared.markRemoved(video.id)
+            toast = "Removed from Watch later"
         } catch {
             alert = DownloadAlertItem(title: "Can't remove from Watch later", message: error.localizedDescription)
         }

@@ -41,6 +41,7 @@ struct AccountSwitcherView: View {
                     } label: {
                         Label("Sign out of this account", systemImage: AppSymbol.signOut)
                     }
+                    .accessibilityIdentifier(AccessibilityID.Account.signOut)
                 }
             }
         }
@@ -67,5 +68,6 @@ struct AccountSwitcherView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(account.id == auth.activeAccountID ? .isSelected : [])
+        .accessibilityIdentifier(AccessibilityID.Account.accountRow(account.id))
     }
 }

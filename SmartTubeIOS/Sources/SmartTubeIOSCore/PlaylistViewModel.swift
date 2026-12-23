@@ -92,6 +92,7 @@ public final class PlaylistViewModel {
 
     private func fetch() async {
         isLoading = true
+        error = nil
         defer { isLoading = false }
         playlistLog.notice("fetchPlaylistVideos id=\(self.playlistId) page=\(self.nextPageToken ?? "first")")
         do {

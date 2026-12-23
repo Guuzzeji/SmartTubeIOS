@@ -21,6 +21,7 @@ enum AccessibilityID {
         static let subscriptions = "subscriptions.list"
         static let emptyState = "feed.emptyState"
         static let emptySearchButton = "feed.emptyState.searchButton"
+        static let retryButton = "feed.retryButton"
     }
 
     enum Search {
@@ -39,6 +40,8 @@ enum AccessibilityID {
         static let favorites = "account.favorites"
         static let channels = "account.channels"
         static let addAccount = "accounts.addButton"
+        static let signOut = "accounts.signOutButton"
+        static func accountRow(_ id: String) -> String { "accounts.row.\(id)" }
     }
 
     enum Watch {

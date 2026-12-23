@@ -20,6 +20,10 @@ struct ChannelListView: View {
             if vm.subscribedChannels.isEmpty {
                 if vm.isLoading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if vm.error != nil {
+                    FeedEmptyState(
+                        content: .loadFailed("channels"),
+                        retry: { vm.loadContent(refresh: true, source: "retry") })
                 } else {
                     FeedEmptyState(
                         content: .init(
