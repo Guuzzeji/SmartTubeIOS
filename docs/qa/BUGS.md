@@ -118,12 +118,16 @@ Areas: feeds, search, watch, player, miniplayer, channel, playlist, account, sig
 | QA-100 | P3 | channel | After sign-out the watch page for dQw4w9WgXcQ showed "Subscribed" (seen once on QA-C; likely the local follow store from earlier explorer runs, not account state — confirm the signed-out button reads only LocalSubscriptionStore) | sign out, open video | /tmp/qa-out/regression-signed-in/9f-watch-signedout.png | open |
 | QA-101 | P3 | settings | After closing the Wi‑Fi quality picker the first Back tap on Settings does nothing; second pops (menu eats the tap?) | Settings > Wi‑Fi quality > close > Back | /tmp/qa-out/regression-signed-in/6e-back.png | open |
 | QA-102 | P3 | feeds | Favorites list and watch-page Up next rows have no toast host (row toast sits over the row and is lost when the row leaves); VideoCardSkeleton stays full width in landscape | Favorites > unfavorite | fixer-final report | open |
+| QA-103 | P3 | feeds | A 55 s pillarboxed Short ("The WORST Called Strikes in MLB History! #baseball …", Diamond Swing) passes the Shorts filter: 16:9 thumbnail with black bars, so no portrait signal; seen in 4 of 6 Featured runs | scroll Featured signed out | /tmp/qa-out/regression-signed-out/1-short-1.png | open |
+| QA-104 | P3 | feeds | Signed-out Subscriptions cards for a locally followed channel show no channel name and a disabled placeholder avatar (RSS parser sets channelTitle/channelId; check the cached feed path and VideoRow's showsChannel) | follow a channel signed out, Subscriptions tab | /tmp/qa-out/regression-signed-out/cleanup-subs.png | open |
+| QA-105 | P3 | a11y | On a failed deep link the hidden `player.titleLabel` still carries the raw video id (visible title is "Video unavailable") | smarttube://video/jfKfPfyJRdk, dump tree | regression-signed-out report | open |
 
 ## Perf / networking findings
 (Separate table: measurements, not defects.)
 
 | ID | Screen | Metric | Cold | Warm | Notes | Status |
 |---|---|---|---|---|---|---|
+| PERF-R4 | Ship gate signed out (6d7aff3) | cold launch to cards / card tap to playback | 4.0–4.5s / 2.1–3.2s | - | regression-signed-out: all 10 steps pass | verified |
 | PERF-R3 | Ship gate signed in (6d7aff3) | cold launch to Featured cards | 0.4s (warm cache) | - | regression-signed-in: all 9 flows pass | verified |
 | PERF-P5 | Cold launch signed in (after dcc3bc9) | home loadContent calls / time to first card | 1 call (was 2–3) / 3.7–4.0s avg 3.87s (was avg 4.11s incl. XCUITest overhead) | - | fixer-perf-feeds, 3 runs; refresh keeps content; prefetch debounced | fixed |
 | PERF-P4 | Feed card tap > Watch page (after 358b04e) | page / controls hittable / playback starts | 1.0–1.4s / 2.4–2.8s / 3.7–4.6s | - | 3 cold runs by verifier-player; baseline PERF-P1 was 1.1 / 2.9–4.3 / 4.0–7.4; one VisionOS seed per process, no WK extraction at tap | verified |

@@ -5,9 +5,9 @@ Branch `iphone-fork`, commits `4830bb8..HEAD` (28 commits, 16 fix/perf commits).
 ## Status
 | | Count |
 |---|---|
-| Rows logged | 96 |
+| Rows logged | 99 |
 | Fixed (incl. 41 independently verified) | 76 |
-| Open (all P3) | 7 |
+| Open (all P3) | 10 |
 | Closed without code (design / platform / duplicate / deferred) | 13 |
 
 No open P0/P1/P2. Ship gates (signed in on a clone of the user's sim, signed out on a fresh sim) pass end to end: launch, every tab, search, watch, mini player, deep links, rotation, background audio, Watch later round trip, sign-out/sign-in, relaunch keeps session.
@@ -45,7 +45,7 @@ No open P0/P1/P2. Ship gates (signed in on a clone of the user's sim, signed out
 - **QA-093** "Last hour" search option removed; YouTube back-fills it.
 
 ## Open P3 rows
-QA-091 (prefetch sometimes never finishes; token refresh evicts tracking cache), QA-096 (tracking-URL lookup runs with history off), QA-097 ("cooking" + Under 4 min returns nothing), QA-099 (local Watch later set never reconciled with the server), QA-100 (confirm signed-out subscribe state is local-only), QA-101 (first Back tap after the Wi‑Fi picker), QA-102 (toast host for Favorites / Up next; skeleton width in landscape).
+QA-091 (prefetch sometimes never finishes; token refresh evicts tracking cache), QA-096 (tracking-URL lookup runs with history off), QA-097 ("cooking" + Under 4 min returns nothing), QA-099 (local Watch later set never reconciled with the server), QA-100 (confirm signed-out subscribe state is local-only), QA-101 (first Back tap after the Wi‑Fi picker), QA-102 (toast host for Favorites / Up next; skeleton width in landscape), QA-103 (a pillarboxed 55 s Short passes the filter), QA-104 (signed-out Subscriptions cards lack channel name/avatar), QA-105 (hidden title label keeps the raw id on a failed deep link).
 
 ## How to reproduce the setup
 `just build` equivalents must use `CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"` for the simulator (see `.claude/skills/qa-drive/SKILL.md`). Drivers: `scripts/qa/drive.sh <Class> <UDID>`. The repo `SmartTubeUITests` target still references deleted files in `project.pbxproj` and must be cleaned up in Xcode.
