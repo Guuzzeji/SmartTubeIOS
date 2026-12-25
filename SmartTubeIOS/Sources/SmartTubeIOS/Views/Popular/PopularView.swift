@@ -12,7 +12,7 @@ import SwiftUI
 // on first appearance and rebuilt when the user signs in or out.
 
 struct PopularView: View {
-    static let categories: [BrowseSection.SectionType] = [.music, .gaming, .live, .sports]
+    static let categories: [BrowseSection.SectionType] = [.music, .gaming, .news, .live, .sports]
 
     let api: InnerTubeAPI
     @Environment(AuthService.self) private var auth
@@ -65,7 +65,7 @@ struct PopularView: View {
         .task(id: category) { load(category) }
     }
 
-    /// One capsule per category; the selected one is filled.
+    /// One capsule per category, equal widths edge to edge; the selected one is filled.
     private var chips: some View {
         HStack(spacing: 8) {
             ForEach(Self.categories, id: \.self) { type in
@@ -75,7 +75,10 @@ struct PopularView: View {
                 } label: {
                     Text(type.defaultTitle)
                         .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity)
                         .frame(height: 32)
                         .foregroundStyle(selected ? Color(.systemBackground) : .primary)
                         .background(selected ? Color.primary : Color(.tertiarySystemFill), in: Capsule())
@@ -84,7 +87,6 @@ struct PopularView: View {
                 .accessibilityIdentifier(AccessibilityID.Feed.popularCategory(type.rawValue))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
