@@ -251,6 +251,7 @@ private struct WatchInfoView: View {
                         }
                         .accessibilityLabel("Like")
                         .accessibilityValue(count(votes?.likes) ?? "")
+                        .accessibilityAddTraits(vm.likeStatus == .like ? .isSelected : [])
                         Button {
                             vm.dislike()
                         } label: {
@@ -260,6 +261,7 @@ private struct WatchInfoView: View {
                         }
                         .accessibilityLabel("Dislike")
                         .accessibilityValue(count(votes?.dislikes) ?? "")
+                        .accessibilityAddTraits(vm.likeStatus == .dislike ? .isSelected : [])
                     }
                     .disabled(!auth.isSignedIn)
                     // Live streams have a chat, not comments.
