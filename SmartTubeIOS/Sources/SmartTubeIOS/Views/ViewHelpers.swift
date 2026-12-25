@@ -1,5 +1,6 @@
 import SmartTubeIOSCore
 import SwiftUI
+import UIKit
 
 // MARK: - ChannelDestination
 //
@@ -117,4 +118,18 @@ enum AppMotion {
     static let snap = Animation.spring(response: 0.35, dampingFraction: 0.85)
     /// Loaded content dissolving in over its skeleton (thumbnails, feeds, Up next).
     static let reveal = Animation.smooth(duration: 0.6)
+}
+
+// MARK: - EdgeInsets.window
+
+extension EdgeInsets {
+    /// The key window's safe area. A view under a full-bleed `.ignoresSafeArea()` reads
+    /// zero from its own GeometryReader; the window's insets stay right in both orientations.
+    @MainActor static var window: EdgeInsets {
+        let insets =
+            UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets ?? .zero
+        return EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right)
+    }
 }

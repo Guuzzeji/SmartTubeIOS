@@ -26,7 +26,7 @@ struct ChannelRow: View {
                 Spacer()
                 if channel.pageId == auth.activePageId {
                     Image(systemName: AppSymbol.checkmark)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.tint)
                 }
             }
             .contentShape(Rectangle())

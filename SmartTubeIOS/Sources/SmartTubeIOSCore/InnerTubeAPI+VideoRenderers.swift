@@ -1027,8 +1027,7 @@ extension InnerTubeAPI {
             publishedAt: publishedAt,
             isLive: false, isShort: isShort, badges: []
         )
-        video.channelAvatarURL = avatarURL(
-            fromDecorated: (lockupMeta?["image"] as? [String: Any])?["decoratedAvatarViewModel"])
+        video.channelAvatarURL = avatarURL(fromImage: lockupMeta?["image"])
         return video
     }
 
@@ -1200,16 +1199,21 @@ extension InnerTubeAPI {
             ((r["channelThumbnailSupportedRenderers"] as? [String: Any])?["channelThumbnailWithLinkRenderer"]
             as? [String: Any])?["thumbnail"] as? [String: Any]
         let linkedURL = (linkedThumbnail?["thumbnails"] as? [[String: Any]])?.last?["url"] as? String
-        video.channelAvatarURL =
-            linkedURL.flatMap(URL.init(string:))
-            ?? avatarURL(fromDecorated: (r["avatar"] as? [String: Any])?["decoratedAvatarViewModel"])
+        video.channelAvatarURL = linkedURL.flatMap(URL.init(string:)) ?? avatarURL(fromImage: r["avatar"])
         return video
     }
 
-    /// decoratedAvatarViewModel.avatar.avatarViewModel.image.sources.last.url
-    func avatarURL(fromDecorated decorated: Any?) -> URL? {
-        let avatar = ((decorated as? [String: Any])?["avatar"] as? [String: Any])?["avatarViewModel"] as? [String: Any]
-        let sources = (avatar?["image"] as? [String: Any])?["sources"] as? [[String: Any]]
+    /// A lockup's `image` / a videoRenderer's `avatar`: `decoratedAvatarViewModel` for one
+    /// channel, or `avatarStackViewModel` (collaboration uploads) whose first avatar is
+    /// the uploader's.
+    func avatarURL(fromImage image: Any?) -> URL? {
+        let image = image as? [String: Any]
+        let avatar =
+            ((image?["decoratedAvatarViewModel"] as? [String: Any])?["avatar"] as? [String: Any])
+            ?? ((image?["avatarStackViewModel"] as? [String: Any])?["avatars"] as? [[String: Any]])?.first
+        let sources =
+            ((avatar?["avatarViewModel"] as? [String: Any])?["image"] as? [String: Any])?["sources"]
+            as? [[String: Any]]
         return (sources?.last?["url"] as? String).flatMap(URL.init(string:))
     }
 

@@ -117,8 +117,8 @@ public final class AuthService {
             isSignedIn = true
         }
         // If already signed in but no account info (e.g. stored before the
-        // fetchUserInfo fix, or before the email was stored), refresh it silently.
-        if isSignedIn && (accountName == nil || accountEmail == nil) {
+        // fetchUserInfo fix, or before the email or avatar was stored), refresh it silently.
+        if isSignedIn && (accountName == nil || accountEmail == nil || accountAvatarURL == nil) {
             Task {
                 do { try await fetchUserInfo() } catch {
                     authLog.error("fetchUserInfo on init failed: \(String(describing: error))")

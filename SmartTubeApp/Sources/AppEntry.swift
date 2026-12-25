@@ -108,6 +108,8 @@ struct AppEntry: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // YouTube red as the app-wide selection colour (tab bar, toggles, links).
+                .tint(.red)
                 .environment(authService)
                 .environment(browseViewModel)
                 .environment(searchViewModel)

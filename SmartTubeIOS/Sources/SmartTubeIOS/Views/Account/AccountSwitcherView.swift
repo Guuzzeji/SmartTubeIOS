@@ -73,7 +73,7 @@ struct AccountSwitcherView: View {
                 Spacer()
                 if account.id == auth.activeAccountID {
                     Image(systemName: AppSymbol.checkmark)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.tint)
                 }
             }
             .contentShape(Rectangle())

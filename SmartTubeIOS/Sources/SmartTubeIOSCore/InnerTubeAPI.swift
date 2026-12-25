@@ -46,6 +46,9 @@ public actor InnerTubeAPI {
     var visionOSSeed: (task: Task<String?, Never>, startedAt: Date)?
     /// Popular topic pages by channel id: signed-out Featured and Popular show the same ones.
     var topicChannelCache = TTLCache<String, VideoGroup>(ttl: 5 * 60)
+    /// Channel avatars by id: cards whose feed carries none (gaming `videoCardRenderer`, TV tiles)
+    /// look them up, and a feed repeats channels.
+    var channelThumbnailCache = TTLCache<String, URL>(ttl: 60 * 60)
 
     // MARK: - poToken storage (Step 1)
     //

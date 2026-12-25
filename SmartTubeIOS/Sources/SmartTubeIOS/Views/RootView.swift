@@ -33,6 +33,9 @@ enum AppTab: String, Hashable {
 
 // MARK: - MainTabView
 
+/// Tab bar glyph size; the avatar is drawn at this size so it matches the SF Symbols.
+private let tabAvatarSize: CGFloat = 28
+
 struct MainTabView: View {
     @Environment(SearchViewModel.self) private var searchVM
     @State private var selectedTab: AppTab = .launchTab
@@ -42,6 +45,9 @@ struct MainTabView: View {
     @Environment(TOSPlayerStateStore.self) private var tosState
     @Environment(PlayerRouter.self) private var playerRouter
     @Environment(BrowseViewModel.self) private var browseVM
+    @Environment(AuthService.self) private var auth
+    /// Signed-in avatar for the Account tab; the tab bar only renders `Image`, not `AsyncImage`.
+    @State private var accountAvatar: UIImage?
 
     var body: some View {
         // Read these in body so SwiftUI's @Observable tracker registers the dependency.
@@ -90,8 +96,16 @@ struct MainTabView: View {
             Tab(value: AppTab.account) {
                 stack(.account) { AccountView() }
             } label: {
-                Label("Account", systemImage: AppSymbol.account)
-                    .accessibilityIdentifier(AccessibilityID.Tab.account)
+                Label {
+                    Text("Account")
+                } icon: {
+                    if let accountAvatar {
+                        Image(uiImage: accountAvatar)
+                    } else {
+                        Image(systemName: AppSymbol.account)
+                    }
+                }
+                .accessibilityIdentifier(AccessibilityID.Tab.account)
             }
             Tab(value: AppTab.subscriptions) {
                 stack(.subscriptions) { SubscriptionsView() }
@@ -113,6 +127,9 @@ struct MainTabView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .task(id: auth.isSignedIn ? auth.accountAvatarURL : nil) {
+            accountAvatar = await Self.circularAvatar(from: auth.isSignedIn ? auth.accountAvatarURL : nil)
+        }
         // ponytail: the minimized bar pins to the leading edge with no API to move it;
         // mirroring the TabView puts it bottom-right for the thumb. Tabs are declared
         // in reverse so they still read left to right, and each tab's content and the
@@ -189,6 +206,21 @@ struct MainTabView: View {
         }
         // Undo the TabView's mirroring (see body) for the stack and its navigation bar.
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    /// Downloads the avatar and clips it to a circle at tab-glyph size. `nil` on any failure,
+    /// so the tab falls back to the person symbol.
+    nonisolated private static func circularAvatar(from url: URL?) async -> UIImage? {
+        guard let url, let (data, _) = try? await URLSession.shared.data(from: url),
+            let source = UIImage(data: data)
+        else { return nil }
+        let size = CGSize(width: tabAvatarSize, height: tabAvatarSize)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
+            source.draw(in: CGRect(origin: .zero, size: size))
+        }
+        // The tab bar templates every glyph; `.alwaysOriginal` on the UIImage keeps the photo.
+        .withRenderingMode(.alwaysOriginal)
     }
 }
 

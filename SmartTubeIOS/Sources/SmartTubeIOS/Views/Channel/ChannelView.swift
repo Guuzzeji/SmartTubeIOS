@@ -5,13 +5,12 @@ import os
 // MARK: - ChannelView
 //
 // A channel page like the YouTube app's: banner, avatar, name, handle, counts,
-// description and Subscribe, then a pinned Videos | Playlists switch.
+// Subscribe, then a pinned Videos | Playlists switch.
 
 public struct ChannelView: View {
     public let channelId: String
     @State private var vm: ChannelViewModel
     @State private var tab: Tab = .videos
-    @State private var showDescription = false
     /// The scroll view's top inset (status bar + navigation bar); the hero banner
     /// extends up by this much so it runs behind them.
     @State private var topInset: CGFloat = 0
@@ -33,16 +32,19 @@ public struct ChannelView: View {
     public var body: some View {
         // A real container, not Group, so the swap below animates as one.
         ZStack {
-            if vm.isLoading && vm.channel == nil {
-                VideoFeedSkeleton()
-                    .accessibilityIdentifier("channel.view")
-            } else if vm.channel == nil && vm.error != nil {
+            if let channel = vm.channel {
+                // Fades in place. The page only exists once the channel does: showing it
+                // headerless for the first frame (before `load` sets `isLoading`) and then
+                // inserting the header slid the switch and Subscribe down from the top.
+                content(channel).transition(.opacity)
+            } else if vm.error != nil {
                 FeedEmptyState(content: .loadFailed("channel"), retry: { vm.load(channelId: channelId) })
             } else {
-                content.transition(.blurReplace)
+                VideoFeedSkeleton()
+                    .accessibilityIdentifier("channel.view")
             }
         }
-        .animation(AppMotion.reveal, value: vm.isLoading && vm.channel == nil)
+        .animation(AppMotion.reveal, value: vm.channel == nil)
         .navigationTitle(vm.channel?.title ?? "Channel")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if vm.channel == nil { vm.load(channelId: channelId) } }
@@ -55,17 +57,14 @@ public struct ChannelView: View {
             Text(err.localizedDescription)
         }
         .toolbar {
-            // The name shows large under the avatar; keep the bar clear over the banner.
+            // The name shows large beside the avatar; keep the bar clear over the banner.
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-        }
-        .sheet(isPresented: $showDescription) {
-            if let channel = vm.channel { ChannelAboutSheet(channel: channel) }
         }
     }
 
-    private var content: some View {
+    private func content(_ channel: Channel) -> some View {
         ScrollViewReader { proxy in
-            scrollContent
+            scrollContent(channel)
                 .overlay(alignment: .bottomTrailing) {
                     if isPickerScrolledAway {
                         floatingTabButtons { item in
@@ -82,14 +81,12 @@ public struct ChannelView: View {
 
     private static let pickerID = "channel.tabPicker"
 
-    private var scrollContent: some View {
+    private func scrollContent(_ channel: Channel) -> some View {
         ScrollView {
             // Not lazy: the header and switch must always exist so the floating buttons can
             // scroll back to the switch. The lists inside are lazy.
             VStack(alignment: .leading, spacing: 0) {
-                if let channel = vm.channel {
-                    header(channel)
-                }
+                header(channel)
                 Picker("Section", selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
@@ -186,51 +183,38 @@ public struct ChannelView: View {
 
     // MARK: - Header
 
+    private static let avatarSize: CGFloat = 104
+
     private func header(_ channel: Channel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             heroBanner(channel)
             VStack(alignment: .leading, spacing: 16) {
-                // The avatar overlaps the banner's bottom edge.
-                HStack(alignment: .top) {
-                    AvatarImage(url: channel.thumbnailURL, name: channel.title, size: 88)
-                        .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
-                    Spacer(minLength: 0)
-                    // In the white space beside the avatar: 16pt below the banner (the
-                    // avatar's top half overlaps the banner by 44pt), matching the 16pt
-                    // side margin.
-                    moreMenu(channel)
-                        .padding(.top, 44 + 16)
-                }
-                .padding(.top, -44)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(channel.title)
-                        .font(.title.weight(.bold))
-                        .lineLimit(2)
-                        .accessibilityIdentifier(AccessibilityID.Channel.title)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 12) {
+                        // The avatar's top half overlaps the banner's bottom edge.
+                        AvatarImage(url: channel.thumbnailURL, name: channel.title, size: Self.avatarSize)
+                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 4))
+                            .padding(.top, -Self.avatarSize / 2)
+                        // The name fills the space beside the avatar, centered on the more
+                        // button, 16pt below the banner to match the side margin. A long name
+                        // shrinks to fit on one line.
+                        HStack(spacing: 12) {
+                            Text(channel.title)
+                                .font(.title.weight(.bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .accessibilityIdentifier(AccessibilityID.Channel.title)
+                            Spacer(minLength: 0)
+                            moreMenu(channel)
+                        }
+                        .padding(.top, 16)
+                    }
                     let details = [channel.handle, channel.subscriberCount, channel.videoCount].compactMap { $0 }
                     if !details.isEmpty {
                         Text(details.joined(separator: " · "))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                }
-                if let description = channel.description, !description.isEmpty {
-                    Button {
-                        showDescription = true
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(description)
-                                .lineLimit(2)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.leading)
-                            Image(systemName: AppSymbol.chevronRight)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .font(.subheadline)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows the channel description")
                 }
                 SubscribeButton(
                     channelId: channel.id, title: channel.title, thumbnailURL: channel.thumbnailURL,
@@ -408,43 +392,6 @@ private struct ChannelPlaylistRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - ChannelAboutSheet
-
-private struct ChannelAboutSheet: View {
-    let channel: Channel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let description = channel.description {
-                        Text(descriptionAttributedString(description))
-                            .font(.subheadline)
-                            .textSelection(.enabled)
-                    }
-                    let details = [channel.handle, channel.subscriberCount, channel.videoCount].compactMap { $0 }
-                    if !details.isEmpty {
-                        Text(details.joined(separator: " · "))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .navigationTitle(channel.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }
 

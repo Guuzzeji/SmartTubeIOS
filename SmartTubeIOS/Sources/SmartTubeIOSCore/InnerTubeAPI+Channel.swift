@@ -30,6 +30,13 @@ extension InnerTubeAPI {
     /// Used by BrowseViewModel.enrichChannelAvatars() to patch avatar URLs into the
     /// channel list after the initial fast tile-based load.
     public func fetchChannelThumbnailURL(channelId: String) async throws -> URL? {
+        if let cached = channelThumbnailCache.get(channelId) { return cached }
+        let url = try await fetchUncachedChannelThumbnailURL(channelId: channelId)
+        if let url { channelThumbnailCache.set(url, for: channelId) }
+        return url
+    }
+
+    private func fetchUncachedChannelThumbnailURL(channelId: String) async throws -> URL? {
         let resolvedId: String
         if channelId.hasPrefix("@") {
             resolvedId = try await resolveChannelHandle(channelId)

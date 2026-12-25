@@ -25,7 +25,7 @@ struct WatchView: View {
             // it and left the portrait status strip above the full screen player.
             let isLandscape = verticalSizeClass == .compact
             // The hosting controller can report a zero top inset; the window's is reliable.
-            let topInset = max(geo.safeAreaInsets.top, Self.windowTopInset)
+            let topInset = max(geo.safeAreaInsets.top, EdgeInsets.window.top)
             // One VStack in both orientations keeps PlayerView's identity (and its
             // state, such as the full screen lock) across rotation.
             // Nothing is inserted or removed on rotation, only resized: a view removed
@@ -52,12 +52,6 @@ struct WatchView: View {
         // (player.backButton, player.titleLabel, …).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AccessibilityID.Watch.page)
-    }
-
-    private static var windowTopInset: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
-            .first?.safeAreaInsets.top ?? 0
     }
 }
 

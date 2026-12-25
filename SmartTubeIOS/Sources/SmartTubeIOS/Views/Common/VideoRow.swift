@@ -46,6 +46,8 @@ struct VideoRow: View {
     @State private var toast: String?
     @Environment(\.hostToast) private var hostToast
     @State private var showPlaylistPicker = false
+    /// Looked up when the feed item carries no avatar (gaming cards, TV tiles).
+    @State private var fetchedAvatarURL: URL?
 
     private var playlistId: String? { currentPlaylistId ?? video.playlistId }
 
@@ -57,6 +59,11 @@ struct VideoRow: View {
                 progress = await VideoStateStore.shared.state(for: video.id)?.watchedFraction
                 // Only cards that stay on screen prefetch; a fast scroll-by cancels this task.
                 guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                if showsChannel, style == .card, video.channelAvatarURL == nil,
+                    let channelId = video.channelId, !channelId.isEmpty
+                {
+                    fetchedAvatarURL = try? await api.fetchChannelThumbnailURL(channelId: channelId)
+                }
                 let settings = store.settings
                 await VideoPreloadCache.shared.prefetch(
                     videoId: video.id,
@@ -106,7 +113,8 @@ struct VideoRow: View {
                 HStack(alignment: .top, spacing: 12) {
                     if showsChannel {
                         Button(action: openChannel) {
-                            AvatarImage(url: video.channelAvatarURL, name: video.channelTitle, size: 36)
+                            AvatarImage(
+                                url: video.channelAvatarURL ?? fetchedAvatarURL, name: video.channelTitle, size: 36)
                         }
                         .buttonStyle(.plain)
                         .disabled(!hasChannel)

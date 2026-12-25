@@ -169,9 +169,10 @@ extension PlayerView {
                 // Custom overlay controls
                 if vm.controlsVisible {
                     // Inline (portrait) the controls stay inside the 16:9 frame; only full
-                    // screen spreads them to the safe-area edges.
+                    // screen spreads them to the safe-area edges. WatchView ignores the safe
+                    // area, so `geo.safeAreaInsets` is zero here; the window's are real.
                     makeControlsOverlay(
-                        size: geo.size, safeAreaInsets: fullScreenEdges.isEmpty ? EdgeInsets() : geo.safeAreaInsets
+                        size: geo.size, safeAreaInsets: fullScreenEdges.isEmpty ? EdgeInsets() : EdgeInsets.window
                     )
                     .ignoresSafeArea(edges: fullScreenEdges)
                     .transition(.opacity)

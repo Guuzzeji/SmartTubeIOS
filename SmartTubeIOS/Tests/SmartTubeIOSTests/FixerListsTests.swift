@@ -192,3 +192,46 @@ struct SearchFilterKnownParamsTests {
             ])
     }
 }
+
+@Suite("Feed card avatars")
+struct FeedCardAvatarParsingTests {
+
+    private func avatarLockup(image: [String: Any]) -> [String: Any] {
+        [
+            "lockupViewModel": [
+                "rendererContext": [
+                    "commandContext": ["onTap": ["innertubeCommand": ["watchEndpoint": ["videoId": "videoAAAAAA"]]]]
+                ],
+                "metadata": ["lockupMetadataViewModel": ["title": ["content": "T"], "image": image]],
+                "contentImage": [
+                    "thumbnailViewModel": [
+                        "image": ["sources": [["url": landscapeThumb, "width": 1280, "height": 720]]]
+                    ]
+                ],
+            ] as [String: Any]
+        ]
+    }
+
+    private func avatarViewModel(_ url: String) -> [String: Any] {
+        ["avatarViewModel": ["image": ["sources": [["url": url]]]]]
+    }
+
+    @Test("decoratedAvatarViewModel gives the channel avatar")
+    func decorated() async throws {
+        let json = section([
+            avatarLockup(image: ["decoratedAvatarViewModel": ["avatar": avatarViewModel("https://a/1")]])
+        ])
+        let video = try #require(try await InnerTubeAPI().parseVideoGroupForTesting(json, title: nil).videos.first)
+        #expect(video.channelAvatarURL?.absoluteString == "https://a/1")
+    }
+
+    @Test("avatarStackViewModel (collaboration upload) gives the first avatar")
+    func stacked() async throws {
+        let stack: [String: Any] = [
+            "avatars": [avatarViewModel("https://a/first"), avatarViewModel("https://a/second")]
+        ]
+        let json = section([avatarLockup(image: ["avatarStackViewModel": stack])])
+        let video = try #require(try await InnerTubeAPI().parseVideoGroupForTesting(json, title: nil).videos.first)
+        #expect(video.channelAvatarURL?.absoluteString == "https://a/first")
+    }
+}
