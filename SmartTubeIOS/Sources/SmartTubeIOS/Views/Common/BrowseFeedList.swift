@@ -19,7 +19,9 @@ struct BrowseFeedList: View {
         // A real container, not Group, so the swap below animates as one.
         ZStack {
             if videos.isEmpty {
-                if vm.isLoading {
+                // Never loaded counts as loading: the first frame, before `.task` starts the
+                // fetch, shows the skeleton, not "No videos yet" (QA-043).
+                if vm.isLoading || (vm.loadedAt == nil && vm.error == nil && !vm.isAuthRequired) {
                     VideoFeedSkeleton()
                 } else {
                     FeedEmptyState(

@@ -18,10 +18,23 @@ struct VideoRowMetadataTests {
         var video = Video(
             id: "a", title: "t", channelTitle: "Chan", viewCount: 1_200_000,
             publishedAt: now.addingTimeInterval(-3 * 86_400))
-        #expect(video.metadataLine(now: now) == "Chan · 1.2M views · 3 days ago")
+        #expect(video.metadataLine(now: now) == "Chan\u{00A0}· 1.2M\u{00A0}views\u{00A0}· 3\u{00A0}days\u{00A0}ago")
+        #expect(video.statsLine(now: now) == "1.2M views · 3 days ago")
         video.viewCount = nil
         video.publishedAt = nil
         #expect(video.metadataLine(now: now) == "Chan")
+        #expect(video.statsLine(now: now).isEmpty)
+    }
+
+    @Test("QA-035: an empty channel leaves no leading bullet and the line breaks only between parts")
+    func metadataLineEmptyChannel() {
+        let video = Video(
+            id: "a", title: "t", channelTitle: "", viewCount: 500,
+            publishedAt: now.addingTimeInterval(-3 * 86_400))
+        let line = video.metadataLine(now: now)
+        #expect(line == "500\u{00A0}views\u{00A0}· 3\u{00A0}days\u{00A0}ago")
+        // The only breakable space is after a "·", so no wrapped line starts with "·".
+        #expect(!line.hasPrefix("·") && !line.contains(" ·"))
     }
 
     @Test("age: today, one day, live, and the API text for older videos")

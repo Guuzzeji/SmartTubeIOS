@@ -131,11 +131,10 @@ public extension Video {
 
     var formattedViewCount: String {
         guard let viewCount else { return "" }
-        switch viewCount {
-        case 0..<1_000: return "\(viewCount) views"
-        case 1_000..<1_000_000: return String(format: "%.1fK views", Double(viewCount) / 1_000)
-        default: return String(format: "%.1fM views", Double(viewCount) / 1_000_000)
-        }
+        // YouTube style: "999", "1.2K", "12K", "123K", "1.8M", "1.8B"; truncated, never rounded up.
+        let compact = viewCount.formatted(
+            .number.notation(.compactName).rounded(rule: .down).locale(Locale(identifier: "en_US")))
+        return "\(compact) views"
     }
 
     /// High-quality thumbnail URL using YouTube's image CDN (480×360, always available).
@@ -213,10 +212,18 @@ public extension Video {
             : publishedAt.formatted(.dateTime.month(.abbreviated).year())
     }
 
+    /// "1.2M views · 3 days ago", skipping empty parts.
+    func statsLine(now: Date = Date()) -> String {
+        [formattedViewCount, ageText(now: now) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     /// The row's secondary line: "channel · 1.2M views · 3 days ago", skipping empty parts.
+    /// Spaces inside a part and before each "·" are non-breaking, so a wrapped line breaks
+    /// only between parts and never starts with a lone "·" (QA-035).
     func metadataLine(now: Date = Date()) -> String {
         [channelTitle, formattedViewCount, ageText(now: now) ?? ""]
             .filter { !$0.isEmpty }
-            .joined(separator: " · ")
+            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: "\u{00A0}· ")
     }
 }

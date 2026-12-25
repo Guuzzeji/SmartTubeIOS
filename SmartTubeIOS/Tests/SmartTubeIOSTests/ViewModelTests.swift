@@ -240,6 +240,15 @@ private func makeSearchViewModel(api: any InnerTubeAPIProtocol) -> SearchViewMod
 @MainActor
 struct BrowseViewModelTests {
 
+    @Test("QA-043: loadContent marks the feed loading before its task runs")
+    func loadContentSetsLoadingSynchronously() async {
+        let vm = BrowseViewModel(api: MockInnerTubeAPI(), initialSection: BrowseSection(type: .gaming))
+        vm.loadContent(source: "test")
+        #expect(vm.isLoading)
+        await vm.awaitFetch()
+        #expect(!vm.isLoading)
+    }
+
     @Test("loadContent for .subscriptions calls fetchSubscriptions and populates videoGroups")
     func loadSubscriptionsPopulatesGroups() async {
         let mock = MockInnerTubeAPI()
@@ -640,6 +649,81 @@ struct SearchViewModelTests {
 
         let afterCount = mock.calls.filter { $0.method == "search" }.count
         #expect(afterCount > beforeCount)
+    }
+
+    @Test("Emptying the query drops results and hasSubmitted (QA-027)")
+    func clearingQueryResetsResults() async {
+        let mock = MockInnerTubeAPI()
+        mock.searchResult = VideoGroup(
+            title: "R", videos: [makeVideo("vid_AAAAAAA")], nextPageToken: "next")
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "gaming"
+        vm.search()
+        #expect(vm.hasSubmitted)
+        await waitForTasks(until: { !vm.results.isEmpty })
+
+        vm.query = ""
+        #expect(!vm.hasSubmitted)
+        #expect(vm.results.isEmpty)
+        #expect(vm.error == nil)
+        #expect(!vm.isLoading)
+
+        // No stale page token: loadMore after a clear does nothing.
+        vm.loadMore()
+        await waitForTasks()
+        #expect(vm.results.isEmpty)
+    }
+
+    @Test("Typing leaves the submitted state so suggestions show (QA-026)")
+    func editingQueryLeavesSubmittedState() async {
+        let mock = MockInnerTubeAPI()
+        mock.searchResult = VideoGroup(title: "R", videos: [makeVideo("vid_AAAAAAA")])
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "gaming"
+        #expect(!vm.hasSubmitted)
+        vm.search()
+        await waitForTasks(until: { !vm.results.isEmpty })
+        #expect(vm.hasSubmitted)
+        vm.query = "gamin"
+        #expect(!vm.hasSubmitted)
+        #expect(!vm.results.isEmpty)
+    }
+
+    @Test("A failed later page keeps results and sets error; loadMore retries (QA-020)")
+    func failedLaterPageKeepsResults() async {
+        struct TestError: Error {}
+        let mock = MockInnerTubeAPI()
+        mock.searchResult = VideoGroup(
+            title: "R", videos: [makeVideo("p1_0000001")], nextPageToken: "token123")
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "test"
+        vm.search()
+        await waitForTasks(until: { !vm.results.isEmpty })
+
+        mock.errorToThrow = TestError()
+        vm.loadMore()
+        await waitForTasks(until: { vm.error != nil })
+        #expect(vm.error != nil)
+        #expect(vm.results.count == 1)
+
+        mock.errorToThrow = nil
+        mock.searchResult = VideoGroup(title: "R", videos: [makeVideo("p2_0000002")])
+        vm.loadMore()
+        #expect(vm.error == nil)
+        await waitForTasks(until: { vm.results.count == 2 })
+        #expect(vm.results.count == 2)
+    }
+
+    @Test("Suggestions are fetched for a typed query and cleared for an empty one (QA-026)")
+    func suggestionsFetchedAndCleared() async {
+        let mock = MockInnerTubeAPI()
+        mock.suggestionsResult = ["cat videos", "cats"]
+        let vm = makeSearchViewModel(api: mock)
+        await vm.updateSuggestions(for: "cat")
+        await waitForTasks(until: { !vm.suggestions.isEmpty })
+        #expect(vm.suggestions == ["cat videos", "cats"])
+        await vm.updateSuggestions(for: "")
+        #expect(vm.suggestions.isEmpty)
     }
 }
 

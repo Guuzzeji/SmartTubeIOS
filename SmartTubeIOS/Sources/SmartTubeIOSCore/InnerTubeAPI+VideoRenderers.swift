@@ -6,6 +6,59 @@ private let tubeLog = Logger(subsystem: appSubsystem, category: "InnerTube")
 /// Shorts renderers: skipped so they yield no videos (the app shows normal videos only).
 private let shortsRendererKeys: Set<String> = ["reelShelfRenderer", "reelItemRenderer", "shortsLockupViewModel"]
 
+/// True when an i.ytimg.com thumbnail URL's `sqp` says the source frame is portrait.
+/// A pillarboxed 16:9 crop of a vertical video carries the source size as fields 31 (width)
+/// and 32 (height) of message 40734831 → 111432382; landscape sources omit them (QA-028).
+/// ponytail: undocumented thumbnail param; if YouTube renumbers it this just returns false.
+private func thumbnailSourceIsPortrait(_ urlString: String?) -> Bool {
+    guard let urlString,
+        let sqp = URLComponents(string: urlString)?.queryItems?.first(where: { $0.name == "sqp" })?.value
+    else { return false }
+    var b64 = sqp.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    b64 += String(repeating: "=", count: (4 - b64.count % 4) % 4)
+    guard let data = Data(base64Encoded: b64),
+        case .bytes(let resize)? = protobufFields([UInt8](data))[40_734_831],
+        case .bytes(let crop)? = protobufFields(resize)[111_432_382],
+        case .varint(let w)? = protobufFields(crop)[31], case .varint(let h)? = protobufFields(crop)[32]
+    else { return false }
+    return h > w && w > 0
+}
+
+private enum ProtobufValue { case varint(Int), bytes([UInt8]) }
+
+/// Top-level fields of a protobuf message; stops at the first malformed byte.
+private func protobufFields(_ b: [UInt8]) -> [Int: ProtobufValue] {
+    var i = 0
+    func varint() -> Int? {
+        var r = 0
+        var shift = 0
+        while i < b.count, shift < 63 {
+            let x = b[i]
+            i += 1
+            r |= Int(x & 0x7F) << shift
+            if x < 0x80 { return r }
+            shift += 7
+        }
+        return nil
+    }
+    var out: [Int: ProtobufValue] = [:]
+    while i < b.count, let tag = varint() {
+        switch tag & 7 {
+        case 0:
+            guard let v = varint() else { return out }
+            out[tag >> 3] = .varint(v)
+        case 1: i += 8
+        case 5: i += 4
+        case 2:
+            guard let n = varint(), n >= 0, i + n <= b.count else { return out }
+            out[tag >> 3] = .bytes(Array(b[i..<i + n]))
+            i += n
+        default: return out
+        }
+    }
+    return out
+}
+
 // MARK: - Video renderer parsers
 
 extension InnerTubeAPI {
@@ -1005,6 +1058,7 @@ extension InnerTubeAPI {
             let ustreamerConfig = watchEndpoint?["ustreamerConfig"] as? String
             if ustreamerConfig == "GgIIBQ==" && (duration.map { $0 <= 180 } ?? true) { return true }
             // Quaternary signal: vertical thumbnail (height > width) — another parseTileRenderer mirror.
+            // Also portrait when the 16:9 crop's sqp names a portrait source (pillarboxed Short, QA-028).
             // Guard with duration ≤ 180 s: long-form landscape videos sometimes have portrait
             // thumbnails (movie trailers, talk show clips). Without the guard any such video
             // is misclassified as a Short (task #201).
@@ -1013,7 +1067,7 @@ extension InnerTubeAPI {
                 thumbnails?.contains {
                     let w = ($0["width"] as? Int) ?? 0
                     let h = ($0["height"] as? Int) ?? 0
-                    return h > w && w > 0
+                    return (h > w && w > 0) || thumbnailSourceIsPortrait($0["url"] as? String)
                 } ?? false
             return isVerticalThumbnail && (duration.map { $0 <= 180 } ?? true)
         }()

@@ -4,16 +4,21 @@ import SwiftUI
 // MARK: - PopularView
 //
 // "Most viewed" from the 2011 app: one list per category (Music, Gaming, Live, Sports).
-// The category name is the screen title and a horizontal drag on the feed pages to the
-// next one, finger-tracked, so the screen works one-handed with no control to reach
-// for. The lists sit directly in the stack (a paging TabView clipped the bar fade and
+// A chip row under the "Popular" title picks the category, and a horizontal drag on the
+// feed pages to the next one, finger-tracked; the chips follow the drag. The lists sit
+// directly in the stack (a paging TabView clipped the bar fade and
 // the tab-bar minimize); the neighbour page is only mounted while a drag is in flight.
-// Each category keeps its own view model so paging back is instant.
+// Each category keeps its own view model so paging back is instant; they are built once
+// on first appearance and rebuilt when the user signs in or out.
 
 struct PopularView: View {
     static let categories: [BrowseSection.SectionType] = [.music, .gaming, .live, .sports]
 
-    @State private var vms: [BrowseSection.SectionType: BrowseViewModel]
+    let api: InnerTubeAPI
+    @Environment(AuthService.self) private var auth
+    @State private var vms: [BrowseSection.SectionType: BrowseViewModel] = [:]
+    /// Sign-in state the view models were built for; nil before the first build.
+    @State private var builtSignedIn: Bool?
     @State private var category: BrowseSection.SectionType = Self.categories[0]
     /// Page being revealed by the current drag, nil when idle or past either end.
     @State private var neighbor: BrowseSection.SectionType?
@@ -21,22 +26,17 @@ struct PopularView: View {
     /// to a full page width (commit) or back to zero (cancel).
     @State private var dragX: CGFloat = 0
     @State private var width: CGFloat = 1
-    /// Name in the bar: switches to the neighbour once the drag passes half way, so
-    /// the title announces the next section before the finger lifts.
+    /// Selected chip: switches to the neighbour once the drag passes half way, so
+    /// the chips announce the next section before the finger lifts.
     @State private var titled: BrowseSection.SectionType = Self.categories[0]
-
-    init(api: InnerTubeAPI) {
-        let pairs = Self.categories.map { ($0, BrowseViewModel(api: api, initialSection: BrowseSection(type: $0))) }
-        _vms = State(initialValue: Dictionary(uniqueKeysWithValues: pairs))
-    }
 
     var body: some View {
         ZStack {
             // ForEach keeps each page's identity, so the revealed page becomes the
             // current one without being rebuilt when the drag commits.
             ForEach(Self.categories, id: \.self) { type in
-                if type == category || type == neighbor {
-                    BrowseFeedList(vm: vms[type]!, accessibilityID: AccessibilityID.Feed.popular)
+                if type == category || type == neighbor, let vm = vms[type] {
+                    BrowseFeedList(vm: vm, accessibilityID: AccessibilityID.Feed.popular)
                         .offset(x: offset(for: type))
                 }
             }
@@ -50,8 +50,51 @@ struct PopularView: View {
         .accessibilityIdentifier(AccessibilityID.Feed.popularPager)
         // Native large title (it collapses to the inline bar on scroll, like Featured);
         // the header and account button sit here, not per page, so they stay put.
-        .tabRootHeader(titled.defaultTitle)
+        .tabRootHeader("Popular")
+        .safeAreaBar(edge: .top) { chips }
+        .task(id: auth.accessToken != nil) {
+            let signedIn = auth.accessToken != nil
+            guard builtSignedIn != signedIn else { return }
+            builtSignedIn = signedIn
+            vms = Dictionary(
+                uniqueKeysWithValues: Self.categories.map {
+                    ($0, BrowseViewModel(api: api, initialSection: BrowseSection(type: $0)))
+                })
+            load(category)
+        }
         .task(id: category) { load(category) }
+    }
+
+    /// One capsule per category; the selected one is filled.
+    private var chips: some View {
+        HStack(spacing: 8) {
+            ForEach(Self.categories, id: \.self) { type in
+                let selected = type == titled
+                Button {
+                    select(type)
+                } label: {
+                    Text(type.defaultTitle)
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .foregroundStyle(selected ? Color(.systemBackground) : .primary)
+                        .background(selected ? Color.primary : Color(.tertiarySystemFill), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(AccessibilityID.Feed.popularCategory(type.rawValue))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func select(_ type: BrowseSection.SectionType) {
+        neighbor = nil
+        dragX = 0
+        titled = type
+        category = type
     }
 
     /// 0 at rest, 1 when the neighbour page fully covers the screen.
@@ -68,7 +111,7 @@ struct PopularView: View {
     }
 
     private func load(_ type: BrowseSection.SectionType) {
-        let vm = vms[type]!
+        guard let vm = vms[type] else { return }
         if vm.videoGroups.isEmpty, !vm.isLoading { vm.loadContent(source: "popular") }
     }
 

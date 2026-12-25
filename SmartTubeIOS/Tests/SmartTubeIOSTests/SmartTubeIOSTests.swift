@@ -30,7 +30,34 @@ struct VideoModelTests {
 
     @Test func formattedViewCountMillions() {
         let video = Video(id: "v", title: "T", channelTitle: "C", viewCount: 2_000_000)
-        #expect(video.formattedViewCount == "2.0M views")
+        #expect(video.formattedViewCount == "2M views")
+    }
+
+    // QA-041: YouTube-style compact counts, no trailing ".0", billions as B.
+    @Test(arguments: [(Int, String)]([
+        (999, "999 views"), (1_000, "1K views"), (1_299, "1.2K views"), (12_345, "12K views"),
+        (270_000, "270K views"), (999_999, "999K views"), (1_849_000, "1.8M views"),
+        (18_400_000, "18M views"), (184_900_000, "184M views"), (1_849_000_000, "1.8B views"),
+    ]))
+    func formattedViewCountCompact(count: Int, expected: String) {
+        let video = Video(id: "v", title: "T", channelTitle: "C", viewCount: count)
+        #expect(video.formattedViewCount == expected)
+    }
+
+    // QA-049: related items carry compact ages ("3mo ago"); long forms must keep working.
+    @Test(arguments: [(String, Int)]([
+        ("3mo ago", 7_776_000), ("5d ago", 432_000), ("17y ago", 536_112_000),
+        ("3w ago", 1_814_400), ("8h ago", 28_800), ("Streamed 2mo ago", 5_184_000),
+        ("2 months ago", 5_184_000), ("5 minutes ago", 300), ("1 year ago", 31_536_000),
+    ]))
+    func parseRelativeDateCompact(text: String, secondsAgo: Int) async throws {
+        let date = try #require(await InnerTubeAPI().parseRelativeDate(text))
+        #expect(abs(date.timeIntervalSinceNow + TimeInterval(secondsAgo)) < 60)
+    }
+
+    @Test(arguments: ["16M", "1.5M views", "View full playlist", "Updated today"])
+    func parseRelativeDateRejectsNonDates(text: String) async {
+        #expect(await InnerTubeAPI().parseRelativeDate(text) == nil)
     }
 
     @Test func highQualityThumbnailURL() {
@@ -767,6 +794,44 @@ struct InnerTubeAPIParsingGapsTests {
         #expect(video.channelTitle == "Gamer Robot")
         #expect(video.viewCount == 4_900_000)
         #expect(video.publishedAt != nil)
+    }
+
+    /// QA-028: the Gaming topic channel serves a Short as a plain videoCardRenderer with a
+    /// watchEndpoint, a 16:9 thumbnail and DEFAULT overlay style; only the thumbnail's `sqp`
+    /// says the source is 718x1280. Shapes copied from the live _SZeMeVJtdQ / CEJm5_Rj8VY cards.
+    @Test("Topic channel: videoCardRenderer with a portrait source in its thumbnail sqp is dropped as a Short")
+    func topicChannelVideoCardShortDropped() async throws {
+        func card(_ id: String, _ length: String, _ sqp: String) -> [String: Any] {
+            [
+                "videoCardRenderer": [
+                    "videoId": id,
+                    "title": ["runs": [["text": id]]],
+                    "lengthText": ["simpleText": length],
+                    "navigationEndpoint": ["watchEndpoint": ["videoId": id]],
+                    "thumbnail": [
+                        "thumbnails": [
+                            [
+                                "url": "https://i.ytimg.com/vi/\(id)/hqdefault.jpg?sqp=\(sqp)&rs=AOn4CL",
+                                "width": 336, "height": 188,
+                            ]
+                        ]
+                    ],
+                    "thumbnailOverlays": [
+                        ["thumbnailOverlayTimeStatusRenderer": ["text": ["simpleText": length], "style": "DEFAULT"]]
+                    ],
+                ]
+            ]
+        }
+        let json: [String: Any] = [
+            "contents": [
+                card(
+                    "_SZeMeVJtdQ", "0:16",
+                    "-oaymwE9CNACELwBSFryq4qpAy8IARUAAAAAGAElAADIQj0AgKJDeAHwAQH4Ac4FgAKACooCDAgAEAEYJyBdKHIwDw=="),
+                card("CEJm5_Rj8VY", "0:48", "-oaymwEjCNACELwBSFryq4qpAxUIARUAAAAAGAElAADIQj0AgKJDeAE="),
+            ]
+        ]
+        let group = try await InnerTubeAPI().parseVideoGroupForTesting(json, title: "Gaming")
+        #expect(group.videos.map(\.id) == ["CEJm5_Rj8VY"])
     }
 
     // MARK: - Shorts tagging

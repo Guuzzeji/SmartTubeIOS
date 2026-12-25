@@ -111,12 +111,13 @@ struct VideoRow: View {
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                                 .accessibilityIdentifier("video.card.title")
-                            Text(
-                                showsChannel
-                                    ? video.metadataLine()
-                                    : [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
-                                        .joined(separator: " · ")
-                            )
+                            // Views and age keep their width; a long channel name truncates (QA-035).
+                            let channel = showsChannel ? video.channelTitle : ""
+                            let stats = video.statsLine()
+                            HStack(spacing: 0) {
+                                Text(channel)
+                                Text(channel.isEmpty || stats.isEmpty ? stats : " · " + stats).layoutPriority(1)
+                            }
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -233,6 +234,8 @@ struct VideoRow: View {
 
 /// The row's visuals without actions, so a NavigationLink (playlist rows) can reuse it.
 struct VideoRowLabel: View {
+    static let thumbnailWidth: CGFloat = 140
+
     let video: Video
     var progress: Double? = nil
 
@@ -240,8 +243,8 @@ struct VideoRowLabel: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VideoThumbnail(video: video, progress: progress, cornerRadius: 12)
-                .frame(width: 140)
+            VideoThumbnail(video: video, progress: progress)
+                .frame(width: Self.thumbnailWidth)
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.displayTitle(for: video, settings: store.settings))
                     .font(.subheadline.weight(.medium))
@@ -281,10 +284,12 @@ struct VideoRowLabel: View {
 struct VideoThumbnail: View {
     /// Card thumbnails: inset 16 pt from the screen edge with this radius, like App Store cards.
     static let cardCornerRadius: CGFloat = 20
+    /// Row thumbnails (library lists, channel playlists).
+    static let rowCornerRadius: CGFloat = 12
 
     let video: Video
     var progress: Double? = nil
-    var cornerRadius: CGFloat = 12
+    var cornerRadius: CGFloat = VideoThumbnail.rowCornerRadius
 
     @Environment(SettingsStore.self) private var store
 

@@ -98,28 +98,32 @@ public final class BrowseViewModel {
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let videoId = note.userInfo?["videoId"] as? String else { continue }
                     self.removeVideo(id: videoId)
                 }
             })
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .watchLaterDidChange) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let videoId = note.userInfo?["videoId"] as? String else { continue }
                     self.applyWatchLaterChange(videoId: videoId, added: note.userInfo?["added"] as? Bool ?? false)
                 }
             })
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let channelId = note.userInfo?["channelId"] as? String else { continue }
                     self.removeChannel(id: channelId)
                 }
             })
         hideObserverTasks.append(
             Task { [weak self] in
                 for await _ in NotificationCenter.default.notifications(named: .activeChannelDidChange) {
-                    guard let self, self.hasAuthToken else { continue }
+                    guard let self else { return }
+                    guard self.hasAuthToken else { continue }
                     self.loadContent(refresh: true, source: "channelSwitch")
                 }
             })
@@ -241,6 +245,7 @@ public final class BrowseViewModel {
             }
         }
         fetchTask?.cancel()
+        isLoading = true  // synchronous: the view never sees an idle, empty frame before the task runs (QA-043)
         fetchTask = Task { await fetchSection(target) }
     }
 
