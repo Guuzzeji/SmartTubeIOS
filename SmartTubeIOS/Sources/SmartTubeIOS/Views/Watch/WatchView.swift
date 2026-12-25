@@ -150,13 +150,19 @@ private struct WatchInfoView: View {
 
     // MARK: - Title and stats
 
+    /// A deep link carries only the id as its title; once the load failed nothing better
+    /// will arrive, so say so instead of showing the raw id (QA-069).
+    private var displayTitle: String {
+        vm.error != nil && vm.playerInfo == nil && video.title == video.id ? "Video unavailable" : video.title
+    }
+
     private var titleBlock: some View {
         Button {
             showDescription = true
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 // Two lines, then "…"; "more" opens the full title.
-                Text(video.title)
+                Text(displayTitle)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(2)

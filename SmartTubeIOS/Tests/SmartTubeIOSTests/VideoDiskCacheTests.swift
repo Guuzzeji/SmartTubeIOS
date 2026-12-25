@@ -89,15 +89,23 @@ struct VideoDiskCacheTests {
         let filename = url.lastPathComponent
         #expect(!filename.contains("/"))
         #expect(!filename.contains(".."))
-        #expect(filename.hasSuffix("-nextInfo.json"))
+        #expect(filename.hasSuffix("-nextInfo-v\(VideoDiskCache.formatVersion).json"))
     }
 
     @Test("fileURL for normal videoId produces expected filename")
     func fileURLNormalVideoId() {
         let cache = makeTempCache()
         let url = cache.fileURL(videoId: "dQw4w9WgXcQ", dataType: "nextInfo")
-        #expect(url.lastPathComponent == "dQw4w9WgXcQ-nextInfo.json")
+        #expect(url.lastPathComponent == "dQw4w9WgXcQ-nextInfo-v2.json")
         #expect(url.deletingLastPathComponent() == cache.cacheDir)
+    }
+
+    @Test("Entries written by older builds (unversioned file names) are not read back (QA-070)")
+    func legacyEntriesIgnored() throws {
+        let cache = makeTempCache()
+        let legacy = NextInfo(relatedVideos: [], likeStatus: .like, chapters: [])
+        try JSONEncoder().encode(legacy).write(to: cache.cacheDir.appendingPathComponent("old1-nextInfo.json"))
+        #expect(cache.load(NextInfo.self, videoId: "old1", dataType: "nextInfo") == nil)
     }
 
     // MARK: - In-memory eviction skip (energy report fix)

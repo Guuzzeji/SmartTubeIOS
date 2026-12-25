@@ -1372,17 +1372,30 @@ extension PlaybackViewModel {
         guard !Task.isCancelled else { return }
 
         // --- Tracking URLs ---
+        // Pipeline sources and the prefetch cache both take their URLs from the signed-out
+        // /player, which carries no account; when signed in, resolve account-bound ones the
+        // way the TOS player does, or nothing reaches the account's history (QA-053).
+        var accountURLs = await authTrackingTask?.value
+        if accountURLs == nil, hasAuthToken {
+            accountURLs = await api.fetchHistoryTrackingURLs(videoId: video.id)
+        }
         let resolvedTrackingURLs: PlaybackTrackingURLs?
-        if let cachedTracking = cachedTrackingURLs {
+        let trackingSource: String
+        if let accountURLs {
+            resolvedTrackingURLs = accountURLs
+            trackingSource = "account"
+            await VideoPreloadCache.shared.store(trackingURLs: accountURLs, for: video.id)
+        } else if let cachedTracking = cachedTrackingURLs {
             resolvedTrackingURLs = cachedTracking
-            playerLog.notice("cache HIT: trackingURLs")
+            trackingSource = "cache (signed-out)"
         } else {
-            resolvedTrackingURLs = await authTrackingTask?.value ?? info.trackingURLs
+            resolvedTrackingURLs = info.trackingURLs
+            trackingSource = resolvedTrackingURLs != nil ? "player (signed-out)" : "none"
             await VideoPreloadCache.shared.store(trackingURLs: resolvedTrackingURLs, for: video.id)
         }
         guard !Task.isCancelled else { return }
         tracker.setTrackingURLs(resolvedTrackingURLs)
-        playerLog.notice("activeTrackingURLs resolved: \(resolvedTrackingURLs != nil ? "account-bound" : "none")")
+        playerLog.notice("activeTrackingURLs resolved: \(trackingSource)")
 
         // BUG-015 fix: read currentAuthToken per-prefetch-call so a token refresh mid-loop
         // uses the fresh token rather than a stale snapshot captured before the loop starts.

@@ -8,7 +8,7 @@ import Foundation
 // What is stored: nextInfo, endCards, sponsorSegments, deArrowBranding.
 // What is NOT stored: playerInfo (CDN URLs are IP-bound) or trackingURLs (auth-sensitive).
 //
-// Files live at: <Caches>/st-video-cache/<sanitisedVideoId>-<dataType>.json
+// Files live at: <Caches>/st-video-cache/<sanitisedVideoId>-<dataType>-v<formatVersion>.json
 // LRU eviction fires when directory size exceeds 20 MB.
 
 final class VideoDiskCache: @unchecked Sendable {
@@ -16,6 +16,9 @@ final class VideoDiskCache: @unchecked Sendable {
     // MARK: - Configuration
 
     static let maxBytes: Int = 20 * 1024 * 1024  // 20 MB; internal for tests
+    /// Bump when a cached type gains data older builds did not write, so their files are
+    /// never read back (LRU eviction removes them). v2: nextInfo related videos carry ages (QA-049).
+    static let formatVersion = 2
     private let queue = DispatchQueue(label: "st.disk-cache", qos: .utility)
     let cacheDir: URL  // internal for tests
 
@@ -130,6 +133,6 @@ final class VideoDiskCache: @unchecked Sendable {
             videoId
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "..", with: "_")
-        return cacheDir.appendingPathComponent("\(safeId)-\(dataType).json")
+        return cacheDir.appendingPathComponent("\(safeId)-\(dataType)-v\(Self.formatVersion).json")
     }
 }

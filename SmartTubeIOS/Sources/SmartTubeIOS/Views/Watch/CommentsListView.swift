@@ -45,7 +45,9 @@ struct CommentsListView: View {
                         .padding(16)
                         Divider().padding(.leading, 16 + Self.replyIndent)
                     }
-                    if controller.hasMore {
+                    if controller.loadMoreFailed {
+                        LoadMoreRetryFooter(retry: controller.loadMore)
+                    } else if controller.hasMore {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(16)

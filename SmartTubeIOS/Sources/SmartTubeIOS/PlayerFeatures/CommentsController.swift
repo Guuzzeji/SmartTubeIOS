@@ -18,6 +18,8 @@ final class CommentsController {
     private(set) var isLoading = false
     /// The first page failed; `retry()` (or `load` for the same video) tries again.
     private(set) var loadFailed = false
+    /// A later page failed; paging stops until `loadMore()` is called again (QA-018).
+    private(set) var loadMoreFailed = false
     /// Loaded replies per top-level comment id.
     private(set) var replies: [String: [Comment]] = [:]
     /// Threads whose replies are being fetched.
@@ -46,6 +48,7 @@ final class CommentsController {
         guard videoId != self.videoId || loadFailed else { return }
         self.videoId = videoId
         loadFailed = false
+        loadMoreFailed = false
         comments = []
         replies = [:]
         loadingReplies = []
@@ -76,6 +79,7 @@ final class CommentsController {
     func loadMore() {
         guard !isLoading, let token = nextToken, let videoId else { return }
         isLoading = true
+        loadMoreFailed = false
         Task {
             do {
                 let page = try await api.fetchComments(continuation: token)
@@ -85,6 +89,7 @@ final class CommentsController {
                 }
             } catch {
                 logError("fetchComments(continuation:) failed: \(String(describing: error))")
+                if self.videoId == videoId { loadMoreFailed = true }
             }
             if self.videoId == videoId { isLoading = false }
         }

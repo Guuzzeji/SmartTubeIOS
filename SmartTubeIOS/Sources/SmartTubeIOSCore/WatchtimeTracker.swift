@@ -129,7 +129,7 @@ public final class WatchtimeTracker {
         trackingURLs = urls
         let hasSession = InnerTubeAPI.trackingSession(from: urls) != nil
         trackerLog.notice(
-            "setTrackingURLs: \(urls != nil ? "received" : "nil", privacy: .public) accountBound=\(hasSession, privacy: .public)"
+            "setTrackingURLs: \(urls != nil ? "received" : "nil", privacy: .public) hasSession(ei/vm/of)=\(hasSession, privacy: .public)"
         )
     }
 
@@ -205,16 +205,29 @@ public final class WatchtimeTracker {
         // let a second call read the same segmentStart and re-send the same interval, or send
         // the final ping twice. With the claim up front, an overlapping call sees an empty
         // segment (or didReportFinal) and skips.
+        //
+        // Without tracking URLs (the account-bound ones resolve a few seconds after playback
+        // starts) the pings below are skipped, so leave the record unopened and the segment
+        // unclaimed: the first checkpoint once they arrive then sends the playback ping and
+        // the whole interval. Opening it here sent only standalone watchtime pings, which
+        // YouTube ignores, so nothing reached the account's history (QA-053).
+        let hasSession = InnerTubeAPI.trackingSession(from: localURLs) != nil
         if isFinal {
             didReportFinal = true
-        } else {
+        } else if hasSession {
             segmentStart = position
         }
-        if needsNewRecord || isFinal {
+        if hasSession, needsNewRecord || isFinal {
             recordOpenedAt = Date()
         }
 
         await VideoStateStore.shared.save(videoId: vid, position: position, duration: duration)
+
+        guard hasSession else {
+            trackerLog.notice(
+                "checkpoint: no tracking URLs yet for \(vid, privacy: .public); position saved, record left unopened")
+            return
+        }
 
         if needsNewRecord || isFinal {
             trackerLog.notice(

@@ -308,26 +308,35 @@ extension InnerTubeAPI {
     /// Device-code accounts reject the authenticated iOS client with HTTP 400, while
     /// the TV or WEB client may still return playbackTracking for the same account.
     public func fetchHistoryTrackingURLs(videoId: String) async -> PlaybackTrackingURLs? {
-        let clients: [(String, () async throws -> PlayerInfo)] = [
-            ("tv-auth", { try await self.fetchPlayerInfoAuthenticated(videoId: videoId) }),
-            ("web-auth", { try await self.fetchPlayerInfoWebAuthenticated(videoId: videoId) }),
-            ("ios-auth", { try await self.fetchPlayerInfoiOSAuthenticated(videoId: videoId) }),
+        // The TV response's streams are usually cipher-protected, which makes parsePlayerInfo
+        // throw; only its playbackTracking is needed here, so read that from the raw JSON.
+        let clients: [(String, () async throws -> PlaybackTrackingURLs?)] = [
+            ("tv-auth", { Self.parseTrackingURLs(from: try await self.postPlayerTVAuthenticated(videoId: videoId)) }),
+            ("web-auth", { try await self.fetchPlayerInfoWebAuthenticated(videoId: videoId).trackingURLs }),
+            ("ios-auth", { try await self.fetchPlayerInfoiOSAuthenticated(videoId: videoId).trackingURLs }),
         ]
         for (client, fetch) in clients {
             do {
-                let info = try await fetch()
-                if let urls = info.trackingURLs,
+                if let urls = try await fetch(),
                     Self.trackingSession(from: urls) != nil
                 {
+                    tubeLog.notice("fetchHistoryTrackingURLs: \(client, privacy: .public) returned tracking URLs")
                     return urls
                 }
             } catch {
+                tubeLog.notice(
+                    "fetchHistoryTrackingURLs: \(client, privacy: .public) failed: \(error, privacy: .public)")
             }
         }
         return nil
     }
 
     public func fetchPlayerInfoAuthenticated(videoId: String) async throws -> PlayerInfo {
+        try parsePlayerInfo(from: await postPlayerTVAuthenticated(videoId: videoId), videoId: videoId)
+    }
+
+    /// The authenticated TV-client `/player` response, unparsed.
+    func postPlayerTVAuthenticated(videoId: String) async throws -> [String: Any] {
         // Build a TV client context that includes visitorData when available.
         // YouTube's TV auth endpoint needs visitorData inside context.client to correctly
         // identify the session; without it, sign-in-required or region-gated videos return
@@ -374,11 +383,10 @@ extension InnerTubeAPI {
             visitorData = newVD
             var retryFields = (tvClientContext["client"] as? [String: Any]) ?? [:]
             retryFields["visitorData"] = newVD
-            let retryData = try await postTV(endpoint: "player", body: buildBody(fields: retryFields))
-            return try parsePlayerInfo(from: retryData, videoId: videoId)
+            return try await postTV(endpoint: "player", body: buildBody(fields: retryFields))
         }
 
-        return try parsePlayerInfo(from: firstData, videoId: videoId)
+        return firstData
     }
 
     /// Fetches end-screen cards for a video using the Web client.
@@ -761,19 +769,7 @@ extension InnerTubeAPI {
         // the view in YouTube's official watch history.
         // Shape: playbackTracking.videostatsPlaybackUrl.baseUrl (String)
         //        playbackTracking.videostatsWatchtimeUrl.baseUrl (String)
-        let trackingURLs: PlaybackTrackingURLs? = {
-            guard let tracking = json["playbackTracking"] as? [String: Any],
-                let playbackStr = (tracking["videostatsPlaybackUrl"] as? [String: Any])?["baseUrl"] as? String,
-                let watchtimeStr = (tracking["videostatsWatchtimeUrl"] as? [String: Any])?["baseUrl"] as? String,
-                let playbackURL = URL(string: playbackStr),
-                let watchtimeURL = URL(string: watchtimeStr)
-            else {
-                tubeLog.notice("parsePlayerInfo: no playbackTracking URLs in response")
-                return nil
-            }
-            tubeLog.notice("parsePlayerInfo: got playbackTracking URLs")
-            return PlaybackTrackingURLs(playbackURL: playbackURL, watchtimeURL: watchtimeURL)
-        }()
+        let trackingURLs = Self.parseTrackingURLs(from: json)
 
         let video = Video(
             id: videoId,
@@ -804,6 +800,20 @@ extension InnerTubeAPI {
         return PlayerInfo(
             video: video, formats: formats, hlsURL: hlsURL, dashURL: dashURL, captionTracks: captionTracks,
             trackingURLs: trackingURLs, endCards: endCards)
+    }
+
+    static func parseTrackingURLs(from json: [String: Any]) -> PlaybackTrackingURLs? {
+        guard let tracking = json["playbackTracking"] as? [String: Any],
+            let playbackStr = (tracking["videostatsPlaybackUrl"] as? [String: Any])?["baseUrl"] as? String,
+            let watchtimeStr = (tracking["videostatsWatchtimeUrl"] as? [String: Any])?["baseUrl"] as? String,
+            let playbackURL = URL(string: playbackStr),
+            let watchtimeURL = URL(string: watchtimeStr)
+        else {
+            tubeLog.notice("parsePlayerInfo: no playbackTracking URLs in response")
+            return nil
+        }
+        tubeLog.notice("parsePlayerInfo: got playbackTracking URLs")
+        return PlaybackTrackingURLs(playbackURL: playbackURL, watchtimeURL: watchtimeURL)
     }
 
     // MARK: – End cards parser
@@ -966,7 +976,7 @@ extension InnerTubeAPI {
                     .replacingOccurrences(of: "\n", with: " ")
                     ?? "(non-utf8 \(data.count) bytes)"
                 tubeLog.notice(
-                    "trackingPing: ok — body=\(bodyPreview, privacy: .public) for \(url.absoluteString.prefix(120), privacy: .public)"
+                    "trackingPing: ok — body=\(bodyPreview, privacy: .public) for \(url.absoluteString.prefix(400), privacy: .public)"
                 )
             }
         } catch is CancellationError {
