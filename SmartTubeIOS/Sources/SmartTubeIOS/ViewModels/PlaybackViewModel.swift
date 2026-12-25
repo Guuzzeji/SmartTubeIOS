@@ -133,6 +133,10 @@ public final class PlaybackViewModel {
     /// Short message displayed by `ToastModifier` in the player; cleared automatically after 2 s.
     public var toastMessage: String? = nil
     public internal(set) var relatedVideos: [Video] = []
+    /// True while the watch page's Up next is fetching its next page.
+    public internal(set) var isLoadingMoreRelated = false
+    /// Up next pages through the Featured recommendation loop, seeded by the related videos.
+    @ObservationIgnored var relatedLoop: RecommendationLoop!
     public internal(set) var chapters: [Chapter] = []
     public internal(set) var hasPrevious: Bool = false
     public internal(set) var hasNext: Bool = false
@@ -456,6 +460,11 @@ public final class PlaybackViewModel {
             logError: { msg in playerLog.error("[likeDislike] \(msg)") }
         )
         self.comments = CommentsController(api: api)
+        // Up next only deduplicates; the feed's hide-watched and channel cap stay on Featured.
+        self.relatedLoop = RecommendationLoop(api: api) { videos, excluding in
+            var seen = excluding
+            return videos.filter { seen.insert($0.id).inserted }
+        }
 
         player.allowsExternalPlayback = true
         // Keep playing (instead of the default auto-pause) when backgrounded or locked.

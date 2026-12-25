@@ -138,6 +138,8 @@ extension PlaybackViewModel {
         playerInfo = nil
         // The watch page lists these as Up next; the old list must not outlive its video.
         relatedVideos = []
+        relatedLoop.reset()
+        isLoadingMoreRelated = false
         hasNext = false
         controlsVisible = false
         controlsTimer?.cancel()
@@ -1293,6 +1295,8 @@ extension PlaybackViewModel {
             if let nextInfo, !nextInfo.relatedVideos.isEmpty {
                 relatedVideos = nextInfo.relatedVideos.filter { $0.id != video.id }
                 hasNext = !relatedVideos.isEmpty
+                relatedLoop.reset()
+                relatedLoop.rememberShown(relatedVideos)
             } else {
                 let fallbackQuery = video.title.isEmpty ? nil : video.title
                 if let query = fallbackQuery {
@@ -1539,5 +1543,28 @@ extension PlaybackViewModel {
         }
         for await value in stream { return value }
         return nil
+    }
+}
+
+// MARK: - Up next paging
+
+extension PlaybackViewModel {
+    /// Appends the next page of Up next from the recommendation loop once one of the last
+    /// `FeedTuning.prefetchDistance` related videos is on screen. No-op while a page is in
+    /// flight, before the first list loaded, or once the loop is spent.
+    public func loadMoreRelatedIfNeeded(lastVideo: Video) {
+        guard relatedVideos.suffix(FeedTuning.prefetchDistance).contains(where: { $0.id == lastVideo.id }),
+            !isLoadingMoreRelated, relatedLoop.hasMore, let videoId = currentVideo?.id
+        else { return }
+        isLoadingMoreRelated = true
+        Task {
+            let shown = Set(relatedVideos.map(\.id)).union([videoId])
+            let page = await relatedLoop.nextPage(shownIds: shown)
+            // Another video loaded meanwhile: its reset already dropped this list.
+            guard currentVideo?.id == videoId else { return }
+            relatedVideos += page
+            isLoadingMoreRelated = false
+            playerLog.notice("up next page: +\(page.count) videos, total=\(self.relatedVideos.count)")
+        }
     }
 }

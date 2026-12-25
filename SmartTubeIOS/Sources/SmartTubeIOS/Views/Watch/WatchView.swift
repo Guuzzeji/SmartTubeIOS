@@ -401,6 +401,10 @@ private struct WatchInfoView: View {
                     .background(highlighted ? Color(.secondarySystemFill) : .clear)
                     // With the stack's 16, the 32 pt card gap of the feeds.
                     .padding(.bottom, 16)
+                    .onAppear { vm.loadMoreRelatedIfNeeded(lastVideo: related) }
+            }
+            if vm.isLoadingMoreRelated {
+                VideoCardSkeleton().shimmer()
             }
         }
     }

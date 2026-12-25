@@ -74,12 +74,8 @@ public final class BrowseViewModel {
     private var hasAuthToken: Bool = false
     private var settingsProvider: (any BrowseSettingsProviding)?
     private var hideObserverTasks: [Task<Void, Never>] = []
-    /// Featured: the newest shown videos, the seeds of the next recommendations (bounded).
-    private var seedPool: [Video] = []
-    /// Featured: related videos fetched but not shown yet (bounded).
-    private var relatedBuffer: [Video] = []
-    /// Featured: the background refill in flight, if any.
-    private var refillTask: Task<Void, Never>?
+    /// Featured: the recommendation loop over related videos (shared with the watch page).
+    private var loop: RecommendationLoop!
     /// Featured: random videos of the feed being refreshed, kept as extra seeds.
     private var refreshSeeds: [Video] = []
 
@@ -93,6 +89,10 @@ public final class BrowseViewModel {
         self.videoStates = videoStates
         self.watchLaterMembership = watchLaterMembership
         self.api = api
+        self.loop = RecommendationLoop(api: api) { [weak self] videos, excluding in
+            guard let self else { return [] }
+            return await self.shapedFeaturedRows([VideoGroup(videos: videos)], existingIds: excluding).flatMap(\.videos)
+        }
         if let initial = initialSection {
             // Ensure the initial section appears in the picker list.
             if !sections.contains(initial) {
@@ -304,14 +304,13 @@ public final class BrowseViewModel {
     /// followed by `FeedTuning.relatedPerSeedOnFirstPage` of its related videos. The rest of
     /// the related videos go to the buffer. Local history and the pre-refresh picks also seed.
     private func featuredFirstPage(_ videos: [Video]) async -> [VideoGroup] {
-        relatedBuffer = []
-        seedPool = []
+        loop.reset()
         let shown = await shapedFeaturedRows([VideoGroup(videos: videos)]).flatMap(\.videos)
         videoGroups = [VideoGroup(videos: shown)]  // visible while the related lists load
         var seeds = shown + refreshSeeds
         refreshSeeds = []
         seeds += localHistory.entries.prefix(FeedTuning.historySeeds).map(\.video)
-        let related = await fetchRelated(for: seeds)
+        let related = await loop.fetchRelated(for: seeds)
         guard !Task.isCancelled else { return videoGroups }
         var page: [Video] = []
         var leftovers: [[Video]] = []
@@ -322,89 +321,20 @@ public final class BrowseViewModel {
             leftovers.append(Array(list.dropFirst(FeedTuning.relatedPerSeedOnFirstPage)))
         }
         let shaped = await shapedFeaturedRows([VideoGroup(videos: page)]).flatMap(\.videos)
-        rememberShown(shaped)
-        await buffer(roundRobin(leftovers), excluding: Set(shaped.map(\.id)))
+        loop.rememberShown(shaped)
+        await loop.buffer(RecommendationLoop.roundRobin(leftovers), excluding: Set(shaped.map(\.id)))
         browseLog.notice(
-            "featured first page: \(videos.count) seeds → \(shaped.count) videos, buffer=\(self.relatedBuffer.count)")
+            "featured first page: \(videos.count) seeds → \(shaped.count) videos, buffer=\(self.loop.bufferedCount)")
         return [VideoGroup(videos: shaped)]
     }
 
-    /// The next page of Featured: `FeedTuning.featuredPageSize` videos from the buffer, refilled
-    /// first when it runs low. Returns false when the pool has nothing left to recommend.
+    /// The next page of Featured from the loop. Returns false when the pool has nothing left.
     private func appendFeaturedPage() async -> Bool {
-        if let refill = refillTask { await refill.value }  // a prefetch in flight is the refill
-        if relatedBuffer.count < FeedTuning.featuredPageSize { await refillBuffer() }
-        guard !Task.isCancelled, !relatedBuffer.isEmpty else { return false }
-        let page = Array(relatedBuffer.prefix(FeedTuning.featuredPageSize))
-        relatedBuffer.removeFirst(page.count)
-        rememberShown(page)
+        let page = await loop.nextPage(shownIds: Set(videoGroups.flatMap(\.videos).map(\.id)))
+        guard !Task.isCancelled, !page.isEmpty else { return false }
         videoGroups.append(VideoGroup(videos: page))
-        browseLog.notice("featured page: +\(page.count) videos, buffer=\(self.relatedBuffer.count)")
-        prefetchFeaturedIfLow()
+        browseLog.notice("featured page: +\(page.count) videos, buffer=\(self.loop.bufferedCount)")
         return true
-    }
-
-    /// Fetches related videos for `FeedTuning.seedsPerRefill` random seeds and buffers them.
-    private func refillBuffer() async {
-        let seeds = Array(seedPool.shuffled().prefix(FeedTuning.seedsPerRefill))
-        guard !seeds.isEmpty else { return }
-        let related = await fetchRelated(for: seeds)
-        guard !Task.isCancelled else { return }
-        let shownIds = Set(videoGroups.flatMap(\.videos).map(\.id))
-        await buffer(roundRobin(seeds.map { related[$0.id] ?? [] }), excluding: shownIds)
-    }
-
-    /// Starts a background refill when the buffer is below one page and none is running.
-    private func prefetchFeaturedIfLow() {
-        guard relatedBuffer.count < FeedTuning.featuredPageSize, refillTask == nil else { return }
-        refillTask = Task { [weak self] in
-            await self?.refillBuffer()
-            self?.refillTask = nil
-        }
-    }
-
-    /// Shapes `videos` against `excluding` and what is already buffered, then appends them to
-    /// the buffer, dropping the oldest past `FeedTuning.relatedBufferMax`.
-    private func buffer(_ videos: [Video], excluding: Set<String>) async {
-        let existing = excluding.union(relatedBuffer.map(\.id))
-        let fresh = await shapedFeaturedRows([VideoGroup(videos: videos)], existingIds: existing).flatMap(\.videos)
-        relatedBuffer += fresh
-        if relatedBuffer.count > FeedTuning.relatedBufferMax {
-            relatedBuffer.removeFirst(relatedBuffer.count - FeedTuning.relatedBufferMax)
-        }
-    }
-
-    /// Adds shown videos to the seed pool, keeping only the newest `FeedTuning.seedPoolSize`.
-    private func rememberShown(_ videos: [Video]) {
-        seedPool += videos
-        if seedPool.count > FeedTuning.seedPoolSize { seedPool.removeFirst(seedPool.count - FeedTuning.seedPoolSize) }
-    }
-
-    /// `/next` for every seed concurrently; seeds that fail are left out.
-    private func fetchRelated(for seeds: [Video]) async -> [String: [Video]] {
-        let api = api
-        return await withTaskGroup(of: (String, [Video])?.self) { group in
-            for seed in seeds {
-                group.addTask {
-                    guard let info = try? await api.fetchNextInfo(videoId: seed.id) else { return nil }
-                    return (seed.id, info.relatedVideos.filter { $0.id != seed.id })
-                }
-            }
-            var related: [String: [Video]] = [:]
-            for await pair in group {
-                if let (id, videos) = pair { related[id] = videos }
-            }
-            return related
-        }
-    }
-
-    /// One video from each list in turn, so a page mixes every seed's recommendations.
-    private func roundRobin(_ lists: [[Video]]) -> [Video] {
-        var mixed: [Video] = []
-        for index in 0..<(lists.map(\.count).max() ?? 0) {
-            for list in lists where index < list.count { mixed.append(list[index]) }
-        }
-        return mixed
     }
 
     /// One pass over a page of Featured rows: drops ids already in `existingIds` or earlier in
@@ -465,7 +395,7 @@ public final class BrowseViewModel {
     /// A continuation token, or an endless feed with a search still to start (the feed
     /// ends once its last search runs out).
     private var hasMorePages: Bool {
-        videoGroups.last?.nextPageToken != nil || !seedPool.isEmpty
+        videoGroups.last?.nextPageToken != nil || loop.hasMore
             || nextSearchIndex < currentSection.type.endlessSearchQueries.count
     }
 
@@ -574,10 +504,7 @@ public final class BrowseViewModel {
     private func fetchSectionBody(_ section: BrowseSection) async throws {
         searchQuery = nil
         nextSearchIndex = 0
-        refillTask?.cancel()
-        refillTask = nil
-        seedPool = []
-        relatedBuffer = []
+        loop.reset()
         switch section.type {
 
         case .home:
@@ -809,7 +736,7 @@ public final class BrowseViewModel {
             // topic pages have no continuation of their own, so they go straight to it; Featured
             // pages through its recommendation loop while the seed pool still yields videos.
             let topicFeed: Set<BrowseSection.SectionType> = [.music, .gaming, .news, .live, .sports]
-            let featuredLoop = section.type == .home && !seedPool.isEmpty
+            let featuredLoop = section.type == .home && loop.hasMore
             if searchQuery != nil || topicFeed.contains(section.type) || (token == nil && !featuredLoop) {
                 try await appendSearchPage(for: section, token: searchQuery != nil ? token : nil)
             } else {
@@ -817,7 +744,7 @@ public final class BrowseViewModel {
                 case .home:
                     // The pool is spent: recommendations are exhausted, the search takes over.
                     if await !appendFeaturedPage(), !Task.isCancelled {
-                        seedPool = []
+                        loop.reset()
                         try await appendSearchPage(for: section, token: nil)
                     }
                 case .recommended:
