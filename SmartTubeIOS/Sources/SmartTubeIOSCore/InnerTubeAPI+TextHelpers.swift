@@ -133,7 +133,8 @@ extension InnerTubeAPI {
             text
             .replacingOccurrences(of: #"^(Streamed|Premiered|Started)\s+"#, with: "", options: .regularExpression)
             .lowercased()
-        let pattern = #"(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago"#
+        // Long ("3 months ago") and compact ("3mo ago", "5d ago", "17y ago") forms.
+        let pattern = #"(\d+)\s*(second|minute|hour|day|week|month|year|min|mo|s|m|h|d|w|y)s?\s+ago"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
             let match = regex.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
             let valueRange = Range(match.range(at: 1), in: stripped),
@@ -146,13 +147,13 @@ extension InnerTubeAPI {
         let unit = String(stripped[unitRange])
         let seconds: TimeInterval
         switch unit {
-        case "second": seconds = TimeInterval(value)
-        case "minute": seconds = TimeInterval(value * 60)
-        case "hour": seconds = TimeInterval(value * 3_600)
-        case "day": seconds = TimeInterval(value * 86_400)
-        case "week": seconds = TimeInterval(value * 7 * 86_400)
-        case "month": seconds = TimeInterval(value * 30 * 86_400)
-        case "year": seconds = TimeInterval(value * 365 * 86_400)
+        case "second", "s": seconds = TimeInterval(value)
+        case "minute", "min", "m": seconds = TimeInterval(value * 60)
+        case "hour", "h": seconds = TimeInterval(value * 3_600)
+        case "day", "d": seconds = TimeInterval(value * 86_400)
+        case "week", "w": seconds = TimeInterval(value * 7 * 86_400)
+        case "month", "mo": seconds = TimeInterval(value * 30 * 86_400)
+        case "year", "y": seconds = TimeInterval(value * 365 * 86_400)
         default: return nil
         }
         let result = Date(timeIntervalSinceNow: -seconds)

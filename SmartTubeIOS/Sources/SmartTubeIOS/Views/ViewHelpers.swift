@@ -70,6 +70,7 @@ enum AppSymbol {
     static let quality = "film.stack"
     static let audioTrack = "waveform"
     static let sleepTimer = "moon.zzz"
+    static let audioOnly = "headphones"
 
     // MARK: - Actions
     static let checkmark = "checkmark"

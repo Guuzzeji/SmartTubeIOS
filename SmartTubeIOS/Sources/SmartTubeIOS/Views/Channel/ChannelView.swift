@@ -290,14 +290,14 @@ public struct ChannelView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 32)
         }
-        LazyVStack(spacing: 28) {
+        LazyVStack(spacing: 32) {
             ForEach(vm.videos) { video in
                 VideoRow(video: video, style: .card, showsChannel: false)
                     .onAppear { if video.id == vm.videos.last?.id { vm.loadMore() } }
             }
             if vm.isLoading {
                 // A screen's worth before the first page, one card while paging.
-                VStack(spacing: 28) {
+                VStack(spacing: 32) {
                     ForEach(0..<(vm.videos.isEmpty ? 3 : 1), id: \.self) { _ in VideoCardSkeleton() }
                 }
                 .shimmer()
@@ -335,7 +335,7 @@ public struct ChannelView: View {
                     .padding(.top, 8)
                 }
             } else {
-                VStack(spacing: 28) {
+                VStack(spacing: 32) {
                     ForEach(0..<3, id: \.self) { _ in VideoCardSkeleton() }
                 }
                 .shimmer()
@@ -372,7 +372,7 @@ private struct ChannelPlaylistRow: View {
                             Color.clear
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: VideoThumbnail.rowCornerRadius, style: .continuous))
                     .overlay(alignment: .bottomTrailing) {
                         if let count = playlist.videoCount {
                             Label("\(count)", systemImage: AppSymbol.playlists)
@@ -385,7 +385,8 @@ private struct ChannelPlaylistRow: View {
                         }
                     }
             }
-            .frame(width: 160, height: 90)
+            // Same width as VideoRowLabel's thumbnail.
+            .frame(width: VideoRowLabel.thumbnailWidth, height: VideoRowLabel.thumbnailWidth * 9 / 16)
             .padding(.top, 6)
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.title)

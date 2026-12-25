@@ -93,7 +93,7 @@ private struct WatchInfoView: View {
                 upNext
                     .animation(AppMotion.reveal, value: vm.relatedVideos.isEmpty)
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
             .padding(.bottom, 24)
         }
         .scrollPosition($scrollPosition)
@@ -155,27 +155,13 @@ private struct WatchInfoView: View {
             showDescription = true
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                // One line, faded at the trailing edge instead of "…". The hidden copy
-                // sizes the row; the full title draws in the overlay, so it can't widen
-                // the row. A short title ends before the fade, so it shows in full.
+                // Two lines, then "…"; "more" opens the full title.
                 Text(video.title)
-                    .lineLimit(1)
-                    .hidden()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .leading) {
-                        Text(video.title)
-                            .foregroundStyle(.primary)
-                            .fixedSize()
-                    }
                     .font(.title3.weight(.semibold))
-                    .clipped()
-                    .accessibilityElement()
-                    .accessibilityLabel(video.title)
-                    .mask {
-                        LinearGradient(
-                            stops: [.init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
-                            startPoint: .leading, endPoint: .trailing)
-                    }
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(AccessibilityID.Watch.title)
                 HStack(spacing: 4) {
                     let stats = [video.formattedViewCount, video.ageText() ?? ""].filter { !$0.isEmpty }
@@ -379,10 +365,20 @@ private struct WatchInfoView: View {
     // MARK: - Up next
 
     @ViewBuilder private var upNext: some View {
-        if vm.relatedVideos.isEmpty {
+        if vm.error != nil, vm.playerInfo == nil {
+            // Nothing below the player will load; say so instead of shimmering forever (QA-042).
+            FeedEmptyState(
+                content: .init(
+                    title: "Can't load this video", text: vm.error?.localizedDescription ?? "",
+                    symbol: AppSymbol.warning),
+                retry: { vm.retryLoad() }
+            )
+            // Inside the page's scroll view, so give the (scrolling) empty state a height.
+            .frame(height: 320)
+        } else if vm.relatedVideos.isEmpty {
             // ponytail: also shows if a video has no related videos at all (rare); add a
             // loaded flag to PlaybackViewModel if that shows up.
-            VStack(spacing: 28) {
+            VStack(spacing: 32) {
                 ForEach(0..<3, id: \.self) { _ in VideoCardSkeleton() }
             }
             .shimmer()
@@ -392,11 +388,14 @@ private struct WatchInfoView: View {
         } else {
             upNextHeader
             ForEach(Array(vm.relatedVideos.enumerated()), id: \.element.id) { index, related in
-                // No autoplay countdown: when a video ends, the first card is highlighted.
+                // No autoplay countdown: when a video ends, the first card is highlighted,
+                // with the card's 16 pt side margin on every side.
+                let highlighted = index == 0 && vm.videoEnded
                 VideoRow(video: related, style: .card) { play(related) }
-                    .padding(.bottom, index == 0 && vm.videoEnded ? 12 : 0)
-                    .background(index == 0 && vm.videoEnded ? Color(.secondarySystemFill) : .clear)
-                    .padding(.bottom, 12)
+                    .padding(.vertical, highlighted ? 16 : 0)
+                    .background(highlighted ? Color(.secondarySystemFill) : .clear)
+                    // With the stack's 16, the 32 pt card gap of the feeds.
+                    .padding(.bottom, 16)
             }
         }
     }

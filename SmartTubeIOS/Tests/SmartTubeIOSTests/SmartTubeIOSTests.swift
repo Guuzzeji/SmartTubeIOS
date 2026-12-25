@@ -34,22 +34,24 @@ struct VideoModelTests {
     }
 
     // QA-041: YouTube-style compact counts, no trailing ".0", billions as B.
-    @Test(arguments: [(Int, String)]([
-        (999, "999 views"), (1_000, "1K views"), (1_299, "1.2K views"), (12_345, "12K views"),
-        (270_000, "270K views"), (999_999, "999K views"), (1_849_000, "1.8M views"),
-        (18_400_000, "18M views"), (184_900_000, "184M views"), (1_849_000_000, "1.8B views"),
-    ]))
+    @Test(
+        arguments: [(Int, String)]([
+            (999, "999 views"), (1_000, "1K views"), (1_299, "1.2K views"), (12_345, "12K views"),
+            (270_000, "270K views"), (999_999, "999K views"), (1_849_000, "1.8M views"),
+            (18_400_000, "18M views"), (184_900_000, "184M views"), (1_849_000_000, "1.8B views"),
+        ]))
     func formattedViewCountCompact(count: Int, expected: String) {
         let video = Video(id: "v", title: "T", channelTitle: "C", viewCount: count)
         #expect(video.formattedViewCount == expected)
     }
 
     // QA-049: related items carry compact ages ("3mo ago"); long forms must keep working.
-    @Test(arguments: [(String, Int)]([
-        ("3mo ago", 7_776_000), ("5d ago", 432_000), ("17y ago", 536_112_000),
-        ("3w ago", 1_814_400), ("8h ago", 28_800), ("Streamed 2mo ago", 5_184_000),
-        ("2 months ago", 5_184_000), ("5 minutes ago", 300), ("1 year ago", 31_536_000),
-    ]))
+    @Test(
+        arguments: [(String, Int)]([
+            ("3mo ago", 7_776_000), ("5d ago", 432_000), ("17y ago", 536_112_000),
+            ("3w ago", 1_814_400), ("8h ago", 28_800), ("Streamed 2mo ago", 5_184_000),
+            ("2 months ago", 5_184_000), ("5 minutes ago", 300), ("1 year ago", 31_536_000),
+        ]))
     func parseRelativeDateCompact(text: String, secondsAgo: Int) async throws {
         let date = try #require(await InnerTubeAPI().parseRelativeDate(text))
         #expect(abs(date.timeIntervalSinceNow + TimeInterval(secondsAgo)) < 60)

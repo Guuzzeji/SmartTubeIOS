@@ -23,6 +23,8 @@ public struct SettingsView: View {
             deArrowSection
             aboutSection
         }
+        // A solid bar: the soft default edge let rows read through the title (QA-044).
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         // Settings and the pages it opens hide the tab bar; it returns on the way back.

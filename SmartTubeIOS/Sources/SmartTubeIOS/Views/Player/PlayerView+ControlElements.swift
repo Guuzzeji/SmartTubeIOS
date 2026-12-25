@@ -124,13 +124,15 @@ struct PlayerControlsOverlay: View {
 
     private var transport: some View {
         HStack(spacing: 20) {
-            // No going back to the previous video from a live stream.
-            if !vm.isLive {
-                videoSkipButton(
-                    AppSymbol.previousVideo, label: "Previous video", isEnabled: vm.hasPrevious,
-                    id: "player.previousVideoButton"
-                ) { vm.playPrevious() }
-            }
+            // No going back to the previous video from a live stream. Hidden, not removed,
+            // so play/pause stays centred (QA-046).
+            videoSkipButton(
+                AppSymbol.previousVideo, label: "Previous video", isEnabled: vm.hasPrevious,
+                id: "player.previousVideoButton"
+            ) { vm.playPrevious() }
+            .opacity(vm.isLive ? 0 : 1)
+            .disabled(vm.isLive)
+            .accessibilityHidden(vm.isLive)
             // Seeking is a double-tap on the player's edges; VoiceOver gets it as actions
             // on play/pause.
             playPauseButton
@@ -476,7 +478,7 @@ extension PlayerView {
                         .background(Color.white)
                         .clipShape(Capsule())
                 }
-                .accessibilityIdentifier("player.retryButton")
+                .accessibilityIdentifier(AccessibilityID.Player.retryButton)
             }
             if isSignInRequired {
                 SignInButtonView()
@@ -486,7 +488,9 @@ extension PlayerView {
         .background(.black.opacity(0.75))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding()
-        .accessibilityIdentifier(isIPBlock ? "player.ipBlockBanner" : "player.errorBanner")
+        // A container element, so the id does not overwrite the children's (QA-038).
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(isIPBlock ? AccessibilityID.Player.ipBlockBanner : AccessibilityID.Player.errorBanner)
     }
 }
 
