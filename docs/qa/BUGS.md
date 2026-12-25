@@ -115,12 +115,15 @@ Areas: feeds, search, watch, player, miniplayer, channel, playlist, account, sig
 | QA-080 | P3 | settings | Settings > SponsorBlock > Excluded channels shows an 'Edit' button on an empty list (nothing to edit) | Settings > Excluded channels (0) | /tmp/qa-out/explorer-round2/sp-excluded.png | fixing:fixer-final |
 | QA-081 | P3 | a11y | Watch-page Captions chip never shows or exposes on/off state: label stays 'Captions', no selected trait, icon unchanged after picking English (captions do render) | watch dQw4w9WgXcQ, Captions chip > English, read chip. 2/2 | /tmp/qa-out/explorer-round2/cp2-on.png | fixing:fixer-final |
 | QA-082 | P3 | feeds | Landscape: video cards stay full-width, so a single 16:9 card is taller than the viewport and the floating tab bar covers the lower part of every screen (Featured, Search results) | rotate to landscape on Featured or Search results | /tmp/qa-out/explorer-round2/ls1-feed-s.png /tmp/qa-out/explorer-round2/lsr3-results-s.png | fixing:fixer-final |
+| QA-100 | P3 | channel | After sign-out the watch page for dQw4w9WgXcQ showed "Subscribed" (seen once on QA-C; likely the local follow store from earlier explorer runs, not account state — confirm the signed-out button reads only LocalSubscriptionStore) | sign out, open video | /tmp/qa-out/regression-signed-in/9f-watch-signedout.png | open |
+| QA-101 | P3 | settings | After closing the Wi‑Fi quality picker the first Back tap on Settings does nothing; second pops (menu eats the tap?) | Settings > Wi‑Fi quality > close > Back | /tmp/qa-out/regression-signed-in/6e-back.png | open |
 
 ## Perf / networking findings
 (Separate table: measurements, not defects.)
 
 | ID | Screen | Metric | Cold | Warm | Notes | Status |
 |---|---|---|---|---|---|---|
+| PERF-R3 | Ship gate signed in (6d7aff3) | cold launch to Featured cards | 0.4s (warm cache) | - | regression-signed-in: all 9 flows pass | verified |
 | PERF-P5 | Cold launch signed in (after dcc3bc9) | home loadContent calls / time to first card | 1 call (was 2–3) / 3.7–4.0s avg 3.87s (was avg 4.11s incl. XCUITest overhead) | - | fixer-perf-feeds, 3 runs; refresh keeps content; prefetch debounced | fixed |
 | PERF-P4 | Feed card tap > Watch page (after 358b04e) | page / controls hittable / playback starts | 1.0–1.4s / 2.4–2.8s / 3.7–4.6s | - | 3 cold runs by verifier-player; baseline PERF-P1 was 1.1 / 2.9–4.3 / 4.0–7.4; one VisionOS seed per process, no WK extraction at tap | verified |
 | PERF-P1 | Feed card tap > Watch page | time to watch.page existing / controls tappable / playback time advancing (driver, sim, wifi) | 1.15s / 4.3s / 7.4s (card0 cold) | 1.1s / 2.9s / 4.0s | XCUITest wall clock incl. ~0.5s poll; Playback diagnostics: visionos source 78% success, avg 5.1s, 50 attempts, so 22% of loads fall to the next source. Deep link open to watch.upNext 5.0s (long and music videos) | open |
