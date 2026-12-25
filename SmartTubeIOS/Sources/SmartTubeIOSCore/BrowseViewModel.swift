@@ -532,7 +532,7 @@ public final class BrowseViewModel {
                 // Convert PlaylistInfo list into a VideoGroup of placeholder videos
                 let videos = playlists.map { pl -> Video in
                     Video(
-                        id: pl.id, title: pl.title, channelTitle: pl.videoCount.map { "\($0) videos" } ?? "",
+                        id: pl.id, title: pl.title, channelTitle: pl.videoCount.map(Video.countText) ?? "",
                         thumbnailURL: pl.thumbnailURL, playlistId: pl.id)
                 }
                 videoGroups = videos.isEmpty ? [] : [VideoGroup(title: "Playlists", videos: videos)]

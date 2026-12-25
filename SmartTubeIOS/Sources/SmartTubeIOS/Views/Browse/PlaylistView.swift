@@ -91,7 +91,7 @@ public struct PlaylistView: View {
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
             if !vm.hasMorePages {
-                Text(vm.videos.count == 1 ? "1 video" : "\(vm.videos.count) videos")
+                Text(Video.countText(vm.videos.count))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

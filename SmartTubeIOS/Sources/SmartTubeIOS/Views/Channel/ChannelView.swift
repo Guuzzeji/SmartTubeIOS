@@ -399,7 +399,7 @@ private struct ChannelPlaylistRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text(playlist.videoCount.map { "Playlist · \($0) videos" } ?? "Playlist")
+                Text(playlist.videoCount.map { "Playlist · \(Video.countText($0))" } ?? "Playlist")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

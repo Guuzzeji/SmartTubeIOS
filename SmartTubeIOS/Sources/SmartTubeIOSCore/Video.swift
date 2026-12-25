@@ -4,6 +4,11 @@ import Foundation
 
 /// Mirrors the Android `Video` data model.
 public struct Video: Identifiable, Hashable, Codable, Sendable {
+    /// "1 video" / "12 videos" (playlist rows and headers).
+    public static func countText(_ count: Int) -> String {
+        count == 1 ? "1 video" : "\(count) videos"
+    }
+
     public let id: String  // videoId
     public var title: String
     public var channelTitle: String
