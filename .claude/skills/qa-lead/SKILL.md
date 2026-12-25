@@ -19,6 +19,9 @@ Roles live in `.claude/agents/`: `qa-explorer` (sonnet), `qa-auditor` (sonnet; o
 4. **Verify**: verifier per fixed group on a sim. `verified` → commit `fix(<area>): <symptom> (QA-###, QA-###)`; `reopened` → back to the same fixer with the verifier's evidence.
 5. Repeat with the next explorer sweep focused on regressions and un-tested matrix rows.
 
+## Disk
+Small disk. Seed caches with `cp -Rc`, max 2 concurrent app builds, delete `derived-data/<agent>` the moment an agent reports. End of pass: delete every agent cache, `~/DevTemp/smarttube/qadriver-*`, and the sim clones (`xcrun simctl delete QA-B QA-C`); keep `derived-data/xcode`.
+
 ## Commit hygiene
 - One commit per bug group, Conventional Commits, QA IDs in the subject. Run format check + lint + unit tests before each commit (`justfile` recipes, run directly; `just` is missing).
 - Never commit explorer driver files that are broken; they live in `scripts/qa/driver/Tests/` and must compile for every agent's `drive.sh`. If one breaks the driver build, delete it.

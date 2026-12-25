@@ -70,7 +70,15 @@ struct MainTabView: View {
                 tosState.minimize()
             }
         )
-        TabView(selection: $selectedTab) {
+        // Re-tapping Search at its root clears the query, back to Browse/Recent (QA-027).
+        let tabSelection = Binding<AppTab>(
+            get: { selectedTab },
+            set: { tab in
+                if tab == .search, selectedTab == .search, paths[.search]?.isEmpty ?? true { searchVM.query = "" }
+                selectedTab = tab
+            }
+        )
+        TabView(selection: tabSelection) {
             // No `.search` role: one pill when the bar minimizes, not a tab pill plus a
             // search button. The search field sits under the Search title.
             Tab(value: AppTab.search) {

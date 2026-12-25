@@ -17,6 +17,7 @@ enum AccessibilityID {
         static let featured = "featured.list"
         static let popular = "popular.list"
         static let popularPager = "popular.pager"
+        static func popularCategory(_ rawValue: String) -> String { "popular.category.\(rawValue)" }
         static let accountButton = "feed.accountButton"
         static let subscriptions = "subscriptions.list"
         static let emptyState = "feed.emptyState"
@@ -26,6 +27,7 @@ enum AccessibilityID {
 
     enum Search {
         static let field = "search.field"
+        static let suggestionsList = "search.suggestionsList"
     }
 
     enum Account {
@@ -65,6 +67,9 @@ enum AccessibilityID {
         static let captionsMenu = "player.captionsMenu"
         static let liveButton = "player.liveButton"
         static let autoplayCountdown = "player.autoplayCountdown"
+        static let errorBanner = "player.errorBanner"
+        static let ipBlockBanner = "player.ipBlockBanner"
+        static let retryButton = "player.retryButton"
     }
 
     enum Settings {

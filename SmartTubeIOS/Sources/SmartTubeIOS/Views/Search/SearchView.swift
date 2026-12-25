@@ -13,7 +13,6 @@ public struct SearchView: View {
     @Environment(\.innerTubeAPI) private var api
     @Environment(SettingsStore.self) private var store
     @State private var showFilterSheet = false
-    @State private var hasSubmitted = false
     @FocusState private var isSearchFocused: Bool
     @Environment(PlayerRouter.self) private var playerRouter
 
@@ -23,14 +22,18 @@ public struct SearchView: View {
         // A VStack, not a Group: modifiers on a Group apply per branch, so switching
         // branches would rebuild the field and drop keyboard focus.
         VStack(spacing: 0) {
-            if isSearchFocused, !vm.query.isEmpty {
+            // Not gated on focus: `isSearchFocused` never turns true for a field in
+            // `.safeAreaBar`, so suggestions never showed (QA-026).
+            if !vm.hasSubmitted, !vm.query.isEmpty {
                 suggestions
             } else if vm.isLoading || !vm.results.isEmpty {
                 VStack(spacing: 0) {
                     filterChipsRow
                     resultsView
                 }
-            } else if hasSubmitted, !vm.query.isEmpty {
+            } else if vm.hasSubmitted, vm.error != nil {
+                FeedEmptyState(content: .loadFailed(), retry: { vm.search() })
+            } else if vm.hasSubmitted, !vm.query.isEmpty {
                 ContentUnavailableView.search(text: vm.query)
             } else {
                 browseView
@@ -41,9 +44,6 @@ public struct SearchView: View {
         .toolbarVisibility(showsResults ? .hidden : .automatic, for: .navigationBar)
         .toolbarTitleDisplayMode(.inlineLarge)
         .safeAreaBar(edge: .top) { searchBar }
-        .onChange(of: vm.query) { _, query in
-            if query.isEmpty { hasSubmitted = false }
-        }
         .sheet(isPresented: $showFilterSheet) {
             SearchFilterSheet(current: vm.filter) { newFilter in
                 vm.applyFilter(newFilter)
@@ -75,7 +75,11 @@ public struct SearchView: View {
                     } label: {
                         Image(systemName: AppSymbol.xmarkCircle)
                             .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    // 44pt target, glyph-sized footprint so the layout does not move.
+                    .padding(.horizontal, -12)
                     .accessibilityLabel("Clear search")
                 }
             }
@@ -105,8 +109,10 @@ public struct SearchView: View {
 
     private func submit() {
         vm.search()
-        hasSubmitted = true
         isSearchFocused = false
+        // The focus binding does not reach the field in `.safeAreaBar` (QA-026), so a
+        // tapped suggestion or tile would leave the keyboard up over the results.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func search(_ query: String) {
@@ -136,6 +142,7 @@ public struct SearchView: View {
         .listStyle(.plain)
         .tint(.primary)
         .scrollDismissesKeyboard(.immediately)
+        .accessibilityIdentifier(AccessibilityID.Search.suggestionsList)
     }
 
     // MARK: - Browse (idle)
@@ -234,8 +241,12 @@ public struct SearchView: View {
                         Image(systemName: AppSymbol.xmark)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // 44pt target, glyph-sized footprint so the rows keep their spacing.
+                    .padding(-17)
                     .accessibilityLabel("Remove \(entry.query) from history")
                 }
             }
@@ -316,6 +327,9 @@ public struct SearchView: View {
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
                 }
+            } else if vm.error != nil {
+                LoadMoreRetryFooter { vm.loadMore() }
+                    .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -409,6 +423,12 @@ struct SearchFilterSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+
+                // In the form, not a bottom bar: a floating bar covered the rows (QA-033).
+                Section {
+                    Button("Reset") { draft = .default }
+                        .disabled(draft.isDefault)
+                }
             }
             .navigationTitle("Search filters")
             .navigationBarTitleDisplayMode(.inline)
@@ -421,10 +441,6 @@ struct SearchFilterSheet: View {
                         onApply(draft)
                         dismiss()
                     }
-                }
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Reset") { draft = .default }
-                        .disabled(draft.isDefault)
                 }
             }
         }

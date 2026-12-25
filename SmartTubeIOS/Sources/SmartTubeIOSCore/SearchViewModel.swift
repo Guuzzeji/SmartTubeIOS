@@ -9,13 +9,23 @@ import Observation
 @Observable
 public final class SearchViewModel {
 
-    public var query: String = ""
+    /// Editing the query leaves the submitted state (the view shows suggestions);
+    /// emptying it (clear button, backspace, tab re-tap) also drops the results so the
+    /// idle Browse/Recent view returns.
+    public var query: String = "" {
+        didSet {
+            guard query != oldValue else { return }
+            if query.isEmpty { clearResults() } else { hasSubmitted = false }
+        }
+    }
     public var filter: SearchFilter = .default
     public private(set) var results: [Video] = []
     public private(set) var suggestions: [String] = []
     public private(set) var history: [SearchHistoryEntry] = []
     public private(set) var isLoading: Bool = false
     public var error: Error?
+    /// A search ran for the current query; false again once the query is edited.
+    public private(set) var hasSubmitted = false
 
     private let api: any InnerTubeAPIProtocol
     private let historyStore: SearchHistoryStore
@@ -53,12 +63,22 @@ public final class SearchViewModel {
     public func search() {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
+        hasSubmitted = true
         results = []
         error = nil
         nextPageToken = nil
         searchTask?.cancel()
         searchTask = Task { await performSearch(query: trimmed, filter: filter) }
         Task { await recordSearch(trimmed) }
+    }
+
+    private func clearResults() {
+        searchTask?.cancel()
+        hasSubmitted = false
+        results = []
+        error = nil
+        nextPageToken = nil
+        isLoading = false
     }
 
     // MARK: - History management
@@ -94,6 +114,7 @@ public final class SearchViewModel {
     public func applyFilter(_ newFilter: SearchFilter) {
         filter = newFilter
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        hasSubmitted = true
         results = []
         error = nil
         nextPageToken = nil
@@ -103,6 +124,7 @@ public final class SearchViewModel {
 
     public func loadMore() {
         guard let token = nextPageToken, !isLoading else { return }
+        error = nil
         searchTask = Task { await performSearch(query: query, continuationToken: token, filter: filter) }
     }
 
@@ -113,6 +135,7 @@ public final class SearchViewModel {
             let group = try await retryWithBackoff(label: "SearchVM") {
                 try await api.search(query: query, continuationToken: continuationToken, filter: filter)
             }
+            guard !Task.isCancelled else { return }
             if continuationToken == nil {
                 results = group.videos
             } else {
@@ -143,14 +166,16 @@ public final class SearchViewModel {
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let videoId = note.userInfo?["videoId"] as? String else { continue }
                     self.results.removeAll { $0.id == videoId }
                 }
             })
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let channelId = note.userInfo?["channelId"] as? String else { continue }
                     self.results.removeAll { $0.channelId == channelId }
                 }
             })
@@ -248,14 +273,16 @@ public final class ChannelViewModel {
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let videoId = note.userInfo?["videoId"] as? String else { continue }
                     self.videos.removeAll { $0.id == videoId }
                 }
             })
         hideObserverTasks.append(
             Task { [weak self] in
                 for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
+                    guard let self else { return }
+                    guard let channelId = note.userInfo?["channelId"] as? String else { continue }
                     self.videos.removeAll { $0.channelId == channelId }
                 }
             })

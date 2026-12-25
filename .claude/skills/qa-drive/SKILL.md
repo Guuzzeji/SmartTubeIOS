@@ -24,7 +24,7 @@ xcodebuild build -workspace SmartTube.xcworkspace -scheme SmartTube \
   CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=26.0 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
 xcrun simctl install <UDID> ~/DevTemp/smarttube/derived-data/<your-agent-name>/Build/Products/Debug-iphonesimulator/SmartTube.app
 ```
-The first build in a fresh derived-data dir takes several minutes. Seed it: `cp -R ~/DevTemp/smarttube/derived-data/xcode ~/DevTemp/smarttube/derived-data/<you>` before the first build.
+The first build in a fresh derived-data dir takes several minutes. Seed it with an APFS clone (no disk cost): `cp -Rc ~/DevTemp/smarttube/derived-data/xcode ~/DevTemp/smarttube/derived-data/<you>` before the first build. Delete your dir when you finish; the disk is small.
 `just` is not installed; run the commands from the `justfile` directly.
 
 ## Unit tests
@@ -71,4 +71,5 @@ Safari on all three sims is signed into the user's Google account. The app's Sig
 - Simulator cannot decode VP9/AV1 or run PiP: assert stream *selection* and controls, not pixels.
 - Tab bar buttons currently expose labels (`Featured`, `Search`), not `tab.*` ids; `QA.tapTab` falls back to the label.
 - `element.typeText` can re-tap; prefer `QA.type`. If no software keyboard: `defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false`.
+- Never tap the bottom-right tab while the keyboard is up: it hits the mic key and an "Enable Dictation?" system alert blocks the run. Dismiss the keyboard first (tap elsewhere or submit).
 - Feeds are live network; a flaky load is not a bug unless reproducible twice.
