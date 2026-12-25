@@ -41,6 +41,7 @@ struct VideoRow: View {
     @State private var progress: Double?
     @State private var alert: DownloadAlertItem?
     @State private var toast: String?
+    @Environment(\.hostToast) private var hostToast
     @State private var showPlaylistPicker = false
 
     private var playlistId: String? { currentPlaylistId ?? video.playlistId }
@@ -73,7 +74,7 @@ struct VideoRow: View {
                     mode: .copy, video: video, sourcePlaylistId: playlistId, api: api,
                     onFinished: { result in
                         switch result {
-                        case .success(let playlist): toast = "Added to \(playlist.title)"
+                        case .success(let playlist): showToast("Added to \(playlist.title)")
                         case .failure(let error):
                             alert = DownloadAlertItem(
                                 title: "Can't add to playlist", message: error.localizedDescription)
@@ -168,7 +169,8 @@ struct VideoRow: View {
         }
         if auth.isSignedIn {
             let membership = WatchLaterMembershipStore.shared
-            if playlistId == "WL" || membership.removalToken(for: video, in: playlistId) != nil {
+            // Saved from this app, token or not: YouTube's add response rarely returns one (QA-022).
+            if playlistId == "WL" || membership.contains(video.id) {
                 Button(role: .destructive) {
                     Task { await removeFromWatchLater() }
                 } label: {
@@ -203,7 +205,7 @@ struct VideoRow: View {
         do {
             let setVideoId = try await api.addToWatchLater(videoId: video.id)
             WatchLaterMembershipStore.shared.markSaved(video, setVideoId: setVideoId)
-            toast = "Saved to Watch later"
+            showToast("Saved to Watch later")
         } catch {
             alert = DownloadAlertItem(title: "Can't save to Watch later", message: error.localizedDescription)
         }
@@ -211,19 +213,28 @@ struct VideoRow: View {
 
     private func removeFromWatchLater() async {
         // Removal is keyed by the playlist-entry token, not the video id (#122). A video
-        // saved this session may be listed before YouTube indexed it; use the saved token.
-        guard let setVideoId = WatchLaterMembershipStore.shared.removalToken(for: video, in: playlistId) else {
-            alert = DownloadAlertItem(
-                title: "Can't remove from Watch later", message: "This video's playlist entry is missing")
-            return
-        }
+        // saved this session may be listed before YouTube indexed it; use the saved token,
+        // else look the entry up in Watch later itself (QA-022).
         do {
+            var token = WatchLaterMembershipStore.shared.removalToken(for: video, in: playlistId)
+            if token == nil { token = try await api.watchLaterEntryToken(videoId: video.id) }
+            guard let setVideoId = token else {
+                alert = DownloadAlertItem(
+                    title: "Can't remove from Watch later", message: "This video's playlist entry is missing")
+                return
+            }
             try await api.removeFromWatchLater(setVideoId: setVideoId)
             WatchLaterMembershipStore.shared.markRemoved(video.id)
-            toast = "Removed from Watch later"
+            showToast("Removed from Watch later")
         } catch {
             alert = DownloadAlertItem(title: "Can't remove from Watch later", message: error.localizedDescription)
         }
+    }
+
+    /// The host's toast when it has one: a Watch later row leaves the list on removal and
+    /// would take its own toast with it (QA-098).
+    private func showToast(_ message: String) {
+        if let hostToast { hostToast.wrappedValue = message } else { toast = message }
     }
 }
 

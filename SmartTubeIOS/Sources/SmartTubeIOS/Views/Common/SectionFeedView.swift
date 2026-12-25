@@ -18,6 +18,8 @@ struct SectionFeedView: View {
     /// Token the feed was last loaded for; `.none` until the first load. Keeps tab
     /// switches and back navigation (which re-run `.task`) from reloading the list.
     @State private var loadedToken: String?? = .none
+    /// Rows' toasts, shown here so a removed Watch later row's toast stays (QA-098).
+    @State private var toast: String?
     @Environment(AuthService.self) private var auth
     @Environment(SettingsStore.self) private var store
 
@@ -37,6 +39,8 @@ struct SectionFeedView: View {
         BrowseFeedList(vm: vm, accessibilityID: accessibilityID, empty: empty, showsSearchShortcut: showsSearchShortcut)
             .navigationTitle(title)
             .tabRootHeader(isTabRoot ? title : nil)
+            .environment(\.hostToast, $toast)
+            .toast(message: $toast)
             .task(id: auth.accessToken) {
                 guard loadedToken != .some(auth.accessToken) else { return }
                 loadedToken = .some(auth.accessToken)

@@ -59,6 +59,19 @@ extension InnerTubeAPI {
         return try parseVideoGroup(from: data, title: nil)
     }
 
+    /// The Watch later entry token (`setVideoId`) for `videoId`, read from the list itself: the
+    /// add response usually carries none (QA-022). nil when the first `maxPages` pages lack it.
+    public func watchLaterEntryToken(videoId: String, maxPages: Int = 5) async throws -> String? {
+        var continuation: String?
+        for _ in 0..<maxPages {
+            let page = try await fetchPlaylistVideos(playlistId: "WL", continuationToken: continuation)
+            if let entry = page.videos.first(where: { $0.id == videoId }) { return entry.setVideoId }
+            guard let next = page.nextPageToken else { return nil }
+            continuation = next
+        }
+        return nil
+    }
+
     // MARK: - Private playlist parser
 
     private func parsePlaylists(from json: [String: Any]) throws -> [PlaylistInfo] {

@@ -92,4 +92,13 @@ struct WatchLaterMembershipStoreTests {
         #expect(store.savedVideo("VID_A") == nil)
         #expect(store.setVideoId(for: "VID_A") == nil)
     }
+
+    @Test("a save without a token still counts as saved, so the card menu offers Remove (QA-022)")
+    func saveWithoutTokenIsMember() {
+        let (store, _) = freshStore()
+        let video = Video(id: "VID_NO_TOKEN", title: "N", channelTitle: "C")
+        store.markSaved(video, setVideoId: nil)
+        #expect(store.contains("VID_NO_TOKEN"))
+        #expect(store.removalToken(for: video, in: nil) == nil)
+    }
 }

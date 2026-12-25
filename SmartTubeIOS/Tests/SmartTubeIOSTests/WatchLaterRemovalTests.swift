@@ -141,4 +141,35 @@ struct WatchLaterRemovalTests {
         let token = try await makeAPI().addToWatchLater(videoId: "vid1")
         #expect(token == nil)
     }
+
+    private static func watchLaterPage(_ entries: [(videoId: String, token: String)]) -> Data {
+        let items: [[String: Any]] = entries.map {
+            [
+                "playlistVideoRenderer": [
+                    "videoId": $0.videoId, "setVideoId": $0.token, "title": ["simpleText": "T"],
+                    "shortBylineText": ["runs": [["text": "C"]]],
+                ]
+            ]
+        }
+        return try! JSONSerialization.data(withJSONObject: ["items": items])
+    }
+
+    @Test("watchLaterEntryToken reads the matching entry's token from Watch later (QA-022)")
+    func entryTokenPicksMatchingEntry() async throws {
+        StubURLProtocol.responses = [
+            "browse": (200, Self.watchLaterPage([("other", "TOKEN_OTHER"), ("vid1", "TOKEN_VID1")]))
+        ]
+        StubURLProtocol.capturedBodies = [:]
+        #expect(try await makeAPI().watchLaterEntryToken(videoId: "vid1") == "TOKEN_VID1")
+        let body = StubURLProtocol.capturedBodies["browse"].flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }
+        #expect(body?["browseId"] as? String == "VLWL")
+    }
+
+    @Test("watchLaterEntryToken is nil when Watch later lacks the video (QA-022)")
+    func entryTokenMissing() async throws {
+        StubURLProtocol.responses = ["browse": (200, Self.watchLaterPage([("other", "TOKEN_OTHER")]))]
+        #expect(try await makeAPI().watchLaterEntryToken(videoId: "vid1") == nil)
+    }
 }

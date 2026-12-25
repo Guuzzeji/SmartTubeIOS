@@ -14,6 +14,8 @@ public struct PlaylistView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var vm: PlaylistViewModel
     @Environment(PlayerRouter.self) private var playerRouter
+    /// Rows' toasts, shown here so a removed Watch later row's toast stays (QA-098).
+    @State private var toast: String?
 
     public init(playlistId: String, playlistTitle: String, api: InnerTubeAPI) {
         self.playlistId = playlistId
@@ -34,6 +36,8 @@ public struct PlaylistView: View {
         }
         .animation(AppMotion.reveal, value: vm.isLoading && vm.videos.isEmpty)
         .navigationTitle(playlistTitle)
+        .environment(\.hostToast, $toast)
+        .toast(message: $toast)
         .toolbar {
             if playlistId == CurrentQueueStore.playlistID {
                 ToolbarItem(placement: .topBarTrailing) {

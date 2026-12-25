@@ -55,3 +55,8 @@ extension View {
         modifier(ToastModifier(message: message))
     }
 }
+
+extension EnvironmentValues {
+    /// A list's toast that outlives its rows; VideoRow uses it when set (QA-098).
+    @Entry var hostToast: Binding<String?>? = nil
+}
