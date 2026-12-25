@@ -34,7 +34,7 @@ enum AppTab: String, Hashable {
 // MARK: - MainTabView
 
 struct MainTabView: View {
-    @State private var searchVM = SearchViewModel()
+    @Environment(SearchViewModel.self) private var searchVM
     @State private var selectedTab: AppTab = .launchTab
     @State private var paths: [AppTab: NavigationPath] = [:]
     @Environment(\.innerTubeAPI) private var api
@@ -120,7 +120,6 @@ struct MainTabView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .overlay { MiniPlayerView() }
         .modifier(MiniPlayerAccessory())
-        .environment(searchVM)
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSearch)) { _ in
             selectedTab = .search
         }
@@ -183,7 +182,7 @@ struct MainTabView: View {
             )
         ) {
             root()
-                .navigationDestination(for: ChannelDestination.self) { ChannelView(channelId: $0.channelId) }
+                .navigationDestination(for: ChannelDestination.self) { ChannelView(channelId: $0.channelId, api: api) }
                 .navigationDestination(for: PlaylistDestination.self) {
                     PlaylistView(playlistId: $0.playlistId, playlistTitle: $0.title, api: api)
                 }

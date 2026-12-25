@@ -25,6 +25,9 @@ public struct NextInfo: Sendable, Codable {
     public let relatedVideos: [Video]
     public let likeStatus: LikeStatus
     public let chapters: [Chapter]
+    /// Whether the account subscribes to the video's channel (TVHTML5 `/next`, signed in);
+    /// `nil` signed out or when the response has no button.
+    public var isSubscribed: Bool? = nil
 }
 
 // MARK: - Comment

@@ -56,7 +56,7 @@ struct BrowseFeedList: View {
         }
         // The first page dissolves in over the skeleton.
         .animation(AppMotion.reveal, value: videos.isEmpty)
-        .refreshable { vm.loadContent(refresh: true, source: "pullToRefresh") }
+        .refreshable { vm.loadContent(refresh: true, keepContent: true, source: "pullToRefresh") }
     }
 
     @ViewBuilder private func item(_ video: Video) -> some View {

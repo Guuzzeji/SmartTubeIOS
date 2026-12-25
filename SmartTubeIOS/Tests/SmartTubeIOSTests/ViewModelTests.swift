@@ -276,7 +276,7 @@ struct BrowseViewModelTests {
         let vm = BrowseViewModel(api: mock, initialSection: section)
         var received: [String]?
         vm.onHomeLoaded = { received = $0.map(\.id) }
-        vm.loadContent(for: section, refresh: true, source: "test")
+        await vm.updateAuthToken("fake-token")  // signed out skips the home feed; signing in loads it
         await waitForTasks(until: { received != nil })
         #expect(received == ["vid_0000001", "vid_0000002"])
     }

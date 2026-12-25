@@ -52,7 +52,7 @@ struct ChannelListView: View {
                 .listStyle(.plain)
             }
         }
-        .refreshable { vm.loadContent(refresh: true, source: "pullToRefresh") }
+        .refreshable { vm.loadContent(refresh: true, keepContent: true, source: "pullToRefresh") }
         .navigationTitle("Channels")
         .task(id: auth.accessToken) {
             guard loadedToken != .some(auth.accessToken) else { return }

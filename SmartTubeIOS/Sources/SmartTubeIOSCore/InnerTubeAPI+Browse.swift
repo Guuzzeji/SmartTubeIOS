@@ -191,15 +191,19 @@ extension InnerTubeAPI {
         static let sports = "UCEgdi0XIXXZ-qJOFPf4JSKw"
     }
 
-    /// nil when the topic page fails or has no videos, so callers fall through.
+    /// nil when the topic page fails or has no videos, so callers fall through. Pages are
+    /// kept 5 minutes (`topicChannelCache`).
     func fetchTopicChannel(_ channelId: String, title: String) async -> VideoGroup? {
+        if let cached = topicChannelCache.get(channelId) { return cached }
         var body = makeBody(client: webClientContext)
         body["browseId"] = channelId
         do {
             var group = try parseVideoGroup(from: try await post(endpoint: "browse", body: body), title: title)
             var seen = Set<String>()
             group.videos = group.videos.filter { seen.insert($0.id).inserted }
-            return group.videos.isEmpty ? nil : group
+            guard !group.videos.isEmpty else { return nil }
+            topicChannelCache.set(group, for: channelId)
+            return group
         } catch {
             tubeLog.notice("topic channel \(title, privacy: .public) failed: \(error, privacy: .public)")
             return nil

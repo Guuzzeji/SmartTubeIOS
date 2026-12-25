@@ -17,8 +17,8 @@ import Foundation
 //   field 2 (type):       varint — VideoType raw value  (0 = omit)
 //   field 3 (duration):   varint — Duration raw value   (0 = omit)
 //
-// YouTube no longer offers "Last hour" itself; it still honours 1, but back-fills thin
-// results with older videos (QA-064).
+// No "Last hour" (raw 1): YouTube dropped it and back-fills thin results with older
+// videos, so the app does not offer it (QA-064, QA-093).
 
 public struct SearchFilter: Sendable, Equatable {
 
@@ -42,7 +42,6 @@ public struct SearchFilter: Sendable, Equatable {
 
     public enum UploadDate: Int, CaseIterable, Sendable {
         case anytime = 0  // default — no param emitted
-        case lastHour = 1
         case today = 2
         case thisWeek = 3
         case thisMonth = 4
@@ -51,7 +50,6 @@ public struct SearchFilter: Sendable, Equatable {
         public var label: String {
             switch self {
             case .anytime: return "Anytime"
-            case .lastHour: return "Last hour"
             case .today: return "Today"
             case .thisWeek: return "This week"
             case .thisMonth: return "This month"

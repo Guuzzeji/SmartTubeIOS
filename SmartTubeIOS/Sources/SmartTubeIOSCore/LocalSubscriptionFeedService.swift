@@ -162,7 +162,10 @@ public struct LocalSubscriptionFeedService: Sendable {
 
     private static func fetchRSS(url: URL, channelId: String, session: URLSession) async -> RSSParseResult? {
         do {
-            let (data, response) = try await session.data(from: url)
+            // One slow feed must not hold the whole Subscriptions list (default is 60 s).
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 8
+            let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse,
                 (200..<300).contains(http.statusCode)
             else { return nil }

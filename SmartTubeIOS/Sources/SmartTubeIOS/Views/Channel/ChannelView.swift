@@ -9,7 +9,7 @@ import os
 
 public struct ChannelView: View {
     public let channelId: String
-    @State private var vm = ChannelViewModel()
+    @State private var vm: ChannelViewModel
     @State private var tab: Tab = .videos
     @State private var showDescription = false
     /// The scroll view's top inset (status bar + navigation bar); the hero banner
@@ -25,8 +25,9 @@ public struct ChannelView: View {
         case playlists = "Playlists"
     }
 
-    public init(channelId: String) {
+    public init(channelId: String, api: InnerTubeAPI) {
         self.channelId = channelId
+        _vm = State(initialValue: ChannelViewModel(api: api))
     }
 
     public var body: some View {
@@ -233,7 +234,9 @@ public struct ChannelView: View {
                 }
                 SubscribeButton(
                     channelId: channel.id, title: channel.title, thumbnailURL: channel.thumbnailURL,
-                    handle: channel.handle, videoId: vm.videos.first?.id, isWide: true)
+                    handle: channel.handle, videoId: vm.videos.first?.id,
+                    waitsForVideo: vm.isLoading && vm.videos.isEmpty,
+                    isWide: true)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
@@ -449,7 +452,8 @@ private struct ChannelAboutSheet: View {
 
 /// Signed out, follows a channel on this device (LocalSubscriptionStore). Signed in,
 /// subscribes the account on YouTube; the state comes from AccountSubscriptionStore,
-/// read per channel from the subscribe button on `videoId` when there is one.
+/// read per channel from the subscribe button on `videoId` when there is one. The watch
+/// page passes no `videoId`: its view model marks the store from the video's own `/next`.
 struct SubscribeButton: View {
     let channelId: String
     let title: String
@@ -457,6 +461,8 @@ struct SubscribeButton: View {
     var handle: String? = nil
     /// One of the channel's videos; its `/next` response carries the account's real state.
     var videoId: String? = nil
+    /// The caller is still loading `videoId`: keep the spinner rather than show the list's guess.
+    var waitsForVideo = false
     /// Full width, large (channel page header).
     var isWide = false
 
@@ -505,14 +511,20 @@ struct SubscribeButton: View {
         } message: {
             Text(failure ?? "")
         }
-        .task(id: "\(channelId)|\(videoId ?? "")|\(auth.activeAccountID ?? "")|\(auth.isSignedIn)") {
+        .task(id: "\(channelId)|\(videoId ?? "")|\(waitsForVideo)|\(auth.activeAccountID ?? "")|\(auth.isSignedIn)") {
             if auth.isSignedIn {
                 // A spinner only until there's a first answer; a failed load leaves
-                // "Subscribe" usable (subscribing twice is harmless).
-                isLoading = !account.isKnown(channelId)
+                // "Subscribe" usable (subscribing twice is harmless). The list names only
+                // channels with recent videos, so its "no" waits for the channel's own
+                // button when one is coming (QA-025).
+                let buttonComing = waitsForVideo || videoId != nil
+                isLoading = !account.isKnown(channelId) || (buttonComing && !isSubscribed)
+                guard !waitsForVideo else { return }
                 defer { isLoading = false }
+                let tapsBefore = taps
                 if let videoId, let state = try? await api.fetchIsSubscribed(channelId: channelId, videoId: videoId) {
-                    guard !Task.isCancelled else { return }
+                    // A tap while this was in flight wins over the older answer (QA-095).
+                    guard !Task.isCancelled, taps == tapsBefore, !isBusy else { return }
                     account.mark(channelId, subscribed: state)
                 } else {
                     await account.loadIfNeeded { [api] in try await api.fetchSubscribedChannels() }
@@ -529,8 +541,8 @@ struct SubscribeButton: View {
             systemImage: isSubscribed ? AppSymbol.checkmark : AppSymbol.plus
         )
         .contentTransition(.symbolEffect(.replace))
-        .opacity(isLoading ? 0 : 1)
-        .overlay { if isLoading { ProgressView().tint(.white) } }
+        .opacity(isLoading || isBusy ? 0 : 1)
+        .overlay { if isLoading || isBusy { ProgressView().tint(isSubscribed ? nil : .white) } }
         .font((isWide ? Font.body : .subheadline).weight(.semibold))
         .foregroundStyle(isSubscribed ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
         .padding(.horizontal, isWide ? 20 : 14)

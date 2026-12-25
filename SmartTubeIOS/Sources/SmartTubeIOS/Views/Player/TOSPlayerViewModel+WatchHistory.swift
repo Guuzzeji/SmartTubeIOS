@@ -107,19 +107,27 @@ extension TOSPlayerViewModel {
             let cached = await VideoPreloadCache.shared.consume(videoId: videoId)
             // Outer nil = not cached (treat as "no URLs yet"); inner nil = cached "no URLs".
             // `?? nil` flattens PlaybackTrackingURLs?? → PlaybackTrackingURLs? either way.
-            if let cachedURLs = cached.trackingURLs ?? nil {
-                self.tracker.setTrackingURLs(cachedURLs)
-            } else {
-                // Same deduplicated, backed-off path the per-tick checkpoints use, so a cache
-                // miss doesn't race a second identical resolution started by the first tick.
-                await self.ensureTrackingSession()
-            }
+            await self.resolveTrackingURLs(cached: cached.trackingURLs ?? nil)
             if let status = cached.nextInfo?.likeStatus {
                 self.likeDislike.setLikeStatus(status)
                 tosLog.notice(
                     "[likeDislike] seeded likeStatus=\(String(describing: status), privacy: .public) from cached nextInfo"
                 )
             }
+        }
+    }
+
+    /// Signed in, the cached URLs are usually the signed-out prefetch's, so account-bound
+    /// ones are resolved first, like PlaybackViewModel's phase 2 (QA-090).
+    func resolveTrackingURLs(cached: PlaybackTrackingURLs?) async {
+        if hasAuthToken { await ensureTrackingSession() }
+        guard !tracker.hasTrackingSession else { return }
+        if let cached {
+            tracker.setTrackingURLs(cached)
+        } else {
+            // Same deduplicated, backed-off path the per-tick checkpoints use, so a cache
+            // miss doesn't race a second identical resolution started by the first tick.
+            await ensureTrackingSession()
         }
     }
 

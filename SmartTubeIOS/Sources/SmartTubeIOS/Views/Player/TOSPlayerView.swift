@@ -738,6 +738,8 @@ public struct TOSPlayerView: View {
         CommentsOverlayView(
             comments: vm.comments.comments,
             isLoading: vm.comments.isLoading,
+            loadFailed: vm.comments.loadFailed,
+            retry: vm.comments.retry,
             onDismiss: { showCommentsSheet = false },
             accessibilityId: "tosPlayer.commentsOverlay"
         )

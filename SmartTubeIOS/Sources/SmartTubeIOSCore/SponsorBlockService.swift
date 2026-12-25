@@ -117,6 +117,11 @@ public actor DeArrowService {
         self.session = URLSession(configuration: config)
     }
 
+    /// Tests inject a stub session.
+    init(session: URLSession) {
+        self.session = session
+    }
+
     public struct BrandingInfo: Sendable, Codable {
         public let title: String?
         public let thumbnailTimestamp: Double?

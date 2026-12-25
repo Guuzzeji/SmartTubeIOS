@@ -44,6 +44,8 @@ public actor InnerTubeAPI {
     var signatureTimestampTask: Task<Int?, Never>?
     /// Last VISIONOS watch-page seed: the visitorData it produced (nil on failure) and when it started.
     var visionOSSeed: (task: Task<String?, Never>, startedAt: Date)?
+    /// Popular topic pages by channel id: signed-out Featured and Popular show the same ones.
+    var topicChannelCache = TTLCache<String, VideoGroup>(ttl: 5 * 60)
 
     // MARK: - poToken storage (Step 1)
     //

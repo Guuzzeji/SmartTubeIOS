@@ -167,7 +167,6 @@ struct SearchFilterKnownParamsTests {
     @Test(
         "upload date, type and duration encode to YouTube's sp values",
         arguments: [
-            (SearchFilter(uploadDate: .lastHour), "EgIIAQ=="),
             (SearchFilter(uploadDate: .today), "EgIIAg=="),
             (SearchFilter(uploadDate: .thisWeek), "EgIIAw=="),
             (SearchFilter(uploadDate: .thisMonth), "EgIIBA=="),
@@ -180,9 +179,17 @@ struct SearchFilterKnownParamsTests {
             (SearchFilter(duration: .medium), "EgIYAw=="),
             (SearchFilter(duration: .long), "EgIYAg=="),
             (SearchFilter(sortOrder: .viewCount), "CAM="),
-            (SearchFilter(sortOrder: .uploadDate, uploadDate: .lastHour), "CAISAggB"),
+            (SearchFilter(sortOrder: .uploadDate, uploadDate: .today), "CAISAggC"),
         ])
     func knownValues(filter: SearchFilter, expected: String) {
         #expect(filter.encodedParams() == expected)
+    }
+
+    @Test("QA-093: no Last hour option (YouTube back-fills it)")
+    func noLastHour() {
+        #expect(
+            SearchFilter.UploadDate.allCases.map(\.label) == [
+                "Anytime", "Today", "This week", "This month", "This year",
+            ])
     }
 }

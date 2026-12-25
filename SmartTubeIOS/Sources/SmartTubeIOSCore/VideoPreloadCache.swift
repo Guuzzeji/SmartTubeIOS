@@ -41,6 +41,7 @@ public enum PrefetchPriority: Int, Comparable, CaseIterable, Sendable {
 private struct PrefetchRequest: Sendable {
     let videoId: String
     let sponsorCategories: Set<SponsorSegment.Category>
+    let deArrow: Bool
     let authToken: String?
     let priority: PrefetchPriority
     let enqueuedAt: Date
@@ -154,7 +155,8 @@ public actor VideoPreloadCache {
     nonisolated private let pathMonitor = NWPathMonitor()
     private var currentPath: NWPath? = nil
 
-    private init(
+    /// Internal (not private) so tests can build a cache on stub services.
+    init(
         api: InnerTubeAPI = InnerTubeAPI(),
         sponsorBlock: SponsorBlockService = SponsorBlockService(),
         deArrow: DeArrowService = DeArrowService()
@@ -190,9 +192,11 @@ public actor VideoPreloadCache {
     /// Pass the actual `authToken` value (not just a Bool) so the cache can
     /// sync it to its internal API before the tracking URL fetch fires —
     /// eliminating a race where prefetch starts before `setAuthToken` runs.
+    /// Empty `sponsorCategories` (SponsorBlock off) skips SponsorBlock; `deArrow: false` skips DeArrow.
     public func prefetch(
         videoId: String,
         sponsorCategories: Set<SponsorSegment.Category>,
+        deArrow: Bool = true,
         authToken: String?,
         priority: PrefetchPriority = .visible
     ) {
@@ -212,6 +216,7 @@ public actor VideoPreloadCache {
                 prefetchQueue[idx] = PrefetchRequest(
                     videoId: videoId,
                     sponsorCategories: sponsorCategories,
+                    deArrow: deArrow,
                     authToken: authToken,
                     priority: priority,
                     enqueuedAt: prefetchQueue[idx].enqueuedAt
@@ -228,6 +233,7 @@ public actor VideoPreloadCache {
         let request = PrefetchRequest(
             videoId: videoId,
             sponsorCategories: sponsorCategories,
+            deArrow: deArrow,
             authToken: authToken,
             priority: priority,
             enqueuedAt: .init()
@@ -241,6 +247,9 @@ public actor VideoPreloadCache {
         )
         drainQueue()
     }
+
+    /// Waits for `videoId`'s running prefetch. Lets tests await instead of sleeping.
+    func awaitPrefetch(videoId: String) async { await prefetchTasks[videoId]?.value }
 
     /// Cancels any in-flight prefetch for `videoId` and removes it from the queue.
     public func cancelPrefetch(for videoId: String) {
@@ -303,6 +312,7 @@ public actor VideoPreloadCache {
                 await self.runPrefetch(
                     videoId: request.videoId,
                     sponsorCategories: request.sponsorCategories,
+                    deArrow: request.deArrow,
                     authToken: request.authToken
                 )
                 self.activeWorkerCount = max(0, self.activeWorkerCount - 1)
@@ -561,6 +571,7 @@ public actor VideoPreloadCache {
     private func runPrefetch(
         videoId: String,
         sponsorCategories: Set<SponsorSegment.Category>,
+        deArrow wantsDeArrow: Bool,
         authToken: String?
     ) async {
         guard !Task.isCancelled else { return }
@@ -578,7 +589,7 @@ public actor VideoPreloadCache {
         async let endCardsResult = allowed.contains("endCards") ? (try? await api.fetchEndCards(videoId: videoId)) : nil
         async let sponsorResult = await sponsorBlock.fetchSegments(videoId: videoId, categories: sponsorCategories)
         async let deArrowResult =
-            allowed.contains("deArrowBranding") ? await deArrow.fetchBranding(videoId: videoId) : nil
+            wantsDeArrow && allowed.contains("deArrowBranding") ? await deArrow.fetchBranding(videoId: videoId) : nil
         async let streamPrefetch: Void = prefetchStreamIfAllowed(videoId: videoId)
 
         // Pass the caller-supplied token directly — no dependency on api.authToken being set —
@@ -613,7 +624,9 @@ public actor VideoPreloadCache {
         store(trackingURLs: tracking, for: videoId)
         if let next { store(nextInfo: next, for: videoId) }
         if let cards { store(endCards: cards, for: videoId) }
-        store(sponsorSegments: sponsor, for: videoId)
+        // No categories means nothing was fetched; caching that [] would hide the real
+        // segments for hours once SponsorBlock is turned on.
+        if !sponsorCategories.isEmpty { store(sponsorSegments: sponsor, for: videoId) }
         if let dearrow { store(deArrowBranding: dearrow, for: videoId) }
 
         cacheLog.notice(

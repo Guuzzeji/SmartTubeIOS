@@ -39,6 +39,9 @@ public final class AuthService {
     public internal(set) var accounts: [StoredAccount] = []
     public internal(set) var activeAccountID: String?
     public var error: Error?
+    /// The last scheduled token refresh failed (offline, server error); cleared by the next
+    /// successful one. Signed in with no token, feeds stop waiting for one and load anyway.
+    public internal(set) var tokenRefreshFailed = false
 
     /// Non-nil while waiting for the user to enter the code at youtube.com/activate.
     /// `internal(set)` so extension files (e.g. AuthService+DeviceFlow) can clear it.
@@ -317,6 +320,7 @@ public final class AuthService {
                 self.scheduleProactiveRefresh()
             } catch {
                 authLog.error("scheduleProactiveRefresh() failed: \(String(describing: error))")
+                self.tokenRefreshFailed = true
             }
         }
     }

@@ -16,6 +16,7 @@ struct AppEntry: App {
     @State private var api: InnerTubeAPI
     @State private var authService: AuthService
     @State private var browseViewModel: BrowseViewModel
+    @State private var searchViewModel: SearchViewModel
     @State private var settingsStore: SettingsStore
     @State private var playerStateStore: PlayerStateStore
     @State private var tosPlayerStateStore: TOSPlayerStateStore
@@ -61,11 +62,21 @@ struct AppEntry: App {
             }
             return BotGuardClient()
         }()
-        let api = InnerTubeAPI(authToken: nil, poTokenProvider: poTokenProvider)
+        // Thumbnails (AsyncImage) go through URLSession.shared; the default cache is too
+        // small to keep a scrolled-past feed's images.
+        URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 256 << 20)
+        // Auth first so the API starts with the stored token: requests made before the
+        // accessToken onChange lands are already signed in.
+        let authService = AuthService()
+        // `--uitesting-sign-out`: clears the in-memory session (keychain kept, so the next
+        // cold start is signed in again) before anything reads the token.
+        if ProcessInfo.processInfo.arguments.contains("--uitesting-sign-out") { authService.clearSession() }
+        let api = InnerTubeAPI(authToken: authService.accessToken, poTokenProvider: poTokenProvider)
         // Phase 3b: activate the cached remote client config and refresh it in the background.
         Task { await ClientConfigStore.shared.refresh() }
         _api = State(initialValue: api)
-        _authService = State(initialValue: AuthService())
+        _authService = State(initialValue: authService)
+        _searchViewModel = State(initialValue: SearchViewModel(api: api))
         let browseViewModel = BrowseViewModel(api: api)
         _browseViewModel = State(initialValue: browseViewModel)
         _settingsStore = State(initialValue: settingsStore)
@@ -94,20 +105,12 @@ struct AppEntry: App {
         }
     }
 
-    /// When launched with `--uitesting-sign-out`, clears the in-memory auth session
-    /// so UI tests can verify signed-out UI on a simulator with a real account stored
-    /// in the keychain. Keychain credentials are preserved and will be used again on
-    /// the next cold start — this only affects the current app launch.
-    private func signOutIfNeeded() {
-        guard ProcessInfo.processInfo.arguments.contains("--uitesting-sign-out") else { return }
-        authService.clearSession()
-    }
-
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(authService)
                 .environment(browseViewModel)
+                .environment(searchViewModel)
                 .environment(settingsStore)
                 .environment(\.innerTubeAPI, api)
                 .environment(playerStateStore)
@@ -124,6 +127,10 @@ struct AppEntry: App {
                         await api.setAuthToken(newToken)
                         await browseViewModel.updateAuthToken(newToken)
                     }
+                }
+                // Signed in, launch-time refresh failed: Featured would otherwise wait for a token.
+                .onChange(of: authService.tokenRefreshFailed) { _, failed in
+                    if failed { browseViewModel.authTokenUnavailable() }
                 }
                 .onChange(of: authService.sapisid, initial: true) { _, newSapisid in
                     playerStateStore.vm.updateSAPISID(newSapisid)
@@ -176,9 +183,6 @@ struct AppEntry: App {
                             playerStateStore.vm.handleBackground()
                         }
                     }
-                }
-                .onAppear {
-                    signOutIfNeeded()
                 }
                 .alert(item: $watchLaterAlert) { item in
                     Alert(

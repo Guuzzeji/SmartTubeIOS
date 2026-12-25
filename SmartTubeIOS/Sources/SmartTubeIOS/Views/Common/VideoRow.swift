@@ -51,15 +51,20 @@ struct VideoRow: View {
             .contextMenu { menu }
             .task(id: video.id) {
                 progress = await VideoStateStore.shared.state(for: video.id)?.watchedFraction
+                // Only cards that stay on screen prefetch; a fast scroll-by cancels this task.
+                guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                let settings = store.settings
                 await VideoPreloadCache.shared.prefetch(
                     videoId: video.id,
-                    sponsorCategories: store.settings.activeSponsorCategories,
+                    sponsorCategories: settings.sponsorBlockEnabled ? settings.activeSponsorCategories : [],
+                    deArrow: settings.deArrowEnabled,
                     authToken: auth.accessToken,
                     priority: .visible
                 )
                 // Idempotent; readies the BotGuard WebView (and its SOCS cookie) before a tap.
                 await BotGuardWebViewRunner.shared.prepare()
             }
+            .onDisappear { Task { await VideoPreloadCache.shared.cancelPrefetch(for: video.id) } }
             .alert(item: $alert) { item in
                 Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
             }
@@ -111,16 +116,8 @@ struct VideoRow: View {
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                                 .accessibilityIdentifier("video.card.title")
-                            // Views and age keep their width; a long channel name truncates (QA-035).
-                            let channel = showsChannel ? video.channelTitle : ""
-                            let stats = video.statsLine()
-                            HStack(spacing: 0) {
-                                Text(channel)
-                                Text(channel.isEmpty || stats.isEmpty ? stats : " · " + stats).layoutPriority(1)
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            VideoRowLabel.metadata(for: video, showsChannel: showsChannel)
+                                .font(.footnote)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -252,12 +249,8 @@ struct VideoRowLabel: View {
                     .lineLimit(2)
                     .accessibilityIdentifier("video.card.title")
                 // No empty line when there is nothing to say (playlist rows without a count, QA-056).
-                let metadata = video.metadataLine()
-                if !metadata.isEmpty {
-                    Text(metadata)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                if !video.channelTitle.isEmpty || !video.statsLine().isEmpty {
+                    Self.metadata(for: video).font(.caption)
                 }
             }
             Spacer(minLength: 0)
@@ -266,6 +259,21 @@ struct VideoRowLabel: View {
         // One VoiceOver stop per row: "title, channel, duration".
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityText(for: video))
+    }
+
+    /// "channel · 1.2M views · 3 days ago" on one line: views and age keep their width and a
+    /// long channel name truncates (QA-035, QA-072). Read as "channel, stats" (QA-092).
+    static func metadata(for video: Video, showsChannel: Bool = true) -> some View {
+        let channel = showsChannel ? video.channelTitle : ""
+        let stats = video.statsLine()
+        return HStack(spacing: 0) {
+            Text(channel)
+            Text(channel.isEmpty || stats.isEmpty ? stats : " · " + stats).layoutPriority(1)
+        }
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([channel, stats].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     static func displayTitle(for video: Video, settings: AppSettings) -> String {

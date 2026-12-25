@@ -16,6 +16,7 @@ extension TOSPlayerViewModel {
     /// The player can reach `ready` immediately after appearing, so fire-and-forget
     /// actor updates can otherwise leave the first tracking-URL request anonymous.
     func prepareAuthentication(token: String?, sapisid: String?) async {
+        hasAuthToken = token != nil
         await api.setAuthToken(token)
         await api.setSAPISID(sapisid)
         await VideoPreloadCache.shared.setAuthToken(token)
@@ -26,6 +27,7 @@ extension TOSPlayerViewModel {
     /// Propagates the auth token to this view model's own API instance so
     /// WatchtimeTracker sends authenticated watch-time pings.
     public func updateAuthToken(_ token: String?) {
+        hasAuthToken = token != nil
         Task { await api.setAuthToken(token) }
         Task { await VideoPreloadCache.shared.setAuthToken(token) }
         // Any tracking URLs already fetched (or in-flight) may be stale/anonymous —

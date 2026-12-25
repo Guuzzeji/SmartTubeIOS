@@ -12,6 +12,8 @@ import SwiftUI
 struct CommentsOverlayView: View {
     let comments: [Comment]
     let isLoading: Bool
+    let loadFailed: Bool
+    let retry: () -> Void
     let onDismiss: () -> Void
     var accessibilityId: String? = nil
 
@@ -42,6 +44,9 @@ struct CommentsOverlayView: View {
                 if isLoading {
                     ProgressView()
                         .padding(40)
+                } else if comments.isEmpty, loadFailed {
+                    FeedEmptyState(content: .loadFailed("comments"), retry: retry)
+                        .frame(maxHeight: 400)
                 } else if comments.isEmpty {
                     Text("No comments available.")
                         .foregroundStyle(.secondary)

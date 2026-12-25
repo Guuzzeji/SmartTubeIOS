@@ -132,13 +132,14 @@ private struct WatchInfoView: View {
         .toast(message: $toast)
         .task(id: video.channelId) {
             channelAvatarURL = video.channelAvatarURL
-            guard let channelId = video.channelId, !channelId.isEmpty else { return }
-            if let url = try? await api.fetchChannel(channelId: channelId).channel.thumbnailURL {
+            guard video.channelAvatarURL == nil, let channelId = video.channelId, !channelId.isEmpty else { return }
+            if let url = try? await api.fetchChannelThumbnailURL(channelId: channelId) {
                 channelAvatarURL = url
             }
         }
-        .task(id: video.id) {
-            if !video.isLive { vm.comments.load(videoId: video.id) }
+        // After the stream loads: comments would otherwise race the player for bandwidth.
+        .task(id: vm.isLoading ? nil : video.id) {
+            if !vm.isLoading, !video.isLive { vm.comments.load(videoId: video.id) }
         }
         // The countdown waits while the user reads.
         .onChange(of: showDescription || showComments, initial: true) { vm.isAutoplayHeld = $1 }
@@ -213,7 +214,7 @@ private struct WatchInfoView: View {
             Spacer(minLength: 0)
             if let channelId = video.channelId, !channelId.isEmpty {
                 SubscribeButton(
-                    channelId: channelId, title: video.channelTitle, thumbnailURL: channelAvatarURL, videoId: video.id
+                    channelId: channelId, title: video.channelTitle, thumbnailURL: channelAvatarURL
                 )
                 .accessibilityIdentifier(AccessibilityID.Watch.subscribeButton)
             }

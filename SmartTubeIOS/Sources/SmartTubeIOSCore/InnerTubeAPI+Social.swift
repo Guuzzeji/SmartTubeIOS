@@ -56,6 +56,7 @@ extension InnerTubeAPI {
     /// button on one of its videos (TVHTML5 `/next`, where Android SmartTube reads it).
     /// `nil` when the response has no button for that channel.
     public func fetchIsSubscribed(channelId: String, videoId: String) async throws -> Bool? {
+        guard authToken != nil else { return nil }
         var body = makeBody(client: tvClientContext)
         body["videoId"] = videoId
         return parseIsSubscribed(from: try await postTV(endpoint: "next", body: body), channelId: channelId)
@@ -90,6 +91,28 @@ extension InnerTubeAPI {
         }
         walk(json)
         return found
+    }
+
+    /// The account's state for the video's own channel: the channel comes from the
+    /// `videoOwnerRenderer`, which only the watched video has (related tiles do not).
+    nonisolated func parseOwnerIsSubscribed(from json: [String: Any]) -> Bool? {
+        var ownerId: String?
+        func walk(_ obj: Any, depth: Int = 0) {
+            guard ownerId == nil, depth < 50 else { return }
+            if let dict = obj as? [String: Any] {
+                if let owner = dict["videoOwnerRenderer"] as? [String: Any],
+                    let browse = (owner["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any]
+                {
+                    ownerId = browse["browseId"] as? String
+                    return
+                }
+                for value in dict.values { walk(value, depth: depth + 1) }
+            } else if let array = obj as? [Any] {
+                for item in array { walk(item, depth: depth + 1) }
+            }
+        }
+        walk(json)
+        return ownerId.flatMap { parseIsSubscribed(from: json, channelId: $0) }
     }
 
     /// Adds a video to the authenticated user's Watch Later playlist (id "WL").
@@ -247,7 +270,9 @@ extension InnerTubeAPI {
             tubeLog.notice(
                 "fetchNextInfo (auth) → related=\(videos.count, privacy: .public) chapters=\(chapters.count, privacy: .public)"
             )
-            return NextInfo(relatedVideos: videos, likeStatus: status, chapters: chapters)
+            return NextInfo(
+                relatedVideos: videos, likeStatus: status, chapters: chapters,
+                isSubscribed: parseOwnerIsSubscribed(from: tvData))
         } else {
             let data = try await post(endpoint: "next", body: tvBody)
             let videos = parseRelatedVideos(from: data)

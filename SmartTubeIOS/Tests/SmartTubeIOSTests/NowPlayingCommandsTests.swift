@@ -80,7 +80,8 @@ struct NowPlayingCommandsTests {
         let vm = PlaybackViewModel()
         vm.setupRemoteCommandCenter()
 
-        let thumbURL = URL(string: "https://i.ytimg.com/vi/testArtwork/hqdefault.jpg")!
+        // A file URL: the artwork fetch uses URLSession.shared, which must not reach the network (QA-066).
+        let thumbURL = URL(fileURLWithPath: "/nonexistent/testArtwork.jpg")
         let video = Video(id: "artworkVideo", title: "Art", channelTitle: "Chan", thumbnailURL: thumbURL)
         vm.currentVideo = video
         vm.updateNowPlayingInfo()
@@ -95,7 +96,7 @@ struct NowPlayingCommandsTests {
         let vm = PlaybackViewModel()
         vm.setupRemoteCommandCenter()
 
-        let thumbURL = URL(string: "https://i.ytimg.com/vi/sameVideo/hqdefault.jpg")!
+        let thumbURL = URL(fileURLWithPath: "/nonexistent/sameVideo.jpg")
         let video = Video(id: "sameVideo", title: "Same", channelTitle: "Chan", thumbnailURL: thumbURL)
         vm.currentVideo = video
 

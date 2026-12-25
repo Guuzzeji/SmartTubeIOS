@@ -194,7 +194,12 @@ public final class BrowseViewModel {
 
     // MARK: - Loading
 
-    public func loadContent(for section: BrowseSection? = nil, refresh: Bool = false, source: String = "unknown") {
+    /// `keepContent` (pull to refresh, foreground refresh): the old feed stays on screen
+    /// until the new response replaces it, instead of blanking to the skeleton.
+    public func loadContent(
+        for section: BrowseSection? = nil, refresh: Bool = false, keepContent: Bool = false,
+        source: String = "unknown"
+    ) {
         let target = section ?? currentSection
         let chCount = subscribedChannels.count
         let vCount = videoGroups.flatMap(\.videos).count
@@ -203,8 +208,10 @@ public final class BrowseViewModel {
             "loadContent source=\(source) section=\(target.title) refresh=\(refresh) channels=\(chCount) videos=\(vCount) loading=\(loading)"
         )
         if refresh {
-            videoGroups = []
-            subscribedChannels = []
+            if !keepContent {
+                videoGroups = []
+                subscribedChannels = []
+            }
             loadedAt = nil
             enrichTask?.cancel()
             enrichTask = nil
@@ -277,7 +284,8 @@ public final class BrowseViewModel {
         guard let lastGroup = videoGroups.last,
             lastGroup.videos.contains(where: { $0.id == lastVideo.id }),
             hasMorePages,
-            !isLoadingMore
+            !isLoadingMore,
+            !isLoading  // a refresh in flight replaces the feed; paging it would race that
         else {
             let hasToken = hasMorePages
             let lastVideoInGroup = videoGroups.last?.videos.contains(where: { $0.id == lastVideo.id }) == true
@@ -301,14 +309,14 @@ public final class BrowseViewModel {
 
     /// Refreshes the current section's feed if the last successful fetch was more than
     /// `threshold` seconds ago (default 15 min). No-op while a fetch is already in flight.
+    /// A feed that never loaded is left to its view's first load (cold launch ran it twice).
     public func refreshIfStale(threshold: TimeInterval = 15 * 60) {
-        guard !isLoading else { return }
-        let age = loadedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        guard !isLoading, let loadedAt else { return }
+        let age = Date().timeIntervalSince(loadedAt)
         guard age > threshold else { return }
-        let ageDesc = age.isFinite ? "\(Int(age))s" : "never loaded"
         browseLog.notice(
-            "refreshIfStale: age=\(ageDesc) > threshold=\(Int(threshold))s — refreshing \(currentSection.title)")
-        loadContent(refresh: true, source: "refreshIfStale")
+            "refreshIfStale: age=\(Int(age))s > threshold=\(Int(threshold))s — refreshing \(currentSection.title)")
+        loadContent(refresh: true, keepContent: true, source: "refreshIfStale")
     }
 
     /// Update whether history is enabled. If currently on the history section, reloads it.
@@ -326,22 +334,34 @@ public final class BrowseViewModel {
 
     // MARK: - Auth
 
-    /// Triggers a content reload when auth state changes.
+    /// Triggers a content reload when signing in or out; a refreshed token for the same
+    /// session (hourly) only reaches the API. Account switches pass through a nil token
+    /// (`prepareForAccountChange`) and reload on `.activeChannelDidChange`.
     /// Sets the token on the API first so that the fetch always runs authenticated.
     public func updateAuthToken(_ token: String?) async {
         let wasAuthenticated = hasAuthToken
         hasAuthToken = token != nil
         await api.setAuthToken(token)
+        guard hasAuthToken != wasAuthenticated else { return }
         if token != nil {
             // Signed in — reload everything
             loadContent(refresh: true, source: "updateAuthToken")
         } else if wasAuthenticated {
-            // Signed out — reload auth-gated sections to show local content instead
-            let authSections: Set<BrowseSection.SectionType> = [.subscriptions, .channels]
+            // Signed out — reload auth-gated sections (and Featured's personal Home) to show
+            // local / signed-out content instead
+            let authSections: Set<BrowseSection.SectionType> = [.home, .subscriptions, .channels]
             if authSections.contains(currentSection.type) {
                 loadContent(refresh: true, source: "updateAuthToken.signOut")
             }
         }
+    }
+
+    /// Signed in, but the token refresh failed so no token is coming: load what the
+    /// session can get (signed-out content, or the load-failed state with Try again)
+    /// rather than waiting on the skeleton. No-op once something is loaded or loading.
+    public func authTokenUnavailable() {
+        guard !hasAuthToken, videoGroups.isEmpty, !isLoading else { return }
+        loadContent(source: "authTokenUnavailable")
     }
 
     // MARK: - Private fetching
@@ -395,7 +415,8 @@ public final class BrowseViewModel {
         switch section.type {
 
         case .home:
-            let rows = try await api.fetchHomeRows()
+            // Signed out there is no home feed: skip the round trip that would come back empty.
+            let rows = hasAuthToken ? try await api.fetchHomeRows() : []
             if !Task.isCancelled {
                 if rows.flatMap({ $0.videos }).isEmpty {
                     isAuthRequired = true
@@ -794,8 +815,8 @@ public final class BrowseViewModel {
     /// patches it into `subscribedChannels` as results arrive.
     ///
     /// The TV subscription feed only returns video tiles (no channel avatars), so we
-    /// fetch each channel's About tab to get the avatar URL. Requests are fired
-    /// concurrently. The task is cancelled automatically when the user leaves the
+    /// fetch each channel's About tab to get the avatar URL, six requests at a time
+    /// in flight. The task is cancelled automatically when the user leaves the
     /// Channels section (enrichTask?.cancel() in loadContent).
     private func enrichChannelAvatars() async {
         let snapshot = subscribedChannels
@@ -810,15 +831,19 @@ public final class BrowseViewModel {
         )
 
         await withTaskGroup(of: (String, URL?).self) { group in
-            for channel in missing {
-                guard !Task.isCancelled else { break }
+            // At most 6 About browses in flight; each finished one starts the next.
+            var pending = missing.makeIterator()
+            func addNext() {
+                guard !Task.isCancelled, let channel = pending.next() else { return }
                 let channelId = channel.id
                 group.addTask {
                     let url = try? await apiRef.fetchChannelThumbnailURL(channelId: channelId)
                     return (channelId, url)
                 }
             }
+            for _ in 0..<6 { addNext() }
             for await (channelId, thumbURL) in group {
+                addNext()
                 guard !Task.isCancelled else { break }
                 guard let thumbURL,
                     let idx = indexByID[channelId],

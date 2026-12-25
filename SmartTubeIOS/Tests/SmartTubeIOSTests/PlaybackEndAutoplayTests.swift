@@ -13,9 +13,23 @@ import Testing
 // videoEnded = true. This matters most for background playback, where the
 // user has no UI affordance to manually start the next video.
 
+/// Fails every request at once: loading the next video must not reach the network (QA-066).
+private final class OfflineURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
+}
+
 @Suite("Playback end — queue exhaustion autoplay (#243)")
 @MainActor
 struct PlaybackEndAutoplayTests {
+
+    private static func offlineViewModel() -> PlaybackViewModel {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OfflineURLProtocol.self]
+        return PlaybackViewModel(api: InnerTubeAPI(authToken: nil, session: URLSession(configuration: config)))
+    }
 
     @Test("Queue exhausted + autoplay enabled → falls through to first related video")
     func queueExhaustionFallsThroughToRecommendations() async throws {
@@ -25,7 +39,7 @@ struct PlaybackEndAutoplayTests {
         let queuedVideo = Video(id: "queued-1", title: "Queued Video", channelTitle: "Ch")
         await CurrentQueueStore.shared.replaceAll(with: [queuedVideo])
 
-        let vm = PlaybackViewModel()
+        let vm = Self.offlineViewModel()
         vm.settings.loopEnabled = false
         vm.settings.queueShuffleEnabled = false
         vm.settings.shuffleEnabled = false
@@ -64,7 +78,7 @@ struct PlaybackEndAutoplayTests {
         let queuedVideo = Video(id: "queued-2", title: "Queued Video", channelTitle: "Ch")
         await CurrentQueueStore.shared.replaceAll(with: [queuedVideo])
 
-        let vm = PlaybackViewModel()
+        let vm = Self.offlineViewModel()
         vm.settings.loopEnabled = false
         vm.settings.queueShuffleEnabled = false
         vm.settings.shuffleEnabled = false
@@ -90,7 +104,7 @@ struct PlaybackEndAutoplayTests {
 
     @Test("Autoplay delay → countdown starts, the next video waits, Cancel stays on the ended video")
     func autoplayDelayStartsCountdown() {
-        let vm = PlaybackViewModel()
+        let vm = Self.offlineViewModel()
         vm.settings.loopEnabled = false
         vm.settings.shuffleEnabled = false
         vm.settings.autoplayEnabled = true
@@ -113,7 +127,7 @@ struct PlaybackEndAutoplayTests {
 
     @Test("Play now during the countdown loads the next video")
     func playNowSkipsCountdown() {
-        let vm = PlaybackViewModel()
+        let vm = Self.offlineViewModel()
         vm.settings.loopEnabled = false
         vm.settings.shuffleEnabled = false
         vm.settings.autoplayEnabled = true

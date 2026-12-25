@@ -217,14 +217,15 @@ public final class ChannelViewModel {
         error = nil
         defer { isLoading = false }
         do {
-            let (ch, home) = try await api.fetchChannel(channelId: channelId)
-            channel = ch
             // The Home tab's continuation tokens are per shelf and return no videos, so paging
             // them stopped the list after the first page (#138). Page the Videos tab instead,
-            // and keep Home for the header.
-            let grid = try? await retryWithBackoff(label: "ChannelVM") {
-                try await api.fetchChannelVideos(channelId: ch.id, continuationToken: nil)
-            }
+            // and keep Home for the header. A UC… id is final, so its Videos tab loads
+            // alongside the header; a handle resolves through the header first.
+            let isFinalId = channelId.hasPrefix("UC")
+            async let earlyGrid = isFinalId ? videosTab(channelId) : nil
+            let (ch, home) = try await api.fetchChannel(channelId: channelId)
+            channel = ch
+            let grid = isFinalId ? await earlyGrid : await videosTab(ch.id)
             if let grid, !grid.videos.isEmpty {
                 videos = grid.videos
                 nextPageToken = grid.nextPageToken
@@ -235,6 +236,12 @@ public final class ChannelViewModel {
             }
         } catch {
             self.error = error
+        }
+    }
+
+    private func videosTab(_ channelId: String) async -> VideoGroup? {
+        try? await retryWithBackoff(label: "ChannelVM") {
+            try await api.fetchChannelVideos(channelId: channelId, continuationToken: nil)
         }
     }
 

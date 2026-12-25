@@ -50,12 +50,15 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var capturedURLs: [String: URL] = [:]
     /// Captured request headers keyed by URL substring match.
     nonisolated(unsafe) static var capturedHeaders: [String: [String: String]] = [:]
+    /// Every request URL in order.
+    nonisolated(unsafe) static var requestedURLs: [String] = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let url = request.url?.absoluteString ?? ""
+        Self.requestedURLs.append(url)
         for key in Self.responses.keys where url.contains(key) {
             if let body = request.httpBodyOrAccumulated() {
                 Self.capturedBodies[key] = body
@@ -100,11 +103,13 @@ private extension URLRequest {
 @Suite("Authenticated tracking URLs — endpoint + auth (#291)", .serialized)
 struct AuthenticatedTrackingURLsTests {
 
-    private func makeAPI(authToken: String? = "fake-token") -> InnerTubeAPI {
+    private func makeAPI(authToken: String? = "fake-token", sapisid: String? = "test-sapisid") async -> InnerTubeAPI {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubURLProtocol.self]
         let session = URLSession(configuration: config)
-        return InnerTubeAPI(authToken: authToken, session: session)
+        let api = InnerTubeAPI(authToken: authToken, session: session)
+        await api.setSAPISID(sapisid)
+        return api
     }
 
     // MARK: - Existing-shape tests (updated for new endpoint)
@@ -119,7 +124,7 @@ struct AuthenticatedTrackingURLsTests {
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
         StubURLProtocol.capturedBodies = [:]
-        let api = makeAPI()
+        let api = await makeAPI()
         _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
 
         guard let playerBodyData = StubURLProtocol.capturedBodies["youtubei/v1/player"],
@@ -158,7 +163,7 @@ struct AuthenticatedTrackingURLsTests {
             "youtube.com/": (200, Data("\"STS\":12345".utf8)),
             "youtubei/v1/player": (200, responseData),
         ]
-        let api = makeAPI()
+        let api = await makeAPI()
         let result = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
 
         #expect(result != nil, "Must extract tracking URLs from a response that includes playbackTracking")
@@ -168,7 +173,7 @@ struct AuthenticatedTrackingURLsTests {
 
     @Test("fetchAuthenticatedTrackingURLs returns nil without an auth token or SAPISID")
     func returnsNilWithoutAuth() async {
-        let api = makeAPI(authToken: nil)
+        let api = await makeAPI(authToken: nil, sapisid: nil)
         let result = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
         #expect(result == nil)
     }
@@ -185,7 +190,7 @@ struct AuthenticatedTrackingURLsTests {
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
         StubURLProtocol.capturedURLs = [:]
-        let api = makeAPI()
+        let api = await makeAPI()
         _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
 
         guard let playerURL = StubURLProtocol.capturedURLs["youtubei/v1/player"] else {
@@ -211,8 +216,7 @@ struct AuthenticatedTrackingURLsTests {
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
         StubURLProtocol.capturedHeaders = [:]
-        let api = makeAPI()
-        await api.setSAPISID("test-sapisid-cookie-value")
+        let api = await makeAPI()
         _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
 
         guard let playerHeaders = StubURLProtocol.capturedHeaders["youtubei/v1/player"] else {
@@ -231,18 +235,22 @@ struct AuthenticatedTrackingURLsTests {
         )
     }
 
-    @Test("fetchAuthenticatedTrackingURLs falls back to Bearer when SAPISID is absent")
-    func trackingFetchUsesBearerWithoutSAPISID() async {
+    @Test("QA-094: without SAPISID no WEB Bearer /player request is sent (always HTTP 400)")
+    func trackingFetchSkipsBearerWithoutSAPISID() async {
         StubURLProtocol.responses = [
             "youtube.com/": (200, Data("\"STS\":12345".utf8)),
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
-        StubURLProtocol.capturedHeaders = [:]
-        let api = makeAPI()
-        _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
+        StubURLProtocol.requestedURLs = []
+        let api = await makeAPI(sapisid: nil)
+        #expect(await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123") == nil)
+        #expect(await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123", usingToken: "fake-token") == nil)
+        await #expect(throws: APIError.self) { try await api.fetchPlayerInfoWebAuthenticated(videoId: "testvid123") }
+        _ = await api.fetchHistoryTrackingURLs(videoId: "testvid123")
 
-        let auth = StubURLProtocol.capturedHeaders["youtubei/v1/player"]?["Authorization"]
-        #expect(auth == "Bearer fake-token")
+        let players = StubURLProtocol.requestedURLs.filter { $0.contains("/player") }
+        #expect(players.count == 1, "Only the TV /player: \(players)")
+        #expect(players.allSatisfy { $0.contains("googleapis.com") })
     }
 
     @Test("WebSafari playback fetch never sends Bearer (www.youtube.com rejects it; PR #129)")
@@ -252,7 +260,7 @@ struct AuthenticatedTrackingURLsTests {
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
         StubURLProtocol.capturedHeaders = [:]
-        let api = makeAPI()
+        let api = await makeAPI(sapisid: nil)
         _ = try? await api.fetchPlayerInfoWebSafari(videoId: "testvid123")
 
         guard let headers = StubURLProtocol.capturedHeaders["youtubei/v1/player"] else {

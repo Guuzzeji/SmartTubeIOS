@@ -1266,6 +1266,8 @@ extension PlaybackViewModel {
             // Stale cache hit: stale data was already returned by consume() — revalidate silently in background.
             // Full miss: live blocking fetch so relatedVideos is populated before the panel opens.
             let nextInfo: NextInfo?
+            // Only a live /next's subscribe state: a cached one can predate the user's own tap.
+            var liveIsSubscribed: Bool?
             if let cachedNext = cached.nextInfo, !cached.staleFields.contains(.nextInfo) {
                 playerLog.notice("cache HIT: nextInfo chapters=\(cachedNext.chapters.count) (skipping network)")
                 nextInfo = cachedNext
@@ -1283,6 +1285,7 @@ extension PlaybackViewModel {
             } else {
                 nextInfo = try? await api.fetchNextInfo(videoId: video.id)
                 if let nextInfo { await VideoPreloadCache.shared.store(nextInfo: nextInfo, for: video.id) }
+                liveIsSubscribed = nextInfo?.isSubscribed
             }
 
             guard !Task.isCancelled else { return }
@@ -1325,6 +1328,16 @@ extension PlaybackViewModel {
             // already true during phase-1 (playlist videos); for home-feed autoplay the
             // buttons are permanently missing.
             updateNowPlayingInfo()
+            // The watch page's Subscribe button reads this; it no longer asks /next itself (QA-024).
+            if let channelId = info.video.channelId ?? video.channelId, !channelId.isEmpty {
+                if let subscribed = liveIsSubscribed {
+                    AccountSubscriptionStore.shared.mark(channelId, subscribed: subscribed)
+                } else if let subscribed = try? await api.fetchIsSubscribed(channelId: channelId, videoId: video.id),
+                    !Task.isCancelled
+                {
+                    AccountSubscriptionStore.shared.mark(channelId, subscribed: subscribed)
+                }
+            }
 
         }  // end of non-inject related-videos branch
 

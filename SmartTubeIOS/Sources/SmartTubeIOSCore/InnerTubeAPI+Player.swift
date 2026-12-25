@@ -268,8 +268,10 @@ extension InnerTubeAPI {
     /// Mirrors yt-dlp's `web` OAuth client: `Bearer {token}` + `X-Goog-AuthUser: 0`.
     /// For authenticated users, adaptive stream URLs from the WEB client do not carry
     /// `rqh=1` CDN enforcement, making this the primary authenticated adaptive path.
-    /// Throws `APIError.notAuthenticated` when no auth token is present.
+    /// Throws `APIError.notAuthenticated` when no auth token is present, or without a SAPISID:
+    /// www.youtube.com answers a device-code Bearer token with HTTP 400 (QA-094).
     public func fetchPlayerInfoWebAuthenticated(videoId: String) async throws -> PlayerInfo {
+        guard sapisid != nil else { throw APIError.notAuthenticated }
         let sts = await fetchSignatureTimestampIfNeeded()
         var cpbc: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
         if let sts { cpbc["signatureTimestamp"] = sts }
@@ -310,11 +312,16 @@ extension InnerTubeAPI {
     public func fetchHistoryTrackingURLs(videoId: String) async -> PlaybackTrackingURLs? {
         // The TV response's streams are usually cipher-protected, which makes parsePlayerInfo
         // throw; only its playbackTracking is needed here, so read that from the raw JSON.
-        let clients: [(String, () async throws -> PlaybackTrackingURLs?)] = [
-            ("tv-auth", { Self.parseTrackingURLs(from: try await self.postPlayerTVAuthenticated(videoId: videoId)) }),
-            ("web-auth", { try await self.fetchPlayerInfoWebAuthenticated(videoId: videoId).trackingURLs }),
-            ("ios-auth", { try await self.fetchPlayerInfoiOSAuthenticated(videoId: videoId).trackingURLs }),
+        var clients: [(String, () async throws -> PlaybackTrackingURLs?)] = [
+            ("tv-auth", { Self.parseTrackingURLs(from: try await self.postPlayerTVAuthenticated(videoId: videoId)) })
         ]
+        // Without a SAPISID both always answer a device-code Bearer token with HTTP 400 (QA-094).
+        if sapisid != nil {
+            clients.append(
+                ("web-auth", { try await self.fetchPlayerInfoWebAuthenticated(videoId: videoId).trackingURLs }))
+            clients.append(
+                ("ios-auth", { try await self.fetchPlayerInfoiOSAuthenticated(videoId: videoId).trackingURLs }))
+        }
         for (client, fetch) in clients {
             do {
                 if let urls = try await fetch(),
@@ -515,9 +522,8 @@ extension InnerTubeAPI {
     ///
     /// Called in parallel with the primary iOS player fetch; only the tracking URLs are kept.
     public func fetchAuthenticatedTrackingURLs(videoId: String) async -> PlaybackTrackingURLs? {
-        guard authToken != nil || sapisid != nil else {
-            return nil
-        }
+        // Bearer alone gets HTTP 400 from www.youtube.com for device-code accounts (QA-094).
+        guard sapisid != nil else { return nil }
         do {
             let body = await buildTrackingURLsBody(videoId: videoId)
             let data = try await postWebSafari(body: body, allowBearerFallback: true)
@@ -549,6 +555,7 @@ extension InnerTubeAPI {
     /// that start before `PlaybackViewModel.updateAuthToken` has had a chance to run).
     public func fetchAuthenticatedTrackingURLs(videoId: String, usingToken token: String) async -> PlaybackTrackingURLs?
     {
+        guard sapisid != nil else { return nil }  // QA-094, as above
         do {
             let body = await buildTrackingURLsBody(videoId: videoId)
             // Mirror the with-token path: postWebSafari reads authToken / sapisid from the
