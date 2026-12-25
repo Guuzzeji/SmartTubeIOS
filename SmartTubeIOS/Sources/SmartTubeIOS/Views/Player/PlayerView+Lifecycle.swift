@@ -363,6 +363,9 @@ extension PlayerView {
             UIDevice.current.endGeneratingDeviceOrientationNotifications()
             // Skip suspend when minimizing to mini-player — playback should continue.
             guard playerState.presentation != .miniPlayer else { return }
+            // play(video:) while full screen re-presents the cover for the new video, so this
+            // outgoing page disappears; suspending would cancel the new video's load (QA-037).
+            guard playerState.presentation != .fullScreen || playerState.currentVideo?.id == video.id else { return }
             vm.suspend()
         }
         .onChange(of: scenePhase) { _, phase in

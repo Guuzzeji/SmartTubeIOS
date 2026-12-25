@@ -253,7 +253,10 @@ extension PlaybackViewModel {
         guard !settings.backgroundPlaybackEnabled else { return }
         guard isPlaying else { return }
         player.pause()
-        // isPlaying is synced to false by the rate KVO observer.
+        // Set here, as suspend()/stop() do: left true, the rate observer took the pause
+        // for a stall and its recovery restarted playback in the background (QA-039).
+        isPlaying = false
+        updateNowPlayingPlayback()
         playerLog.notice("[handleBackground] background playback disabled — paused")
     }
 
@@ -1064,6 +1067,9 @@ extension PlaybackViewModel {
                 )
             }
         } catch {
+            // Cancelled by load()/retryLoad()/suspend()/stop(), which own isLoading and error.
+            // URLSession throws URLError.cancelled (-999) here, not CancellationError (QA-037).
+            if Task.isCancelled { return }
             isLoading = false
             // Ignore CancellationError — it is expected when stop() or a new load()
             // cancels an in-flight loadTask. Surfacing it would show a spurious error

@@ -165,11 +165,14 @@ struct AppEntry: App {
                         consumePendingRSSFeedURL()
                         consumePendingWatchLaterID()
                         consumePendingQueueVideoID()
-                        if playerStateStore.presentation == .miniPlayer {
+                        // Full screen too: the cover's UIKit-hosted PlayerView never sees
+                        // scenePhase changes, so Background play off had no effect (QA-039).
+                        if playerStateStore.presentation != .hidden {
                             playerStateStore.vm.handleForeground()
                         }
                     } else if phase == .background {
-                        if playerStateStore.presentation == .miniPlayer {
+                        // PiP keeps playing in the background regardless of the setting.
+                        if playerStateStore.presentation != .hidden, !playerStateStore.isPiPActive {
                             playerStateStore.vm.handleBackground()
                         }
                     }

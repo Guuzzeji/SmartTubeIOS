@@ -115,7 +115,7 @@ public final class PlayerStateStore {
     /// survives minimizing: PiP also starts automatically from the mini player.
     private(set) var pipController: AVPictureInPictureController?
     private var pipDelegate: PiPDelegate?
-    private(set) var isPiPActive = false
+    public private(set) var isPiPActive = false
 
     /// Creates the PiP controller once the player has a playing item (it stays inert
     /// if created before). Idempotent.
