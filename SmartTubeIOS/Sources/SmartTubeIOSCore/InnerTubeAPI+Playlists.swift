@@ -17,6 +17,9 @@ extension InnerTubeAPI {
     // MARK: - Public endpoints
 
     public func fetchUserPlaylists() async throws -> [PlaylistInfo] {
+        // FElibrary carries no Watch Later playlist (see below); its first video gives the
+        // row a thumbnail (QA-056). No count: that page drops Shorts and members-only videos.
+        async let watchLater = try? fetchPlaylistVideos(playlistId: "WL")
         var body = makeBody(client: tvClientContext)
         body["browseId"] = "FElibrary"
         let data = try await postTV(endpoint: "browse", body: body)
@@ -31,7 +34,12 @@ extension InnerTubeAPI {
         // explicitly — it is always available for authenticated users and always uses
         // the fixed browse ID VLWL (handled correctly by fetchPlaylistVideos).
         if !playlists.contains(where: { $0.id == "WL" }) {
-            playlists.insert(PlaylistInfo(id: "WL", title: "Watch Later"), at: 0)
+            let first = await watchLater?.videos.first
+            playlists.insert(
+                PlaylistInfo(
+                    id: "WL", title: "Watch Later", thumbnailURL: first.flatMap { $0.thumbnailURL ?? $0.mqThumbnailURL }
+                ),
+                at: 0)
         }
         return playlists
     }
@@ -119,7 +127,22 @@ extension InnerTubeAPI {
                 ?? (tile["thumbnails"] as? [[String: Any]])?.first.flatMap { $0["thumbnails"] as? [[String: Any]] }
             let thumbURL = thumbSources?.last.flatMap { $0["url"] as? String }.flatMap { URL(string: $0) }
 
-            return PlaylistInfo(id: id, title: title, videoCount: nil, thumbnailURL: thumbURL)
+            // Video count (QA-056): a metadata line or a thumbnail overlay reading "12 videos".
+            let lineTexts = (metadata?["lines"] as? [[String: Any]] ?? []).flatMap {
+                ($0["lineRenderer"] as? [String: Any])?["items"] as? [[String: Any]] ?? []
+            }.compactMap { ($0["lineItemRenderer"] as? [String: Any])?["text"] as? [String: Any] }
+            let overlayTexts =
+                (((tile["header"] as? [String: Any])?["tileHeaderRenderer"] as? [String: Any])?[
+                    "thumbnailOverlays"] as? [[String: Any]] ?? []).flatMap { $0.values }
+                .compactMap { ($0 as? [String: Any])?["text"] as? [String: Any] }
+            let texts = (lineTexts + overlayTexts).compactMap { extractText($0) }
+            let count = texts.first { $0.localizedCaseInsensitiveContains("video") }.flatMap { extractNumber($0) }
+            if count == nil {
+                tubeLog.notice(
+                    "playlist tile id=\(id, privacy: .public) no count in texts=\(texts, privacy: .public)")
+            }
+
+            return PlaylistInfo(id: id, title: title, videoCount: count, thumbnailURL: thumbURL)
         }
 
         // Extracts a PlaylistInfo from a specialCollectionRenderer (used by TVHTML5

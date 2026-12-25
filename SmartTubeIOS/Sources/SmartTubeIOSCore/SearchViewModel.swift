@@ -130,7 +130,8 @@ public final class SearchViewModel {
 
     private func performSearch(query: String, continuationToken: String? = nil, filter: SearchFilter = .default) async {
         isLoading = true
-        defer { isLoading = false }
+        // A cancelled fetch was replaced; the newer one owns isLoading (QA-063, QA-065).
+        defer { if !Task.isCancelled { isLoading = false } }
         do {
             let group = try await retryWithBackoff(label: "SearchVM") {
                 try await api.search(query: query, continuationToken: continuationToken, filter: filter)

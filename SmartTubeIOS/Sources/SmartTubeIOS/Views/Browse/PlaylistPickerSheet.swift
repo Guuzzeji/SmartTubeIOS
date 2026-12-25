@@ -3,9 +3,8 @@ import SwiftUI
 
 // MARK: - PlaylistPickerSheet (#8 — move/copy videos between playlists)
 //
-// Presented from VideoCardView's "Copy to Playlist" / "Move to Playlist" context menu
-// actions. Lists the user's playlists (fetched live — there's no local cache of them),
-// lets them pick a destination, and performs the add (copy) or add+remove (move).
+// Presented from a video card's "Add to playlist" action and the watch page's Save chip.
+// Lists the user's playlists (fetched live — there's no local cache of them), lets them pick a destination, and performs the add (copy) or add+remove (move).
 
 struct PlaylistPickerSheet: View {
     enum Mode: Identifiable {
@@ -65,7 +64,7 @@ struct PlaylistPickerSheet: View {
             }
             .navigationTitle(
                 mode == .copy
-                    ? String(localized: "Copy to Playlist", bundle: .module)
+                    ? String(localized: "Save to playlist", bundle: .module)
                     : String(localized: "Move to Playlist", bundle: .module)
             )
             .navigationBarTitleDisplayMode(.inline)
@@ -83,9 +82,8 @@ struct PlaylistPickerSheet: View {
     private func load() async {
         do {
             var fetched = try await api.fetchUserPlaylists()
-            if let sourcePlaylistId {
-                fetched.removeAll { $0.id == sourcePlaylistId }
-            }
+            // Liked videos ("LL") is filled by liking, not by saving (QA-057).
+            fetched.removeAll { $0.id == sourcePlaylistId || $0.id == "LL" }
             playlists = fetched
         } catch {
             loadErrorMessage = error.localizedDescription
@@ -97,8 +95,13 @@ struct PlaylistPickerSheet: View {
         isSubmitting = true
         Task {
             do {
-                try await api.addToPlaylist(playlistId: playlist.id, videoId: video.id)
-                if playlist.id == "WL" { WatchLaterMembershipStore.shared.markSaved(video, setVideoId: nil) }
+                if playlist.id == "WL" {
+                    // Same request, but it returns the entry token so the save can be undone (QA-022).
+                    let setVideoId = try await api.addToWatchLater(videoId: video.id)
+                    WatchLaterMembershipStore.shared.markSaved(video, setVideoId: setVideoId)
+                } else {
+                    try await api.addToPlaylist(playlistId: playlist.id, videoId: video.id)
+                }
                 if mode == .move, let sourcePlaylistId, let setVideoId = video.setVideoId {
                     try await api.removeFromPlaylist(playlistId: sourcePlaylistId, setVideoId: setVideoId)
                     if sourcePlaylistId == "WL" { WatchLaterMembershipStore.shared.markRemoved(video.id) }

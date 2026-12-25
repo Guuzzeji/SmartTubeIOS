@@ -41,6 +41,8 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     /// Thrown only by `fetchChannelVideos`, so a test can fail the Videos tab while Home succeeds.
     var channelVideosError: Error?
     var searchResult: VideoGroup = VideoGroup(title: "Search", videos: [])
+    /// Awaited inside `search` before it returns, so a test can hold a request in flight.
+    var searchGate: (@MainActor () async -> Void)?
     var suggestionsResult: [String] = []
     var playlistVideosResult: VideoGroup = VideoGroup(title: "Playlist", videos: [])
     var errorToThrow: Error? = nil
@@ -147,6 +149,7 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
 
     func search(query: String, continuationToken: String?, filter: SearchFilter) async throws -> VideoGroup {
         calls.append(Call(method: "search", args: [query, continuationToken ?? "nil"]))
+        await searchGate?()
         if let e = errorToThrow { throw e }
         return searchResult
     }
@@ -607,6 +610,27 @@ struct SearchViewModelTests {
         vm.search()
         await waitForTasks()
 
+        #expect(!vm.isLoading)
+    }
+
+    @Test("A replaced search finishing late leaves the newer one loading (QA-065)")
+    func replacedSearchKeepsLoading() async {
+        let mock = MockInnerTubeAPI()
+        var held: [CheckedContinuation<Void, Never>] = []
+        mock.searchGate = { await withCheckedContinuation { held.append($0) } }
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "first"
+        vm.search()
+        await waitForTasks(until: { held.count == 1 })
+        vm.search()
+        await waitForTasks(until: { held.count == 2 })
+
+        held[0].resume()
+        await waitForTasks()
+        #expect(vm.isLoading)
+
+        held[1].resume()
+        await waitForTasks(until: { !vm.isLoading })
         #expect(!vm.isLoading)
     }
 

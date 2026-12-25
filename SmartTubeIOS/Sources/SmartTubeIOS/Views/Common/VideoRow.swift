@@ -101,7 +101,7 @@ struct VideoRow: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(video.channelId?.isEmpty ?? true)
-                        .accessibilityHidden(true)
+                        .accessibilityLabel(video.channelTitle)
                     }
                     Button(action: play) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -251,10 +251,14 @@ struct VideoRowLabel: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .accessibilityIdentifier("video.card.title")
-                Text(video.metadataLine())
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                // No empty line when there is nothing to say (playlist rows without a count, QA-056).
+                let metadata = video.metadataLine()
+                if !metadata.isEmpty {
+                    Text(metadata)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -279,7 +283,7 @@ struct VideoRowLabel: View {
 
 // MARK: - VideoThumbnail
 
-/// 16:9 thumbnail with the duration (or Live) badge and the watched-progress bar.
+/// 16:9 thumbnail with the duration (or Live / Upcoming) badge and the watched-progress bar.
 /// Fills the width it is given.
 struct VideoThumbnail: View {
     /// Card thumbnails: inset 16 pt from the screen edge with this radius, like App Store cards.
@@ -321,7 +325,7 @@ struct VideoThumbnail: View {
     }
 
     @ViewBuilder private var badge: some View {
-        let text = video.isLive ? "Live" : video.formattedDuration
+        let text = video.isLive ? "Live" : video.isUpcoming ? "Upcoming" : video.formattedDuration
         if !text.isEmpty {
             Text(text)
                 .font(.caption2.weight(.semibold))

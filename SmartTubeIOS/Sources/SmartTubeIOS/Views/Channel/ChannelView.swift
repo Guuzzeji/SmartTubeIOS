@@ -180,7 +180,7 @@ public struct ChannelView: View {
         }
         .tint(.primary)
         .accessibilityLabel("More")
-        .accessibilityIdentifier("channel.sponsorBlockButton")
+        .accessibilityIdentifier(AccessibilityID.Channel.sponsorBlockButton)
     }
 
     // MARK: - Header
@@ -205,7 +205,7 @@ public struct ChannelView: View {
                     Text(channel.title)
                         .font(.title.weight(.bold))
                         .lineLimit(2)
-                        .accessibilityIdentifier("channel.title")
+                        .accessibilityIdentifier(AccessibilityID.Channel.title)
                     let details = [channel.handle, channel.subscriberCount, channel.videoCount].compactMap { $0 }
                     if !details.isEmpty {
                         Text(details.joined(separator: " · "))
@@ -238,7 +238,9 @@ public struct ChannelView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         }
-        .accessibilityIdentifier("channel.header")
+        // A container element: otherwise the header's id overrides every control's own (QA-032).
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AccessibilityID.Channel.header)
     }
 
     /// Full-bleed hero from the very top of the screen, behind the status and navigation
@@ -492,7 +494,7 @@ struct SubscribeButton: View {
                     .buttonStyle(.plain)
                 }
             }
-            .accessibilityIdentifier("channel.followButton")
+            .accessibilityIdentifier(AccessibilityID.Channel.followButton)
         }
         .disabled(isLoading || isBusy)
         .sensoryFeedback(trigger: taps) { _, _ in isSubscribed ? .success : .impact(weight: .light) }

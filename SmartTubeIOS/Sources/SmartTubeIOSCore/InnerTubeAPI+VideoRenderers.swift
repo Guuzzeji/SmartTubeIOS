@@ -670,7 +670,8 @@ extension InnerTubeAPI {
             thumbnails?.contains {
                 let w = ($0["width"] as? Int) ?? 0
                 let h = ($0["height"] as? Int) ?? 0
-                return h > w && w > 0
+                // Also portrait when a 16:9 crop's sqp names a portrait source (QA-028, QA-062).
+                return (h > w && w > 0) || thumbnailSourceIsPortrait($0["url"] as? String)
             } ?? false
 
         let ustreamerConfig = watchEndpoint?["ustreamerConfig"] as? String
@@ -786,6 +787,8 @@ extension InnerTubeAPI {
             viewCount: {
                 // BUG-011 fix: extract viewCount from tileMetadata lines instead of hardcoding nil.
                 // The second line (index 1) typically contains "N views" or compact "1.2K views".
+                // Upcoming tiles have no views; the only digits are the scheduled date (QA-058).
+                guard !isUpcoming else { return nil }
                 guard let lines = tileMetadata?["lines"] as? [[String: Any]] else { return nil }
                 for line in lines.dropFirst() {
                     guard let items = (line["lineRenderer"] as? [String: Any])?["items"] as? [[String: Any]] else {
@@ -914,20 +917,15 @@ extension InnerTubeAPI {
             .compactMap { ($0["thumbnailBadgeViewModel"] as? [String: Any])?["text"] as? String }
             .lazy.compactMap { self.parseDuration($0) }.first
 
-        // isShort: only one signal currently (reelWatchEndpoint) — unlike parseVideoRenderer's
-        // four signals. GitHub #41 ("Hide Shorts" still leaking through in Home/Subscriptions,
-        // confirmed on 4.7) is suspected to be Shorts arriving here via a regular watchEndpoint
-        // instead of reelWatchEndpoint, the same gap task #201/BUG-014 fixed for
-        // parseVideoRenderer — but parseVideoRenderer's extra signals (overlay style,
-        // ustreamerConfig, vertical thumbnail) all need a duration guard to avoid
-        // misclassifying landscape videos with portrait thumbnails (task #201), and
-        // lockupViewModel never exposes a parsed duration. Rather than ship an unguarded
-        // (and therefore riskier) heuristic without a live sample to verify against, log
-        // the cases that fall through so the next real occurrence gives a concrete renderer
-        // shape to fix precisely.
-        let isShort = reelEndpoint != nil
+        // isShort: reelWatchEndpoint, or a pillarboxed Short whose 16:9 crop names a portrait
+        // source in sqp (QA-028, QA-062), with parseVideoRenderer's duration guard. Plain
+        // portrait thumbnail dimensions are only logged below (GitHub #41 diagnostic).
+        let hasPortraitSource = thumbnails?.contains { thumbnailSourceIsPortrait($0["url"] as? String) } ?? false
+        let isShort = reelEndpoint != nil || (hasPortraitSource && (duration.map { $0 <= 180 } ?? true))
         if isShort {
-            tubeLog.debug("lockupViewModel isShort=true id=\(videoId, privacy: .public) signal=reelWatchEndpoint")
+            tubeLog.debug(
+                "lockupViewModel isShort=true id=\(videoId, privacy: .public) reelEp=\(reelEndpoint != nil, privacy: .public)"
+            )
         } else {
             // Only log the suspicious case (portrait thumbnail but not flagged as a
             // Short) rather than every regular video — keeps this from flooding the
@@ -1021,10 +1019,15 @@ extension InnerTubeAPI {
             (r["viewCountText"] as? [String: Any]).flatMap { extractText($0) }
             // BUG-014 fix: fall back to shortViewCountText when viewCountText is absent (some locales/auth configs).
             ?? (r["shortViewCountText"] as? [String: Any]).flatMap { extractText($0) }
+        // Scheduled streams/premieres: startTime is epoch seconds; the count text is "N waiting" (QA-058).
+        let upcomingStart = ((r["upcomingEventData"] as? [String: Any])?["startTime"] as? String)
+            .flatMap(TimeInterval.init).map { Date(timeIntervalSince1970: $0) }
         let viewCount =
-            viewCountText.flatMap { extractNumber($0) }
-            // Further fallback: direct integer field (rare, but present in some compact API responses).
-            ?? r["viewCount"] as? Int
+            upcomingStart != nil
+            ? nil
+            : viewCountText.flatMap { extractNumber($0) }
+                // Further fallback: direct integer field (rare, but present in some compact API responses).
+                ?? r["viewCount"] as? Int
 
         let isLive =
             (r["badges"] as? [[String: Any]])?.contains {
@@ -1119,7 +1122,7 @@ extension InnerTubeAPI {
         }()
 
         let publishedTimeText: String? = (r["publishedTimeText"] as? [String: Any]).flatMap { extractText($0) }
-        let publishedAt: Date? = publishedTimeText.flatMap { parseRelativeDate($0) }
+        let publishedAt: Date? = upcomingStart ?? publishedTimeText.flatMap { parseRelativeDate($0) }
         let _ptv = publishedTimeText ?? "nil"
         tubeLog.notice("videoRenderer id=\(videoId, privacy: .public) publishedTimeText='\(_ptv, privacy: .public)'")
 
@@ -1134,6 +1137,7 @@ extension InnerTubeAPI {
             publishedAt: publishedAt,
             publishedTimeText: publishedTimeText,
             isLive: isLive,
+            isUpcoming: upcomingStart != nil,
             isShort: isShort,
             watchProgress: watchProgress,
             badges: badges,

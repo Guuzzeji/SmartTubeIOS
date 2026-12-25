@@ -353,7 +353,8 @@ public final class BrowseViewModel {
     private func fetchSection(_ section: BrowseSection) async {
         isLoading = true
         error = nil
-        defer { isLoading = false }
+        // A cancelled fetch was replaced; the newer one owns isLoading (QA-063, QA-065).
+        defer { if !Task.isCancelled { isLoading = false } }
         browseLog.notice("Fetching section: \(section.title) (\(String(describing: section.type)))")
         do {
             try await withThrowingTaskGroup(of: Void.self) { group in

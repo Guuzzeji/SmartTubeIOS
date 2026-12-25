@@ -55,6 +55,7 @@ public struct PlaylistView: View {
 
     private var content: some View {
         List {
+            header
             ForEach(vm.videos) { video in
                 VideoRow(video: video, currentPlaylistId: playlistId) {
                     Task { @MainActor in
@@ -80,6 +81,24 @@ public struct PlaylistView: View {
         .listStyle(.plain)
         .accessibilityIdentifier("playlistView.feed")
         .refreshable { vm.load(playlistId: playlistId, refresh: true) }
+    }
+
+    /// Title in full (the inline bar truncates it) and, once every page is in, the count (QA-036).
+    /// ponytail: no owner line; the playlist response's header isn't parsed yet.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(playlistTitle)
+                .font(.title2.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            if !vm.hasMorePages {
+                Text(vm.videos.count == 1 ? "1 video" : "\(vm.videos.count) videos")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        .accessibilityIdentifier(AccessibilityID.Playlist.header)
     }
 
     @ViewBuilder private var emptyState: some View {

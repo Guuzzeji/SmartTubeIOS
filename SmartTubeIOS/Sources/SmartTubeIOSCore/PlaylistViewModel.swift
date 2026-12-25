@@ -44,6 +44,8 @@ public final class PlaylistViewModel {
 
     private var playlistId: String = ""
     private var nextPageToken: String?
+    /// More pages remain, so `videos.count` is not the playlist's size yet.
+    public var hasMorePages: Bool { nextPageToken != nil }
     private var fetchTask: Task<Void, Never>?
     private let api: any InnerTubeAPIProtocol
     private let queueLoader: any QueuedPlaylistLoader

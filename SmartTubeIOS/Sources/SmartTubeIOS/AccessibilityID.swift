@@ -63,6 +63,17 @@ enum AccessibilityID {
         static let commentsSheet = "watch.commentsSheet"
     }
 
+    enum Channel {
+        static let header = "channel.header"
+        static let title = "channel.title"
+        static let followButton = "channel.followButton"
+        static let sponsorBlockButton = "channel.sponsorBlockButton"
+    }
+
+    enum Playlist {
+        static let header = "playlist.header"
+    }
+
     enum Player {
         static let captionsMenu = "player.captionsMenu"
         static let liveButton = "player.liveButton"
@@ -70,6 +81,7 @@ enum AccessibilityID {
         static let errorBanner = "player.errorBanner"
         static let ipBlockBanner = "player.ipBlockBanner"
         static let retryButton = "player.retryButton"
+        static let toast = "player.toast"
     }
 
     enum Settings {

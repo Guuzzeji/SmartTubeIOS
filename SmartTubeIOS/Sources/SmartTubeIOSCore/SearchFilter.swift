@@ -16,6 +16,9 @@ import Foundation
 //   field 1 (uploadDate): varint — UploadDate raw value (0 = omit)
 //   field 2 (type):       varint — VideoType raw value  (0 = omit)
 //   field 3 (duration):   varint — Duration raw value   (0 = omit)
+//
+// YouTube no longer offers "Last hour" itself; it still honours 1, but back-fills thin
+// results with older videos (QA-064).
 
 public struct SearchFilter: Sendable, Equatable {
 
@@ -75,11 +78,13 @@ public struct SearchFilter: Sendable, Equatable {
         }
     }
 
+    // YouTube's duration filter: 1 under 4 min, 3 = 4 – 20 min, 2 over 20 min (its newer
+    // chips send 4/5/2 for under 3 / 3 – 20 / over 20). medium and long were swapped (QA-064).
     public enum Duration: Int, CaseIterable, Sendable {
         case any = 0  // default — no param emitted
         case short = 1  // < 4 min
-        case medium = 2  // 4 – 20 min
-        case long = 3  // > 20 min
+        case medium = 3  // 4 – 20 min
+        case long = 2  // > 20 min
 
         public var label: String {
             switch self {
