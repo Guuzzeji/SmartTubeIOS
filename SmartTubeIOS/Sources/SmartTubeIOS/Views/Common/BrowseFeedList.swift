@@ -13,6 +13,9 @@ struct BrowseFeedList: View {
     var empty = FeedEmptyState.Content(title: "No videos yet", text: "", symbol: AppSymbol.playRectangle)
     /// Adds a Search button to the empty state (Subscriptions).
     var showsSearchShortcut = false
+    /// Rows' toasts, shown here: a card's own toast sat over the card (QA-077) and a removed
+    /// Watch later row took its toast with it (QA-098).
+    @State private var toast: String?
 
     var body: some View {
         let videos = vm.videoGroups.flattenedUniqueVideos
@@ -57,6 +60,8 @@ struct BrowseFeedList: View {
         // The first page dissolves in over the skeleton.
         .animation(AppMotion.reveal, value: videos.isEmpty)
         .refreshable { vm.loadContent(refresh: true, keepContent: true, source: "pullToRefresh") }
+        .environment(\.hostToast, $toast)
+        .toast(message: $toast)
     }
 
     @ViewBuilder private func item(_ video: Video) -> some View {

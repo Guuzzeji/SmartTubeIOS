@@ -10,6 +10,7 @@ public struct SettingsView: View {
     @Environment(AuthService.self) private var auth
     @Environment(SettingsStore.self) private var store
     @State private var showSignIn = false
+    @State private var confirmClearHistory = false
     private let history = LocalWatchHistoryStore.shared
 
     public init() {}
@@ -91,13 +92,26 @@ public struct SettingsView: View {
                     get: { store.settings.historyState == .enabled },
                     set: { store.settings.historyState = $0 ? .enabled : .disabled }
                 ))
-            Button("Clear watch history", role: .destructive) { history.clear() }
-                .disabled(history.entries.isEmpty)
-                .accessibilityIdentifier("settings.clearLocalHistoryButton")
+            // Signed in, Account > History also lists YouTube's history, which this leaves (QA-079).
+            Button(auth.isSignedIn ? "Clear history on this iPhone" : "Clear watch history", role: .destructive) {
+                confirmClearHistory = true
+            }
+            .disabled(history.entries.isEmpty)
+            .accessibilityIdentifier("settings.clearLocalHistoryButton")
+            .confirmationDialog(
+                "Clear the watch history on this iPhone?", isPresented: $confirmClearHistory, titleVisibility: .visible
+            ) {
+                Button("Clear watch history", role: .destructive) { history.clear() }
+            } message: {
+                if auth.isSignedIn { Text("Your YouTube watch history stays in your account.") }
+            }
         } header: {
             Text("History")
         } footer: {
-            Text("History is kept on this iPhone. YouTube may not record watches to your account.")
+            Text(
+                auth.isSignedIn
+                    ? "History is kept on this iPhone. Account > History also shows your YouTube history, which clearing here leaves in place. YouTube may not record watches to your account."
+                    : "History is kept on this iPhone. YouTube may not record watches to your account.")
         }
     }
 
@@ -221,7 +235,8 @@ struct SponsorBlockExcludedChannelsView: View {
         .toolbar(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            EditButton()
+            // Nothing to edit in an empty list (QA-080).
+            if !sortedChannels.isEmpty { EditButton() }
         }
     }
 }

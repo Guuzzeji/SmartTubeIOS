@@ -134,7 +134,7 @@ extension InnerTubeAPI {
             }
         }
         let data = try await post(endpoint: "search", body: body)
-        return try parseVideoGroup(from: data, title: "Search: \(query)")
+        return try parseVideoGroup(from: data, title: "Search: \(query)", collections: true)
     }
 
     public func fetchSearchSuggestions(query: String) async throws -> [String] {

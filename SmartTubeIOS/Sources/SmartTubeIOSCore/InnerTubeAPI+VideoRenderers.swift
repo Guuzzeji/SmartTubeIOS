@@ -209,7 +209,9 @@ extension InnerTubeAPI {
 
     // MARK: - Flat video group parser
 
-    func parseVideoGroup(from json: [String: Any], title: String?) throws -> VideoGroup {
+    /// `collections`: search results also keep channels and playlists, as placeholders that
+    /// open a page (see `searchCollection`); elsewhere a playlist lockup plays its first video.
+    func parseVideoGroup(from json: [String: Any], title: String?, collections: Bool = false) throws -> VideoGroup {
         var videos: [Video] = []
         var nextPageToken: String? = nil
         // Tracks the approximate watched/published date from section group headers.
@@ -361,6 +363,11 @@ extension InnerTubeAPI {
                     return
                 }
 
+                if collections, let v = searchCollection(dict) {
+                    videos.append(v)
+                    rendererHits["collection", default: 0] += 1
+                    return
+                }
                 if let renderer = dict["tileRenderer"] as? [String: Any] {
                     // TVHTML5 client (subs, history, home) — Android ItemWrapper.tileRenderer
                     if var v = parseTileRenderer(renderer) {
@@ -595,6 +602,12 @@ extension InnerTubeAPI {
         // title: metadata.tileMetadataRenderer.title — Android: TileItem.getTitle()
         let tileMetadata = (tile["metadata"] as? [String: Any])?["tileMetadataRenderer"] as? [String: Any]
         let title = (tileMetadata?["title"] as? [String: Any]).flatMap { extractText($0) } ?? ""
+        // A deleted or private video in a playlist comes as a tile with no title, only
+        // "No views" (QA-078). YouTube hides these; so does the app.
+        guard !title.isEmpty else {
+            tubeLog.notice("parseTileRenderer: dropping untitled (unavailable) tile id=\(videoId, privacy: .public)")
+            return nil
+        }
 
         // channelTitle: first line of tileMetadataRenderer.lines[0].lineRenderer.items[0].lineItemRenderer.text
         // Android TileItem.getUserName() = null, but we attempt best-effort extraction from lines
@@ -616,6 +629,19 @@ extension InnerTubeAPI {
         let channelId: String? = {
             if let id = watchEndpoint?["channelId"] as? String { return id }
             if let id = (onSelectCommand?["browseEndpoint"] as? [String: Any])?["browseId"] as? String { return id }
+            // Home tiles: the channel-name line's run links the channel (QA-075).
+            if let runs =
+                (((tileMetadata?["lines"] as? [[String: Any]])?.first?["lineRenderer"] as? [String: Any])?[
+                    "items"] as? [[String: Any]])?.first.flatMap({
+                    (($0["lineItemRenderer"] as? [String: Any])?["text"] as? [String: Any])?["runs"] as? [[String: Any]]
+                }),
+                let id = runs.lazy.compactMap({
+                    (($0["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"]
+                        as? String
+                }).first(where: { $0.hasPrefix("UC") && $0.count > 2 })
+            {
+                return id
+            }
             guard let showMenu = (tile["onLongPressCommand"] as? [String: Any])?["showMenuCommand"] as? [String: Any],
                 let subtitleText = (showMenu["subtitle"] as? [String: Any])?["simpleText"] as? String,
                 let atIndex = subtitleText.firstIndex(of: "@")
@@ -832,6 +858,31 @@ extension InnerTubeAPI {
             }
         }
         return nil
+    }
+
+    // MARK: – Search channels and playlists (QA-073)
+
+    /// A channel (`channelId == id`) or playlist / course (`playlistId == id`, the shape of
+    /// BrowseViewModel's Playlists placeholders) from a search result; nil for anything else.
+    func searchCollection(_ dict: [String: Any]) -> Video? {
+        if let r = dict["channelRenderer"] as? [String: Any], let id = r["channelId"] as? String {
+            let thumb = ((r["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]])?.last?["url"] as? String
+            // Current results put "994K subscribers" in videoCountText and the @handle in
+            // subscriberCountText; older ones the count in subscriberCountText.
+            let subtitle = [r["videoCountText"], r["subscriberCountText"]]
+                .compactMap { ($0 as? [String: Any]).flatMap { extractText($0) } }
+            return Video(
+                id: id, title: (r["title"] as? [String: Any]).flatMap { extractText($0) } ?? "",
+                channelTitle: subtitle.first { $0.contains("subscriber") } ?? subtitle.first ?? "", channelId: id,
+                thumbnailURL: thumb.flatMap { URL(string: $0.hasPrefix("//") ? "https:\($0)" : $0) })
+        }
+        // Mixes (RD…) have no playlist page; they keep playing their first video.
+        guard dict["lockupViewModel"] != nil, let pl = parsePlaylistLockups(from: dict).first,
+            !pl.id.hasPrefix("RD")
+        else { return nil }
+        return Video(
+            id: pl.id, title: pl.title, channelTitle: pl.videoCount.map(Video.countText) ?? "",
+            thumbnailURL: pl.thumbnailURL, playlistId: pl.id)
     }
 
     // MARK: – WEB lockupViewModel parser (Android LockupItem methodology)

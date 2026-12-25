@@ -96,6 +96,11 @@ extension InnerTubeAPI {
     /// The account's state for the video's own channel: the channel comes from the
     /// `videoOwnerRenderer`, which only the watched video has (related tiles do not).
     nonisolated func parseOwnerIsSubscribed(from json: [String: Any]) -> Bool? {
+        parseOwnerChannelId(from: json).flatMap { parseIsSubscribed(from: json, channelId: $0) }
+    }
+
+    /// The watched video's channel, from its `videoOwnerRenderer`.
+    nonisolated func parseOwnerChannelId(from json: [String: Any]) -> String? {
         var ownerId: String?
         func walk(_ obj: Any, depth: Int = 0) {
             guard ownerId == nil, depth < 50 else { return }
@@ -112,7 +117,7 @@ extension InnerTubeAPI {
             }
         }
         walk(json)
-        return ownerId.flatMap { parseIsSubscribed(from: json, channelId: $0) }
+        return ownerId
     }
 
     /// Adds a video to the authenticated user's Watch Later playlist (id "WL").
@@ -272,7 +277,7 @@ extension InnerTubeAPI {
             )
             return NextInfo(
                 relatedVideos: videos, likeStatus: status, chapters: chapters,
-                isSubscribed: parseOwnerIsSubscribed(from: tvData))
+                isSubscribed: parseOwnerIsSubscribed(from: tvData), channelId: parseOwnerChannelId(from: webData))
         } else {
             let data = try await post(endpoint: "next", body: tvBody)
             let videos = parseRelatedVideos(from: data)
@@ -280,7 +285,9 @@ extension InnerTubeAPI {
             tubeLog.notice(
                 "fetchNextInfo (anon) → related=\(videos.count, privacy: .public) chapters=\(chapters.count, privacy: .public)"
             )
-            return NextInfo(relatedVideos: videos, likeStatus: .none, chapters: chapters)
+            return NextInfo(
+                relatedVideos: videos, likeStatus: .none, chapters: chapters, channelId: parseOwnerChannelId(from: data)
+            )
         }
     }
 

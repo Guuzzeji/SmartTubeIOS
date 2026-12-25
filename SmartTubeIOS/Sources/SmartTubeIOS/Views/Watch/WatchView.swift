@@ -314,6 +314,8 @@ private struct WatchInfoView: View {
                             iconChip(vm.selectedCaption == nil ? AppSymbol.captions : AppSymbol.captionsOn)
                         }
                         .accessibilityLabel("Captions")
+                        .accessibilityValue(vm.selectedCaption?.name ?? "Off")
+                        .accessibilityAddTraits(vm.selectedCaption == nil ? [] : .isSelected)
                         .accessibilityIdentifier(AccessibilityID.Player.captionsMenu)
                     }
                     Menu {

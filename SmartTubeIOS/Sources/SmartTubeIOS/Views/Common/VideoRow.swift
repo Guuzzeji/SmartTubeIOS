@@ -24,6 +24,9 @@ extension Notification.Name {
 
 struct VideoRow: View {
     enum Style { case row, card }
+    /// The widest portrait iPhone (Pro Max), so portrait never changes; in landscape a
+    /// card this wide still fits above the tab bar once the large title scrolls away.
+    static let maxCardWidth: CGFloat = 440
 
     let video: Video
     var style: Style = .row
@@ -106,7 +109,7 @@ struct VideoRow: View {
                             AvatarImage(url: video.channelAvatarURL, name: video.channelTitle, size: 36)
                         }
                         .buttonStyle(.plain)
-                        .disabled(video.channelId?.isEmpty ?? true)
+                        .disabled(!hasChannel)
                         .accessibilityLabel(video.channelTitle)
                     }
                     Button(action: play) {
@@ -141,6 +144,9 @@ struct VideoRow: View {
                 }
             }
             .padding(.horizontal, 16)
+            // Landscape: a full-width 16:9 card is taller than the screen (QA-082).
+            .frame(maxWidth: Self.maxCardWidth)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -148,11 +154,29 @@ struct VideoRow: View {
         if let onTap { onTap() } else { playerRouter.open(video: video, api: api) }
     }
 
+    /// Signed-in Home tiles mostly name the channel without linking it (QA-075); the
+    /// video's /next response does (usually prefetched), so those resolve on tap.
+    private var hasChannel: Bool { !(video.channelId ?? "").isEmpty || !video.channelTitle.isEmpty }
+
     private func openChannel() {
-        guard let channelId = video.channelId, !channelId.isEmpty else { return }
-        NotificationCenter.default.post(
-            name: .openChannel, object: nil,
-            userInfo: ["channelId": channelId, "channelTitle": video.channelTitle])
+        Task {
+            var channelId = video.channelId ?? ""
+            if channelId.isEmpty {
+                let cached = await VideoPreloadCache.shared.consume(videoId: video.id).nextInfo?.channelId
+                if let cached {
+                    channelId = cached
+                } else {
+                    channelId = (try? await api.fetchNextInfo(videoId: video.id))?.channelId ?? ""
+                }
+            }
+            guard !channelId.isEmpty else {
+                alert = DownloadAlertItem(title: "Can't open channel", message: "Check your connection and try again")
+                return
+            }
+            NotificationCenter.default.post(
+                name: .openChannel, object: nil,
+                userInfo: ["channelId": channelId, "channelTitle": video.channelTitle])
+        }
     }
 
     // MARK: - Context menu
@@ -162,6 +186,7 @@ struct VideoRow: View {
         let isFavorite = favorites.contains(video.id)
         Button {
             favorites.toggle(video)
+            showToast(isFavorite ? "Removed from Favorites" : "Added to Favorites")
         } label: {
             Label(
                 isFavorite ? "Unfavorite" : "Favorite",
@@ -194,7 +219,7 @@ struct VideoRow: View {
                 Label("Share", systemImage: AppSymbol.share)
             }
         }
-        if let channelId = video.channelId, !channelId.isEmpty {
+        if hasChannel {
             Button(action: openChannel) {
                 Label("Go to channel", systemImage: AppSymbol.personRectangle)
             }

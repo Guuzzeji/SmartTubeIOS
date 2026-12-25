@@ -174,7 +174,6 @@ struct SearchFilterKnownParamsTests {
             (SearchFilter(type: .video), "EgIQAQ=="),
             (SearchFilter(type: .channel), "EgIQAg=="),
             (SearchFilter(type: .playlist), "EgIQAw=="),
-            (SearchFilter(type: .movie), "EgIQBA=="),
             (SearchFilter(duration: .short), "EgIYAQ=="),
             (SearchFilter(duration: .medium), "EgIYAw=="),
             (SearchFilter(duration: .long), "EgIYAg=="),

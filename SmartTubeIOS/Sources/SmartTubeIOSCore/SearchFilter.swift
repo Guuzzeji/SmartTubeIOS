@@ -58,12 +58,12 @@ public struct SearchFilter: Sendable, Equatable {
         }
     }
 
+    // No Movie (raw 4): its results are paid or DRM rentals the app cannot play (QA-073).
     public enum VideoType: Int, CaseIterable, Sendable {
         case any = 0  // default — no param emitted
         case video = 1
         case channel = 2
         case playlist = 3
-        case movie = 4
 
         public var label: String {
             switch self {
@@ -71,7 +71,6 @@ public struct SearchFilter: Sendable, Equatable {
             case .video: return "Video"
             case .channel: return "Channel"
             case .playlist: return "Playlist"
-            case .movie: return "Movie"
             }
         }
     }

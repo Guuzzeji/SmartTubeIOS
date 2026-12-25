@@ -13,6 +13,8 @@ public struct SearchView: View {
     @Environment(\.innerTubeAPI) private var api
     @Environment(SettingsStore.self) private var store
     @State private var showFilterSheet = false
+    /// Result rows' toasts (Favorite, Watch later), shown over the list, not the card.
+    @State private var toast: String?
     @FocusState private var isSearchFocused: Bool
     @Environment(PlayerRouter.self) private var playerRouter
 
@@ -304,20 +306,12 @@ public struct SearchView: View {
             .filter { !hideVideoPremieres || !$0.isUpcoming }
         return List {
             ForEach(displayResults) { video in
-                VideoRow(video: video, style: .card) {
-                    let captured = displayResults
-                    Task { @MainActor in
-                        await CurrentQueueStore.shared.replaceAll(with: captured)
-                        let startIdx = captured.firstIndex(where: { $0.id == video.id }) ?? 0
-                        let toPlay = await CurrentQueueStore.shared.videoAt(index: startIdx) ?? video
-                        playerRouter.open(video: toPlay, api: api)
+                result(video, in: displayResults)
+                    .onAppear {
+                        if video.id == displayResults.last?.id { vm.loadMore() }
                     }
-                }
-                .onAppear {
-                    if video.id == displayResults.last?.id { vm.loadMore() }
-                }
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 16, trailing: 0))
             }
             if vm.isLoading {
                 // A screen's worth before the first results, one card while paging.
@@ -339,6 +333,48 @@ public struct SearchView: View {
         .scrollEdgeEffectStyle(.hard, for: .top)
         .accessibilityIdentifier("search.results")
         .scrollDismissesKeyboard(.immediately)
+        .environment(\.hostToast, $toast)
+        .toast(message: $toast)
+    }
+
+    /// Channels and playlists (Type filter, QA-073) open their page; videos play with the
+    /// results as the queue.
+    @ViewBuilder private func result(_ video: Video, in results: [Video]) -> some View {
+        if video.channelId == video.id {
+            NavigationLink(value: ChannelDestination(channelId: video.id)) {
+                HStack(spacing: 12) {
+                    AvatarImage(url: video.thumbnailURL, name: video.title, size: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(video.title)
+                            .font(.callout.weight(.medium))
+                            .lineLimit(2)
+                        if !video.channelTitle.isEmpty {
+                            Text(video.channelTitle).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier(AccessibilityID.Search.channelRow)
+        } else if video.playlistId == video.id {
+            NavigationLink(value: PlaylistDestination(playlistId: video.id, title: video.title)) {
+                VideoRowLabel(video: video)
+            }
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier(AccessibilityID.Search.playlistRow)
+        } else {
+            VideoRow(video: video, style: .card) {
+                // Only videos go in the queue.
+                let captured = results.filter { $0.channelId != $0.id && $0.playlistId != $0.id }
+                Task { @MainActor in
+                    await CurrentQueueStore.shared.replaceAll(with: captured)
+                    let startIdx = captured.firstIndex(where: { $0.id == video.id }) ?? 0
+                    let toPlay = await CurrentQueueStore.shared.videoAt(index: startIdx) ?? video
+                    playerRouter.open(video: toPlay, api: api)
+                }
+            }
+        }
     }
 
 }

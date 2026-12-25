@@ -69,7 +69,10 @@ extension InnerTubeAPI {
             guard depth < 40 else { return }
             if let dict = obj as? [String: Any] {
                 if let lockup = dict["lockupViewModel"] as? [String: Any] {
-                    guard lockup["contentType"] as? String == "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                    // Courses are playlists too (search results are mostly courses, QA-073).
+                    guard
+                        ["LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_COURSE"]
+                            .contains(lockup["contentType"] as? String ?? ""),
                         let id = lockup["contentId"] as? String
                     else { return }
                     let title =

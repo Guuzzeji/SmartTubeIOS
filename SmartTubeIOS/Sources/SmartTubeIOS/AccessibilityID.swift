@@ -28,6 +28,8 @@ enum AccessibilityID {
     enum Search {
         static let field = "search.field"
         static let suggestionsList = "search.suggestionsList"
+        static let channelRow = "search.channelRow"
+        static let playlistRow = "search.playlistRow"
     }
 
     enum Account {
