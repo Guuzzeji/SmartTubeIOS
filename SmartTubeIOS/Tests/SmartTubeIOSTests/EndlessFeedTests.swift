@@ -56,17 +56,21 @@ struct EndlessFeedTests {
         #expect(searches(mock).filter { $0[1] == "nil" }.map(\.[0]) == queries)
     }
 
-    @Test func featuredRefetchesHomeThenFallsBackToSearch() async {
+    @Test func featuredPagesThroughRelatedVideosThenFallsBackToSearch() async {
         let mock = MockInnerTubeAPI()
         mock.homeRowsResult = [
-            VideoGroup(title: "Rec", videos: [Video(id: "home_000001", title: "", channelTitle: "")])
+            VideoGroup(
+                title: "Rec", videos: [Video(id: "home_000001", title: "", channelTitle: "")], nextPageToken: "h2")
         ]
+        mock.nextInfoResults = ["home_000001": [Video(id: "rel_0000001", title: "", channelTitle: "")]]
         mock.searchResult = VideoGroup(title: "S", videos: [Video(id: "search_0001", title: "", channelTitle: "")])
         let vm = await load(.home, mock)
+        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["home_000001", "rel_0000001"])
 
-        // The fresh home page repeats what is shown, so the feed moves on to "popular".
+        // Every seed's related list is already shown, so the loop is spent and the home
+        // continuation token is never used: the feed moves on to "popular".
         await scrollToEnd(vm)
-        #expect(mock.calls.filter { $0.method == "fetchHomeRows" }.count == 1)
+        #expect(mock.calls.filter { $0.method == "fetchHomeRows" }.isEmpty)
         #expect(searches(mock) == [["popular", "nil"]])
         #expect(vm.videoGroups.flattenedUniqueVideos.last?.id == "search_0001")
     }

@@ -26,6 +26,8 @@ public protocol InnerTubeAPIProtocol: AnyObject, Sendable {
     func fetchNews() async throws -> VideoGroup
     func fetchLive() async throws -> VideoGroup
     func fetchSports() async throws -> VideoGroup
+    /// `/next` for a video: related videos, like state, chapters.
+    func fetchNextInfo(videoId: String) async throws -> NextInfo
 
     // MARK: Library
     func fetchUserPlaylists() async throws -> [PlaylistInfo]

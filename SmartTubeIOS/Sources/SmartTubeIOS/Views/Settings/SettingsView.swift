@@ -78,6 +78,8 @@ public struct SettingsView: View {
             }
             Toggle("Background play", isOn: $store.settings.backgroundPlaybackEnabled)
             Toggle("Picture in Picture", isOn: $store.settings.pipEnabled)
+            Toggle("Hide watched videos in Featured", isOn: $store.settings.hideWatchedVideos)
+                .accessibilityIdentifier("settings.hideWatchedToggle")
         }
     }
 

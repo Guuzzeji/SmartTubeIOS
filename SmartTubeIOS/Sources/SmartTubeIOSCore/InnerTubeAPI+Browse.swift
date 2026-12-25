@@ -25,10 +25,11 @@ extension InnerTubeAPI {
 
     // MARK: - Home
 
-    /// Fetches the home feed.
-    /// When authenticated, uses TVHTML5 on youtubei.googleapis.com for a personalised feed.
-    /// When unauthenticated, uses the WEB client on www.youtube.com for the default feed.
-    public func fetchHome(continuationToken: String? = nil) async throws -> VideoGroup {
+    /// Posts the `FEwhat_to_watch` browse (or its continuation).
+    /// Signed in: TVHTML5 on youtubei.googleapis.com. The TV OAuth token is bound to that
+    /// client for browse: WEB, MWEB, ANDROID and iOS contexts all return 400 with it
+    /// (probed 2026-12-25), whatever the headers. Signed out: the WEB client on www.youtube.com.
+    private func postHomeBrowse(continuationToken: String?) async throws -> [String: Any] {
         let isAuth = authToken != nil
         var body = makeBody(
             client: isAuth ? tvClientContext : webClientContext,
@@ -37,10 +38,14 @@ extension InnerTubeAPI {
         if continuationToken == nil {
             body["browseId"] = "FEwhat_to_watch"
         }
-        let data =
-            isAuth
+        return isAuth
             ? try await postTV(endpoint: "browse", body: body)
             : try await post(endpoint: "browse", body: body)
+    }
+
+    /// Fetches the home feed as one flat group.
+    public func fetchHome(continuationToken: String? = nil) async throws -> VideoGroup {
+        let data = try await postHomeBrowse(continuationToken: continuationToken)
         updateVisitorData(from: data)
         return try parseVideoGroup(from: data, title: BrowseSection.SectionType.home.defaultTitle)
     }
@@ -49,18 +54,7 @@ extension InnerTubeAPI {
     /// Returns one VideoGroup per shelf; each has layout == .row.
     /// Falls back to a single flat VideoGroup if no shelves are found.
     public func fetchHomeRows(continuationToken: String? = nil) async throws -> [VideoGroup] {
-        let isAuth = authToken != nil
-        var body = makeBody(
-            client: isAuth ? tvClientContext : webClientContext,
-            continuationToken: continuationToken,
-            includeVisitorData: true)
-        if continuationToken == nil {
-            body["browseId"] = "FEwhat_to_watch"
-        }
-        let data =
-            isAuth
-            ? try await postTV(endpoint: "browse", body: body)
-            : try await post(endpoint: "browse", body: body)
+        let data = try await postHomeBrowse(continuationToken: continuationToken)
         updateVisitorData(from: data)
         let rows = parseVideoGroupRows(from: data)
         tubeLog.notice("fetchHomeRows → \(rows.count, privacy: .public) shelves")

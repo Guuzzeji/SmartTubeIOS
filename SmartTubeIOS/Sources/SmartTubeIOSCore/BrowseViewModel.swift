@@ -56,6 +56,7 @@ public final class BrowseViewModel {
 
     private let api: any InnerTubeAPIProtocol
     private let localHistory: LocalWatchHistoryStore
+    private let videoStates: VideoStateStore
     private let watchLaterMembership: WatchLaterMembershipStore
     private var fetchTask: Task<Void, Never>?
     private var enrichTask: Task<Void, Never>?
@@ -73,13 +74,23 @@ public final class BrowseViewModel {
     private var hasAuthToken: Bool = false
     private var settingsProvider: (any BrowseSettingsProviding)?
     private var hideObserverTasks: [Task<Void, Never>] = []
+    /// Featured: the newest shown videos, the seeds of the next recommendations (bounded).
+    private var seedPool: [Video] = []
+    /// Featured: related videos fetched but not shown yet (bounded).
+    private var relatedBuffer: [Video] = []
+    /// Featured: the background refill in flight, if any.
+    private var refillTask: Task<Void, Never>?
+    /// Featured: random videos of the feed being refreshed, kept as extra seeds.
+    private var refreshSeeds: [Video] = []
 
     public init(
         api: any InnerTubeAPIProtocol = InnerTubeAPI(), initialSection: BrowseSection? = nil,
         localHistory: LocalWatchHistoryStore = .shared,
+        videoStates: VideoStateStore = .shared,
         watchLaterMembership: WatchLaterMembershipStore = .shared
     ) {
         self.localHistory = localHistory
+        self.videoStates = videoStates
         self.watchLaterMembership = watchLaterMembership
         self.api = api
         if let initial = initialSection {
@@ -208,6 +219,9 @@ public final class BrowseViewModel {
             "loadContent source=\(source) section=\(target.title) refresh=\(refresh) channels=\(chCount) videos=\(vCount) loading=\(loading)"
         )
         if refresh {
+            if target.type == .home {
+                refreshSeeds = Array(videoGroups.flatMap(\.videos).shuffled().prefix(FeedTuning.refreshSeeds))
+            }
             if !keepContent {
                 videoGroups = []
                 subscribedChannels = []
@@ -256,9 +270,14 @@ public final class BrowseViewModel {
         fetchTask = Task { await fetchSection(target) }
     }
 
-    /// Signed out there is no home feed, so Featured mixes the Popular topics round-robin.
-    /// A single page: `nextPageToken` is nil, so pagination moves on to the endless search.
-    private func signedOutFeatured() async throws -> VideoGroup {
+    /// Signed out there is no home feed. Featured seeds from the followed channels' newest
+    /// uploads instead. With no follows and no history it falls back to the Popular topics
+    /// round-robin, a single page whose pagination moves on to the endless search.
+    private func signedOutFeatured() async throws -> [VideoGroup] {
+        let followed = await LocalSubscriptionFeedService.shared.fetchFeed(api: api)
+        if !followed.isEmpty {
+            return await featuredFirstPage(Array(followed.prefix(FeedTuning.featuredSeedCount)))
+        }
         async let music = api.fetchMusic()
         async let gaming = api.fetchGaming()
         async let sports = api.fetchSports()
@@ -268,29 +287,171 @@ public final class BrowseViewModel {
             for list in lists where index < list.count { mixed.append(list[index]) }
         }
         if mixed.isEmpty, let query = takeNextSearchQuery(for: .home) {
-            return try await api.search(query: query)
+            return [try await api.search(query: query)]
         }
-        return VideoGroup(title: BrowseSection.SectionType.home.defaultTitle, videos: deduplicated(mixed))
+        return [VideoGroup(title: BrowseSection.SectionType.home.defaultTitle, videos: deduplicated(mixed))]
+    }
+
+    // MARK: - Featured recommendation loop
+    //
+    // Featured is a loop over YouTube's own "related videos": every video shown goes into a
+    // bounded seed pool; each page picks random seeds, fetches their `/next` related lists
+    // concurrently, shapes them (dedup, hide watched, channel cap) and appends them. Related
+    // videos not shown yet wait in a bounded buffer that is refilled in the background, so a
+    // page is normally ready before the user reaches the end of the feed.
+
+    /// The first page: `videos` (the home tiles, or followed uploads) shown at once, then each
+    /// followed by `FeedTuning.relatedPerSeedOnFirstPage` of its related videos. The rest of
+    /// the related videos go to the buffer. Local history and the pre-refresh picks also seed.
+    private func featuredFirstPage(_ videos: [Video]) async -> [VideoGroup] {
+        relatedBuffer = []
+        seedPool = []
+        let shown = await shapedFeaturedRows([VideoGroup(videos: videos)]).flatMap(\.videos)
+        videoGroups = [VideoGroup(videos: shown)]  // visible while the related lists load
+        var seeds = shown + refreshSeeds
+        refreshSeeds = []
+        seeds += localHistory.entries.prefix(FeedTuning.historySeeds).map(\.video)
+        let related = await fetchRelated(for: seeds)
+        guard !Task.isCancelled else { return videoGroups }
+        var page: [Video] = []
+        var leftovers: [[Video]] = []
+        for seed in seeds {
+            if shown.contains(where: { $0.id == seed.id }) { page.append(seed) }
+            let list = related[seed.id] ?? []
+            page += list.prefix(FeedTuning.relatedPerSeedOnFirstPage)
+            leftovers.append(Array(list.dropFirst(FeedTuning.relatedPerSeedOnFirstPage)))
+        }
+        let shaped = await shapedFeaturedRows([VideoGroup(videos: page)]).flatMap(\.videos)
+        rememberShown(shaped)
+        await buffer(roundRobin(leftovers), excluding: Set(shaped.map(\.id)))
+        browseLog.notice(
+            "featured first page: \(videos.count) seeds → \(shaped.count) videos, buffer=\(self.relatedBuffer.count)")
+        return [VideoGroup(videos: shaped)]
+    }
+
+    /// The next page of Featured: `FeedTuning.featuredPageSize` videos from the buffer, refilled
+    /// first when it runs low. Returns false when the pool has nothing left to recommend.
+    private func appendFeaturedPage() async -> Bool {
+        if let refill = refillTask { await refill.value }  // a prefetch in flight is the refill
+        if relatedBuffer.count < FeedTuning.featuredPageSize { await refillBuffer() }
+        guard !Task.isCancelled, !relatedBuffer.isEmpty else { return false }
+        let page = Array(relatedBuffer.prefix(FeedTuning.featuredPageSize))
+        relatedBuffer.removeFirst(page.count)
+        rememberShown(page)
+        videoGroups.append(VideoGroup(videos: page))
+        browseLog.notice("featured page: +\(page.count) videos, buffer=\(self.relatedBuffer.count)")
+        prefetchFeaturedIfLow()
+        return true
+    }
+
+    /// Fetches related videos for `FeedTuning.seedsPerRefill` random seeds and buffers them.
+    private func refillBuffer() async {
+        let seeds = Array(seedPool.shuffled().prefix(FeedTuning.seedsPerRefill))
+        guard !seeds.isEmpty else { return }
+        let related = await fetchRelated(for: seeds)
+        guard !Task.isCancelled else { return }
+        let shownIds = Set(videoGroups.flatMap(\.videos).map(\.id))
+        await buffer(roundRobin(seeds.map { related[$0.id] ?? [] }), excluding: shownIds)
+    }
+
+    /// Starts a background refill when the buffer is below one page and none is running.
+    private func prefetchFeaturedIfLow() {
+        guard relatedBuffer.count < FeedTuning.featuredPageSize, refillTask == nil else { return }
+        refillTask = Task { [weak self] in
+            await self?.refillBuffer()
+            self?.refillTask = nil
+        }
+    }
+
+    /// Shapes `videos` against `excluding` and what is already buffered, then appends them to
+    /// the buffer, dropping the oldest past `FeedTuning.relatedBufferMax`.
+    private func buffer(_ videos: [Video], excluding: Set<String>) async {
+        let existing = excluding.union(relatedBuffer.map(\.id))
+        let fresh = await shapedFeaturedRows([VideoGroup(videos: videos)], existingIds: existing).flatMap(\.videos)
+        relatedBuffer += fresh
+        if relatedBuffer.count > FeedTuning.relatedBufferMax {
+            relatedBuffer.removeFirst(relatedBuffer.count - FeedTuning.relatedBufferMax)
+        }
+    }
+
+    /// Adds shown videos to the seed pool, keeping only the newest `FeedTuning.seedPoolSize`.
+    private func rememberShown(_ videos: [Video]) {
+        seedPool += videos
+        if seedPool.count > FeedTuning.seedPoolSize { seedPool.removeFirst(seedPool.count - FeedTuning.seedPoolSize) }
+    }
+
+    /// `/next` for every seed concurrently; seeds that fail are left out.
+    private func fetchRelated(for seeds: [Video]) async -> [String: [Video]] {
+        let api = api
+        return await withTaskGroup(of: (String, [Video])?.self) { group in
+            for seed in seeds {
+                group.addTask {
+                    guard let info = try? await api.fetchNextInfo(videoId: seed.id) else { return nil }
+                    return (seed.id, info.relatedVideos.filter { $0.id != seed.id })
+                }
+            }
+            var related: [String: [Video]] = [:]
+            for await pair in group {
+                if let (id, videos) = pair { related[id] = videos }
+            }
+            return related
+        }
+    }
+
+    /// One video from each list in turn, so a page mixes every seed's recommendations.
+    private func roundRobin(_ lists: [[Video]]) -> [Video] {
+        var mixed: [Video] = []
+        for index in 0..<(lists.map(\.count).max() ?? 0) {
+            for list in lists where index < list.count { mixed.append(list[index]) }
+        }
+        return mixed
+    }
+
+    /// One pass over a page of Featured rows: drops ids already in `existingIds` or earlier in
+    /// the page, watched videos when the setting is on, and a channel's videos past
+    /// `FeedTuning.maxVideosPerChannelPerPage`. Rows left empty are removed.
+    private func shapedFeaturedRows(_ rows: [VideoGroup], existingIds: Set<String> = []) async -> [VideoGroup] {
+        let hideWatched = settingsProvider?.hideWatchedVideos ?? false
+        let threshold = settingsProvider?.hideWatchedThreshold ?? 1
+        var seen = existingIds
+        var perChannel: [String: Int] = [:]
+        var shaped: [VideoGroup] = []
+        for var row in rows {
+            var kept: [Video] = []
+            for video in row.videos {
+                guard seen.insert(video.id).inserted else { continue }
+                if hideWatched {
+                    let local = await videoStates.state(for: video.id)?.watchedFraction ?? 0
+                    if video.isWatched(threshold: threshold) || local >= threshold { continue }
+                }
+                if let channelId = video.channelId {
+                    perChannel[channelId, default: 0] += 1
+                    if perChannel[channelId, default: 0] > FeedTuning.maxVideosPerChannelPerPage { continue }
+                }
+                kept.append(video)
+            }
+            row.videos = kept
+            if !kept.isEmpty { shaped.append(row) }
+        }
+        return shaped
     }
 
     /// Waits for the current load or pagination task. Lets tests await instead of sleeping.
     func awaitFetch() async { await fetchTask?.value }
 
     public func loadMoreIfNeeded(lastVideo: Video) {
-        // Use `contains` instead of `==` on the raw last video: the caller's last visible
-        // video may not be the raw last video (e.g. hidden watched videos). The user has
-        // reached the end of filtered content as long as their last visible video appears
-        // anywhere in the last raw group.
-        guard let lastGroup = videoGroups.last,
-            lastGroup.videos.contains(where: { $0.id == lastVideo.id }),
+        // Paging starts once one of the last `FeedTuning.prefetchDistance` videos is on screen,
+        // so the next page is normally appended before the user reaches the end.
+        guard
+            videoGroups.flatMap(\.videos).suffix(FeedTuning.prefetchDistance).contains(where: { $0.id == lastVideo.id }
+            ),
             hasMorePages,
             !isLoadingMore,
             !isLoading  // a refresh in flight replaces the feed; paging it would race that
         else {
             let hasToken = hasMorePages
-            let lastVideoInGroup = videoGroups.last?.videos.contains(where: { $0.id == lastVideo.id }) == true
             browseLog.notice(
-                "loadMore skipped: section=\(currentSection.title) isLoading=\(isLoading) isLoadingMore=\(isLoadingMore) hasToken=\(hasToken) lastVideoMatch=\(lastVideoInGroup)"
+                "loadMore skipped: section=\(currentSection.title) isLoading=\(isLoading) isLoadingMore=\(isLoadingMore) hasMore=\(hasToken)"
             )
             return
         }
@@ -304,7 +465,8 @@ public final class BrowseViewModel {
     /// A continuation token, or an endless feed with a search still to start (the feed
     /// ends once its last search runs out).
     private var hasMorePages: Bool {
-        videoGroups.last?.nextPageToken != nil || nextSearchIndex < currentSection.type.endlessSearchQueries.count
+        videoGroups.last?.nextPageToken != nil || !seedPool.isEmpty
+            || nextSearchIndex < currentSection.type.endlessSearchQueries.count
     }
 
     /// Refreshes the current section's feed if the last successful fetch was more than
@@ -412,6 +574,10 @@ public final class BrowseViewModel {
     private func fetchSectionBody(_ section: BrowseSection) async throws {
         searchQuery = nil
         nextSearchIndex = 0
+        refillTask?.cancel()
+        refillTask = nil
+        seedPool = []
+        relatedBuffer = []
         switch section.type {
 
         case .home:
@@ -420,18 +586,10 @@ public final class BrowseViewModel {
             if !Task.isCancelled {
                 if rows.flatMap({ $0.videos }).isEmpty {
                     isAuthRequired = true
-                    videoGroups = [try await signedOutFeatured()]
+                    videoGroups = try await signedOutFeatured()
                 } else {
                     isAuthRequired = false
-                    // Dedup within each row — YouTube can return the same video ID
-                    // in multiple shelves of the initial home response.
-                    var seen = Set<String>()
-                    let dedupedRows = rows.map { row -> VideoGroup in
-                        var copy = row
-                        copy.videos = row.videos.filter { seen.insert($0.id).inserted }
-                        return copy
-                    }.filter { !$0.videos.isEmpty }
-                    videoGroups = dedupedRows
+                    videoGroups = await featuredFirstPage(rows.flatMap(\.videos))
                 }
                 // Signed out, Home shows a sign-in prompt over a "popular" search fallback;
                 // the widget gets nothing (and clears) rather than those search results.
@@ -648,38 +806,19 @@ public final class BrowseViewModel {
         defer { isLoadingMore = false }
         do {
             // Endless feeds go on through their search once their own pages run out. Popular's
-            // topic pages have no continuation of their own, so they go straight to it; signed-in
-            // Featured first fetches a fresh home page (new recommendations).
+            // topic pages have no continuation of their own, so they go straight to it; Featured
+            // pages through its recommendation loop while the seed pool still yields videos.
             let topicFeed: Set<BrowseSection.SectionType> = [.music, .gaming, .news, .live, .sports]
-            let freshHome = token == nil && section.type == .home && !isAuthRequired
-            if searchQuery != nil || topicFeed.contains(section.type) || (token == nil && !freshHome) {
+            let featuredLoop = section.type == .home && !seedPool.isEmpty
+            if searchQuery != nil || topicFeed.contains(section.type) || (token == nil && !featuredLoop) {
                 try await appendSearchPage(for: section, token: searchQuery != nil ? token : nil)
             } else {
                 switch section.type {
                 case .home:
-                    let newRows = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {
-                        try await api.fetchHomeRows(continuationToken: token)
-                    }
-                    if Task.isCancelled {
-                        browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
-                    } else {
-                        // Deduplicate new rows against all videos already in the feed.
-                        // YouTube continuation responses occasionally re-include videos
-                        // from earlier pages, causing blank cells in the grid.
-                        let existingIds = Set(videoGroups.flatMap(\.videos).map(\.id))
-                        var seenInPage = existingIds
-                        let filteredRows = newRows.map { row -> VideoGroup in
-                            var copy = row
-                            copy.videos = row.videos.filter { seenInPage.insert($0.id).inserted }
-                            return copy
-                        }.filter { !$0.videos.isEmpty }
-                        let count = filteredRows.flatMap(\.videos).count
-                        browseLog.notice(
-                            "fetchNextPage success: section=\(section.title) newVideos=\(count) nextToken=\(newRows.last?.nextPageToken != nil)"
-                        )
-                        videoGroups.append(contentsOf: filteredRows)
-                        // A fresh home page with nothing new: recommendations are spent.
-                        if freshHome, filteredRows.isEmpty { try await appendSearchPage(for: section, token: nil) }
+                    // The pool is spent: recommendations are exhausted, the search takes over.
+                    if await !appendFeaturedPage(), !Task.isCancelled {
+                        seedPool = []
+                        try await appendSearchPage(for: section, token: nil)
                     }
                 case .recommended:
                     let group = try await retryWithBackoff(label: "BrowseVM[\(section.title)]") {

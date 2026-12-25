@@ -482,7 +482,7 @@ Signed-in only: the Like and Dislike rows in the More menu.
 | "Share crash reports" toggle | `settings.disableAnalyticsToggle` (literal) | Inverse of `disableAnalytics`. Needs a restart. The footer says so. | No |
 | Version row | none | "<short> (<build>)". | No |
 
-Settings that are in `AppSettings` but have no control in this iPhone UI: `miniPlayerEnabled`, `seekBackSeconds`, `seekForwardSeconds`, `controlsHideTimeout`, `loopEnabled`, `shuffleEnabled`, `landscapeAlwaysPlay`, `hideWatchedVideos`, `hideVideoPremieres`, `highResThumbnails`, `perDeviceRecommendationsEnabled`, `preferH264`, `useTOSPlayerOnMac`, `audioOnlyMode` (reachable only through the player menu), `poTokenServiceURL`. Tests must change them through launch args or by pre-seeding stored settings.
+Settings that are in `AppSettings` but have no control in this iPhone UI: `miniPlayerEnabled`, `seekBackSeconds`, `seekForwardSeconds`, `controlsHideTimeout`, `loopEnabled`, `shuffleEnabled`, `landscapeAlwaysPlay`, `hideVideoPremieres`, `highResThumbnails`, `perDeviceRecommendationsEnabled`, `preferH264`, `useTOSPlayerOnMac`, `audioOnlyMode` (reachable only through the player menu), `poTokenServiceURL`. Tests must change them through launch args or by pre-seeding stored settings.
 
 ### Playback diagnostics (`Views/Settings/PlaybackDiagnosticsView.swift:5`)
 - "Client config" shows Version and Source order.

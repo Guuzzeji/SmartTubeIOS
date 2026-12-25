@@ -44,6 +44,9 @@ public final class SettingsStore {
         settings.hideMostRelevantSection
     }
 
+    public var hideWatchedVideos: Bool { settings.hideWatchedVideos }
+    public var hideWatchedThreshold: Double { settings.hideWatchedThreshold }
+
     private func save() {
         if let data = try? JSONEncoder().encode(settings) {
             UserDefaults.standard.set(data, forKey: Self.key)

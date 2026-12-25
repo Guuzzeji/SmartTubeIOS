@@ -38,7 +38,10 @@ struct BrowseFeedList: View {
                         ForEach(videos) { video in
                             item(video)
                                 .onAppear {
-                                    if video.id == videos.last?.id { vm.loadMoreIfNeeded(lastVideo: video) }
+                                    if videos.suffix(FeedTuning.prefetchDistance).contains(where: { $0.id == video.id })
+                                    {
+                                        vm.loadMoreIfNeeded(lastVideo: video)
+                                    }
                                 }
                         }
                         if vm.isLoading {

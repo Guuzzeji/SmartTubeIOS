@@ -31,6 +31,8 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     var newsResult: VideoGroup = VideoGroup(title: "News", videos: [])
     var liveResult: VideoGroup = VideoGroup(title: "Live", videos: [])
     var sportsResult: VideoGroup = VideoGroup(title: "Sports", videos: [])
+    /// Related videos returned by `fetchNextInfo`, keyed by the seed video id.
+    var nextInfoResults: [String: [Video]] = [:]
     var playlistsResult: [PlaylistInfo] = []
     var channelsResult: [Channel] = []
     var channelThumbnailResult: URL? = nil
@@ -67,6 +69,12 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
         calls.append(Call(method: "fetchHomeRows", args: [continuationToken ?? "nil"]))
         if let e = errorToThrow { throw e }
         return homeRowsResult
+    }
+
+    func fetchNextInfo(videoId: String) async throws -> NextInfo {
+        calls.append(Call(method: "fetchNextInfo", args: [videoId]))
+        if let e = errorToThrow { throw e }
+        return NextInfo(relatedVideos: nextInfoResults[videoId] ?? [], likeStatus: .none, chapters: [])
     }
 
     func fetchSubscriptions(continuationToken: String?) async throws -> VideoGroup {
