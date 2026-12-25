@@ -53,15 +53,18 @@ extension AuthService {
     ) async {
         authLog.notice("Starting poll loop (interval \(Int(interval))s, immediate=\(pollImmediately))")
         var skipInitialSleep = pollImmediately
-        while !Task.isCancelled {
+        while !Task.isCancelled && currentDeviceCode == deviceCode {
             if skipInitialSleep {
                 skipInitialSleep = false
             } else {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, currentDeviceCode == deviceCode else { return }
 
             do {
+                // Scoped to the do block: cleared before the catch's slow_down sleep.
+                isPollRequestInFlight = true
+                defer { isPollRequestInFlight = false }
                 try await exchangeDeviceCode(deviceCode: deviceCode, creds: creds)
                 authLog.notice("✅ Token exchanged — fetching user info")
                 try await fetchUserInfo()
@@ -121,11 +124,17 @@ extension AuthService {
             case "slow_down": throw AuthError.slowDown
             case "access_denied": throw AuthError.cancelled
             case "expired_token": throw AuthError.deviceCodeExpired
-            default: throw AuthError.tokenExchangeFailed
+            default:
+                let description = json["error_description"] as? String ?? ""
+                authLog.error("Token exchange failed: HTTP \(statusCode) \(oauthError) \(description)")
+                throw AuthError.tokenExchangeFailed
             }
         }
 
-        guard (200..<300).contains(statusCode) else { throw AuthError.tokenExchangeFailed }
+        guard (200..<300).contains(statusCode) else {
+            authLog.error("Token exchange failed: HTTP \(statusCode) without an error field")
+            throw AuthError.tokenExchangeFailed
+        }
 
         await activateSignedInAccount(idToken: json["id_token"] as? String)
         accessToken = json["access_token"] as? String

@@ -57,6 +57,7 @@ extension AuthService {
                 (nameDict["runs"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined()
                 ?? nameDict["simpleText"] as? String
         }
+        accountEmail = Self.email(fromAccountItem: item)
         authLog.notice("fetchUserInfo() — accountName=\(self.accountName ?? "nil")")
         if let photoDict = item["accountPhoto"] as? [String: Any],
             let thumbnails = photoDict["thumbnails"] as? [[String: Any]],
@@ -71,6 +72,15 @@ extension AuthService {
             accountAvatarURL = channel.avatarURL
         }
         saveToKeychain()
+    }
+
+    /// The primary account's `accountByline` holds its email; Brand Accounts have none.
+    nonisolated static func email(fromAccountItem item: [String: Any]) -> String? {
+        let byline = item["accountByline"] as? [String: Any]
+        let text =
+            byline?["simpleText"] as? String
+            ?? (byline?["runs"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined()
+        return text.flatMap { $0.contains("@") && !$0.hasPrefix("@") ? $0 : nil }
     }
 
     /// Walk Android's AccountsList JSON path:

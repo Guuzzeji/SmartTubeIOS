@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let keychainLog = Logger(subsystem: appSubsystem, category: "Keychain")
 
 // MARK: - StoredAccount
 
@@ -11,12 +14,17 @@ public struct StoredAccount: Codable, Sendable, Identifiable, Equatable {
     public var avatarURL: URL?
     /// Selected Brand Account of this account (nil = primary).
     public var lastPageId: String?
+    /// Google account email (accounts_list `accountByline`).
+    public var email: String?
 
-    public init(id: String, name: String? = nil, avatarURL: URL? = nil, lastPageId: String? = nil) {
+    public init(
+        id: String, name: String? = nil, avatarURL: URL? = nil, lastPageId: String? = nil, email: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.avatarURL = avatarURL
         self.lastPageId = lastPageId
+        self.email = email
     }
 }
 
@@ -55,8 +63,11 @@ public struct SystemKeychain: KeychainStore {
             kSecAttrService: service,
             kSecAttrAccount: key,
         ]
-        SecItemDelete(deleteQuery as CFDictionary)
-        guard let value, let data = value.data(using: .utf8) else { return }
+        guard let value, let data = value.data(using: .utf8) else {
+            let status = SecItemDelete(deleteQuery as CFDictionary)
+            if status != errSecSuccess && status != errSecItemNotFound { logFailure("SecItemDelete", status, key) }
+            return
+        }
         let addQuery: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
@@ -64,7 +75,20 @@ public struct SystemKeychain: KeychainStore {
             kSecValueData: data,
             kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
         ]
-        SecItemAdd(addQuery as CFDictionary, nil)
+        var status = SecItemAdd(addQuery as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            status = SecItemUpdate(deleteQuery as CFDictionary, [kSecValueData: data] as CFDictionary)
+        }
+        if status != errSecSuccess { logFailure("SecItemAdd/Update", status, key) }
+    }
+
+    /// -34018 (errSecMissingEntitlement) means the build has no application-identifier
+    /// entitlement (e.g. CODE_SIGNING_ALLOWED=NO); the session then lives in memory only.
+    private func logFailure(_ op: String, _ status: OSStatus, _ key: String) {
+        let message = SecCopyErrorMessageString(status, nil) as String? ?? "unknown"
+        keychainLog.error(
+            "\(op, privacy: .public) failed for \(String(key.prefix { $0 != "." }), privacy: .public): OSStatus \(status, privacy: .public) (\(message, privacy: .public))"
+        )
     }
 }
 
@@ -92,6 +116,7 @@ public actor TokenManager {
         public let tokenExpiry: Date?
         public let accountName: String?
         public let accountAvatarURL: URL?
+        public let accountEmail: String?
         /// YouTube.com SAPISID cookie for WEB_CREATOR SAPISIDHASH auth.
         public let sapisid: String?
         /// Selected Brand Account (nil = primary account).
@@ -184,7 +209,8 @@ public actor TokenManager {
         refresh: String?,
         expiry: Date?,
         accountName: String?,
-        avatarURL: URL?
+        avatarURL: URL?,
+        email: String? = nil
     ) {
         if activeID == nil { activate(UUID().uuidString) }
         secrets.access = access
@@ -193,6 +219,7 @@ public actor TokenManager {
         updateActive {
             $0.name = accountName
             $0.avatarURL = avatarURL
+            $0.email = email
         }
         saveSecrets()
         continuation?.yield(.refreshed(token: access, expiresAt: expiry))
@@ -307,6 +334,7 @@ public actor TokenManager {
             tokenExpiry: s.expiry,
             accountName: active?.name,
             accountAvatarURL: active?.avatarURL,
+            accountEmail: active?.email,
             sapisid: s.sapisid,
             pageId: active?.lastPageId,
             accounts: accounts,

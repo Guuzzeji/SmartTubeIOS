@@ -11,13 +11,15 @@ extension AuthService {
         let expiry = tokenExpiry
         let name = accountName
         let avatar = accountAvatarURL
+        let email = accountEmail
         Task {
             await tokenManager.setToken(
                 access: access,
                 refresh: refresh,
                 expiry: expiry,
                 accountName: name,
-                avatarURL: avatar
+                avatarURL: avatar,
+                email: email
             )
             accounts = await tokenManager.currentAccounts()
             activeAccountID = await tokenManager.currentAccountID()
@@ -34,6 +36,7 @@ extension AuthService {
         tokenExpiry = snap.tokenExpiry
         accountName = snap.accountName
         accountAvatarURL = snap.accountAvatarURL
+        accountEmail = snap.accountEmail
         sapisid = keepSAPISID ? snap.sapisid : nil
         activePageId = snap.pageId
         ActiveChannel.shared.set(pageId: snap.pageId)

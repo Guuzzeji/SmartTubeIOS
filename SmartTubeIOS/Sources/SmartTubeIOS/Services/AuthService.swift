@@ -30,6 +30,7 @@ public final class AuthService {
     public internal(set) var isSignedIn: Bool = false
     public internal(set) var accountName: String?
     public internal(set) var accountAvatarURL: URL?
+    public internal(set) var accountEmail: String?
     /// Every channel of the signed-in account (primary + Brand Accounts), from accounts_list.
     public internal(set) var channels: [YouTubeChannel] = []
     /// Selected Brand Account; nil = primary account. Mirrored into ActiveChannel.shared.
@@ -70,6 +71,9 @@ public final class AuthService {
     var refreshToken: String?
     var tokenExpiry: Date?
     var pollTask: Task<Void, Never>?
+    /// True while a token-endpoint request (and the follow-up user info fetch) is in flight.
+    /// Cancelling it would discard Google's one-time token response (QA-051).
+    var isPollRequestInFlight = false
 
     var credentialsFetcher = YouTubeClientCredentialsFetcher()
     // `openid` scope: required so that the token exchange response includes an id_token whose
@@ -86,7 +90,8 @@ public final class AuthService {
 
     // State persisted across foreground/background transitions so that the
     // poll loop can be restarted without re-requesting a device code.
-    private var currentDeviceCode: String?
+    /// The device code being polled; a poll loop for any other code stops.
+    var currentDeviceCode: String?
     private var currentInterval: TimeInterval = 5
     private var currentCreds: YouTubeClientCredentials?
     private var isSigningIn: Bool = false
@@ -109,8 +114,8 @@ public final class AuthService {
             isSignedIn = true
         }
         // If already signed in but no account info (e.g. stored before the
-        // fetchUserInfo fix), refresh it silently in the background.
-        if isSignedIn && accountName == nil {
+        // fetchUserInfo fix, or before the email was stored), refresh it silently.
+        if isSignedIn && (accountName == nil || accountEmail == nil) {
             Task {
                 do { try await fetchUserInfo() } catch {
                     authLog.error("fetchUserInfo on init failed: \(String(describing: error))")
@@ -186,8 +191,11 @@ public final class AuthService {
     }
 
     /// Cancel an in-progress activation.
+    /// A token request already in flight is not cancelled (QA-051): Google's answer is
+    /// one-time. Its loop stops right after, since `currentDeviceCode` no longer matches.
     public func cancelSignIn() {
-        pollTask?.cancel()
+        if pollTask != nil { authLog.notice("cancelSignIn() — stopping the poll loop") }
+        if !isPollRequestInFlight { pollTask?.cancel() }
         pollTask = nil
         pendingActivation = nil
         currentDeviceCode = nil
@@ -198,6 +206,10 @@ public final class AuthService {
     public func handleForeground() {
         guard let pending = pendingActivation, pending.expiresAt > Date() else { return }
         guard let deviceCode = currentDeviceCode, let creds = currentCreds else { return }
+        guard !isPollRequestInFlight else {
+            authLog.notice("handleForeground() — poll request in flight, letting it finish")
+            return
+        }
         authLog.notice("handleForeground() — restarting poll immediately")
         pollTask?.cancel()
         let interval = currentInterval
@@ -258,6 +270,7 @@ public final class AuthService {
         tokenExpiry = nil
         accountName = nil
         accountAvatarURL = nil
+        accountEmail = nil
         resetChannels()
     }
 

@@ -88,25 +88,24 @@ extension InnerTubeAPI {
     /// Fetches the list of channels the authenticated user subscribes to (requires auth).
     ///
     /// Strategy:
-    ///  1. `/guide` endpoint with TV client + auth — returns the TV sidebar guide which
-    ///     includes every subscribed channel with avatar thumbnail URLs via guideEntryRenderer.
-    ///  2. If that yields no channels, fall back to parsing unique channels from the
-    ///     TVHTML5 video-tile subscription feed (channel IDs + names, no avatars).
+    ///  1. TVHTML5 FEsubscriptions side tabs: every subscribed channel with its avatar
+    ///     (SmartTube Android's source, QA-023).
+    ///  2. `/guide` with TV client + auth (guideEntryRenderer channels).
+    ///  3. Unique channels of the FEsubscriptions video tiles (recent uploads only, no avatars).
     public func fetchSubscribedChannels() async throws -> [Channel] {
-        // Primary: TV guide sidebar — includes subscribed channels with avatar thumbnails
-        let guideBody = makeBody(client: tvClientContext)
-        let guideData = try await postTV(endpoint: "guide", body: guideBody)
-        let guideKeys = Array(guideData.keys.sorted().prefix(8))
-        tubeLog.notice("fetchSubscribedChannels guide top-level keys: \(guideKeys, privacy: .public)")
+        var tvBody = makeBody(client: tvClientContext)
+        tvBody["browseId"] = "FEsubscriptions"
+        let tvData = try await postTV(endpoint: "browse", body: tvBody)
+        let tabChannels = parseSubscriptionTabs(from: tvData)
+        tubeLog.notice("fetchSubscribedChannels tabs → \(tabChannels.count, privacy: .public) channels")
+        if !tabChannels.isEmpty { return tabChannels }
+
+        let guideData = try await postTV(endpoint: "guide", body: makeBody(client: tvClientContext))
         let guideChannels = parseGuideChannels(from: guideData)
         tubeLog.notice("fetchSubscribedChannels guide → \(guideChannels.count, privacy: .public) channels")
         if !guideChannels.isEmpty { return guideChannels }
 
-        // Fallback: TV subscription video-tile feed — extract unique channels (no avatars)
-        tubeLog.notice("fetchSubscribedChannels: guide returned 0 — falling back to video tile parse")
-        var tvBody = makeBody(client: tvClientContext)
-        tvBody["browseId"] = "FEsubscriptions"
-        let tvData = try await postTV(endpoint: "browse", body: tvBody)
+        tubeLog.notice("fetchSubscribedChannels: tabs and guide empty — falling back to video tile parse")
         return parseSubscribedChannels(from: tvData)
     }
 

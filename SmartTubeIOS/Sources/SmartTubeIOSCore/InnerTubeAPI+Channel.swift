@@ -531,6 +531,50 @@ extension InnerTubeAPI {
         return channels
     }
 
+    // MARK: – Subscribed channels from the FEsubscriptions side tabs
+    //
+    // The TVHTML5 FEsubscriptions response lists every subscribed channel as a tab of
+    // tvBrowseRenderer.content.tvSecondaryNavRenderer.sections[].tvSecondaryNavSectionRenderer
+    // (SmartTube Android's source). "All" and the "A-Z" divider carry no params; the
+    // recent-uploads channels repeat in the A-Z part. The channel ID is only inside the
+    // base64 protobuf `browseEndpoint.params`.
+    func parseSubscriptionTabs(from json: [String: Any]) -> [Channel] {
+        let nav =
+            ((json["contents"] as? [String: Any])?["tvBrowseRenderer"] as? [String: Any])
+            .flatMap { ($0["content"] as? [String: Any])?["tvSecondaryNavRenderer"] as? [String: Any] }
+        let sections = nav?["sections"] as? [[String: Any]] ?? []
+        let tabs = sections.flatMap {
+            ($0["tvSecondaryNavSectionRenderer"] as? [String: Any])?["tabs"] as? [[String: Any]] ?? []
+        }
+        var seen = Set<String>()
+        return tabs.compactMap { tab -> Channel? in
+            guard let tab = tab["tabRenderer"] as? [String: Any],
+                let params = ((tab["endpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["params"]
+                    as? String,
+                let id = Self.channelID(fromTabParams: params),
+                seen.insert(id).inserted
+            else { return nil }
+            let thumbnail =
+                ((tab["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]])?.last?["url"]
+                as? String
+            return Channel(
+                id: id,
+                title: tab["title"] as? String ?? "",
+                thumbnailURL: thumbnail.flatMap { URL(string: $0.hasPrefix("//") ? "https:\($0)" : $0) },
+                isSubscribed: true
+            )
+        }
+    }
+
+    /// `igMaChhVQ1h1...%3D` → "UCXuqSBlHAE6Xw-yeJA0Tunw" (field 50 → field 1 of the protobuf).
+    static func channelID(fromTabParams params: String) -> String? {
+        var base64 = (params.removingPercentEncoding ?? params)
+            .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let data = Data(base64Encoded: base64) else { return nil }
+        return String(decoding: data, as: UTF8.self).firstMatch(of: /UC[A-Za-z0-9_-]{22}/).map { String($0.output) }
+    }
+
     // MARK: – Subscribed channels parser (TVHTML5 fallback)
     //
     // Extracts unique Channel objects from a TVHTML5 FEsubscriptions response.

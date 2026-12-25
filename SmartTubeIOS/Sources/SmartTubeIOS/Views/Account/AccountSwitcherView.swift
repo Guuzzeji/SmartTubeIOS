@@ -8,6 +8,7 @@ import SwiftUI
 
 struct AccountSwitcherView: View {
     @Environment(AuthService.self) private var auth
+    @Environment(\.dismiss) private var dismiss
     @State private var showSignIn = false
 
     var body: some View {
@@ -48,6 +49,10 @@ struct AccountSwitcherView: View {
         .navigationTitle("Accounts")
         .sheet(isPresented: $showSignIn) { SignInView() }
         .task(id: auth.activeAccountID) { await auth.loadChannelsIfNeeded() }
+        // Nothing left to switch to once the last account is signed out.
+        .onChange(of: auth.accounts.isEmpty) { _, isEmpty in
+            if isEmpty { dismiss() }
+        }
     }
 
     private func accountRow(_ account: StoredAccount) -> some View {
@@ -56,8 +61,15 @@ struct AccountSwitcherView: View {
         } label: {
             HStack(spacing: 12) {
                 AvatarImage(url: account.avatarURL)
-                Text(account.name ?? "Google account")
-                    .foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.name ?? "Google account")
+                        .foregroundStyle(.primary)
+                    if let email = account.email {
+                        Text(email)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 if account.id == auth.activeAccountID {
                     Image(systemName: AppSymbol.checkmark)

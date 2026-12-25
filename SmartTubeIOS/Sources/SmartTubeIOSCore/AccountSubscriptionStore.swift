@@ -38,6 +38,13 @@ public final class AccountSubscriptionStore {
         await loadTask?.value
     }
 
+    /// Seeds the IDs from a list already fetched elsewhere (Account > Channels), so later
+    /// `mark` calls change `channelIds` and observers see the subscription change.
+    public func seedIfNeeded(_ channels: [Channel]) {
+        guard channelIds == nil, !channels.isEmpty else { return }
+        channelIds = Set(channels.map(\.id))
+    }
+
     /// `handle` matches list entries the feed named by @handle.
     public func contains(_ channelId: String, handle: String? = nil) -> Bool {
         if let state = states[channelId] { return state }

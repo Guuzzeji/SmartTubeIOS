@@ -60,5 +60,12 @@ struct ChannelListView: View {
             await vm.updateAuthToken(auth.accessToken)
             if auth.accessToken == nil { vm.loadContent(refresh: true, source: "signedOut") }
         }
+        // Subscribe/unsubscribe elsewhere (watch page, channel page) changes the account's list.
+        .onChange(of: vm.subscribedChannels) { _, channels in
+            if auth.isSignedIn { AccountSubscriptionStore.shared.seedIfNeeded(channels) }
+        }
+        .onChange(of: AccountSubscriptionStore.shared.channelIds) { old, new in
+            if auth.isSignedIn, old != nil, new != nil { vm.loadContent(refresh: true, source: "subscriptionChanged") }
+        }
     }
 }

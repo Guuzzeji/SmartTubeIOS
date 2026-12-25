@@ -109,7 +109,7 @@ struct AccountView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
                     let channel = auth.activeChannel?.name
-                    Text(channel.flatMap { $0 != auth.accountName ? $0 : nil } ?? "Switch account")
+                    Text(channel.flatMap { $0 != auth.accountName ? $0 : nil } ?? auth.accountEmail ?? "Switch account")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

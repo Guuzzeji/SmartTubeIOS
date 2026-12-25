@@ -35,7 +35,10 @@ public struct SignInView: View {
             }
             .alert("Can't sign in", isPresented: $showError, presenting: auth.error) { _ in
                 Button("Try again") { Task { await auth.beginSignIn() } }
-                Button("Cancel", role: .cancel) { auth.error = nil }
+                Button("Cancel", role: .cancel) {
+                    auth.error = nil
+                    dismiss()
+                }
             } message: { err in
                 Text(err.localizedDescription)
             }
@@ -46,6 +49,8 @@ public struct SignInView: View {
         .task {
             await auth.beginSignIn()
         }
+        // Swipe-down dismissal stops polling (a just-approved sign-in in flight still lands).
+        .onDisappear { auth.cancelSignIn() }
         .onChange(of: auth.isSignedIn) { _, signedIn in
             if signedIn { dismiss() }
         }
@@ -126,7 +131,7 @@ public struct SignInView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 16)
             .padding(.vertical, 16)
         }
     }
