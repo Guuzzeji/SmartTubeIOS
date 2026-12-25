@@ -11,8 +11,9 @@ description: Drive the SmartTube iPhone app on a simulator for QA — build, ins
 | iPhone 17 Pro | 633557F0-61D8-4ED3-92E4-7F029B76B33D | user's sim; Safari is signed into Google (device-code sign-in works here) |
 | QA-B | EAF8580A-6E10-41AB-A75B-CBA5BBFA3205 | clone of the above |
 | QA-C | 50484684-F62D-4F91-9186-B2FBFF673B29 | clone of the above |
+| iPhone 17e | 6A2CC01C-BA40-4D34-8A48-1D59A7146477 | extra sim for unit tests and signed-out checks; Safari NOT signed into Google |
 
-All three are booted. The app bundle id is `com.void.smarttube.app`. Max 3 sims on this Mac; never create more.
+All four are booted. The app bundle id is `com.void.smarttube.app`. Max 3 sims on this Mac; never create more.
 There is no Simulator.app; the window is DeviceHub.app. Use screenshots, not the GUI.
 
 ## Build and install (only fixers do this; explorers use the installed build)
@@ -21,7 +22,8 @@ There is no Simulator.app; the window is DeviceHub.app. Use screenshots, not the
 xcodebuild build -workspace SmartTube.xcworkspace -scheme SmartTube \
   -destination "platform=iOS Simulator,id=<UDID>" \
   -derivedDataPath ~/DevTemp/smarttube/derived-data/<your-agent-name> \
-  CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=26.0 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" IPHONEOS_DEPLOYMENT_TARGET=26.0 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+# Ad-hoc signing gives the sim build its application-identifier entitlement, so the keychain (sign-in) persists across relaunches. CODE_SIGNING_ALLOWED=NO loses sign-in on every relaunch.
 xcrun simctl install <UDID> ~/DevTemp/smarttube/derived-data/<your-agent-name>/Build/Products/Debug-iphonesimulator/SmartTube.app
 ```
 The first build in a fresh derived-data dir takes several minutes. Seed it with an APFS clone (no disk cost): `cp -Rc ~/DevTemp/smarttube/derived-data/xcode ~/DevTemp/smarttube/derived-data/<you>` before the first build. Delete your dir when you finish; the disk is small.
