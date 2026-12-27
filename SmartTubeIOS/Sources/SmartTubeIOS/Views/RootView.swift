@@ -85,45 +85,43 @@ struct MainTabView: View {
                 selectedTab = tab
             }
         )
+        // Icon-only tabs: the names live on as VoiceOver labels.
         TabView(selection: tabSelection) {
             // No `.search` role: one pill when the bar minimizes, not a tab pill plus a
             // search button. The search field sits under the Search title.
             Tab(value: AppTab.search) {
                 stack(.search) { SearchView() }
             } label: {
-                Label("Search", systemImage: AppSymbol.search)
+                Image(systemName: AppSymbol.search)
+                    .accessibilityLabel("Search")
                     .accessibilityIdentifier(AccessibilityID.Tab.search)
             }
             Tab(value: AppTab.account) {
                 stack(.account) { AccountView() }
             } label: {
-                Label {
-                    Text("Account")
-                } icon: {
-                    if let accountAvatar {
-                        Image(uiImage: accountAvatar)
-                    } else {
-                        Image(systemName: AppSymbol.account)
-                    }
-                }
-                .accessibilityIdentifier(AccessibilityID.Tab.account)
+                (accountAvatar.map { Image(uiImage: $0) } ?? Image(systemName: AppSymbol.account))
+                    .accessibilityLabel("Account")
+                    .accessibilityIdentifier(AccessibilityID.Tab.account)
             }
             Tab(value: AppTab.subscriptions) {
                 stack(.subscriptions) { SubscriptionsView() }
             } label: {
-                Label("Subscriptions", systemImage: AppSymbol.subscriptions)
+                Image(systemName: AppSymbol.subscriptions)
+                    .accessibilityLabel("Subscriptions")
                     .accessibilityIdentifier(AccessibilityID.Tab.subscriptions)
             }
             Tab(value: AppTab.popular) {
                 stack(.popular) { PopularView(api: api) }
             } label: {
-                Label("Popular", systemImage: AppSymbol.popular)
+                Image(systemName: AppSymbol.popular)
+                    .accessibilityLabel("Popular")
                     .accessibilityIdentifier(AccessibilityID.Tab.popular)
             }
             Tab(value: AppTab.featured) {
                 stack(.featured) { FeaturedView() }
             } label: {
-                Label("Featured", systemImage: AppSymbol.featured)
+                Image(systemName: AppSymbol.featured)
+                    .accessibilityLabel("Featured")
                     .accessibilityIdentifier(AccessibilityID.Tab.featured)
             }
         }
