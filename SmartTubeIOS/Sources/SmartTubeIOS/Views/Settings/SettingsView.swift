@@ -197,7 +197,10 @@ public struct SettingsView: View {
             .accessibilityIdentifier("settings.disableAnalyticsToggle")
             LabeledContent("Version", value: appVersion)
         } footer: {
-            Text("Crash reporting changes take effect after a restart.")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Crash reporting changes take effect after a restart.")
+                Text(verbatim: "UncTube: what if MrBeast and YouTube Shorts didn't exist in 2027?")
+            }
         }
     }
 

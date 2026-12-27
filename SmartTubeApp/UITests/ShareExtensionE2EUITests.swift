@@ -4,7 +4,7 @@ import XCTest
 //
 // End-to-end tests for the Share Extension that drive the FULL system-level flow:
 //
-//   Safari  →  share sheet  →  tap "SmartTube"  →  SmartTube app foregrounds
+//   Safari  →  share sheet  →  tap "UncTube"  →  SmartTube app foregrounds
 //                                                   →  video player opens
 //
 // Root cause of the "blink" bug (fixed in ShareViewController):
@@ -16,7 +16,7 @@ import XCTest
 //
 // Prerequisites:
 //   • The simulator must have network access (YouTube URL must be navigable in Safari).
-//   • The "SmartTube" extension must be enabled in the iOS share sheet.
+//   • The "UncTube" extension must be enabled in the iOS share sheet.
 //     If it has never been used on this simulator, open the share sheet manually
 //     once and tap "More" to enable it, or reset the simulator.
 //   • These tests are intentionally split from `ShareExtensionUITests` (which uses
@@ -25,7 +25,7 @@ import XCTest
 // Skips gracefully when network is unavailable or Safari UI cannot be navigated.
 
 private let kTestVideoURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-private let kExtensionName = "SmartTube"  // CFBundleDisplayName in ShareExtension/Info.plist
+private let kExtensionName = "UncTube"  // CFBundleDisplayName in ShareExtension/Info.plist
 
 final class ShareExtensionE2EUITests: XCTestCase {
 

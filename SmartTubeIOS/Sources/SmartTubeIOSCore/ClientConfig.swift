@@ -30,7 +30,7 @@ public struct ClientConfig: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
     /// Where `ClientConfigStore` fetches the config from.
     public static let remoteURL = URL(
-        string: "https://raw.githubusercontent.com/Guuzzeji/SmartTubeIOS/iphone-fork/config/client-config.json")!
+        string: "https://raw.githubusercontent.com/Guuzzeji/UncTube/master/config/client-config.json")!
 
     public var schemaVersion: Int
     /// Free-form label bumped on every edit; shown in Settings › Playback diagnostics.

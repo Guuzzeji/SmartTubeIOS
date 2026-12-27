@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to SmartTube are documented here.
+All notable changes to UncTube (formerly SmartTube) are documented here.
 
 ---
 
@@ -9,6 +9,7 @@ All notable changes to SmartTube are documented here.
 A hard fork for iPhone only (iOS 26), modelled on the 2011 iPhone YouTube app (ADR-0010).
 
 ### Changed
+- **Name** — the app is now UncTube, with a new LCD TV icon and a boot animation that lights the TV and fades into the app. The bundle id and `smarttube://` links are unchanged, so existing installs update in place.
 - **Platforms** — tvOS, macOS Catalyst and iPad code paths removed; iPhone only.
 - **Content** — Shorts and secondary features (RSS UI, parental controls, chip bar, News and Recommended) removed.
 - **Player** — AVPlayer is the default engine, with PiP, background audio and a "Quality on cellular" cap (default 480p). The TOS embed is only a per-video last resort.

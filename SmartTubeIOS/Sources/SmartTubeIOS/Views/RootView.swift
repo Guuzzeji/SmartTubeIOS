@@ -15,6 +15,7 @@ public struct RootView: View {
 
     public var body: some View {
         MainTabView()
+            .overlay { BootView() }
     }
 }
 
