@@ -1,0 +1,33 @@
+name: Release IPA
+# Push a tag such as v5.7 to publish a GitHub release with the IPA and the AltStore source.
+# A manual run only builds the IPA and attaches it to the run.
+on:
+  push: { tags: ['v[0-9]*'] }
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      SMARTTUBE_DERIVED_DATA: ${{ github.workspace }}/build/derived-data
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Build IPA
+        run: |
+          version=""
+          [[ "$GITHUB_REF_TYPE" == tag ]] && version="${GITHUB_REF_NAME#v}"
+          scripts/build-ipa.sh "$version" "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UncTube-ipa
+          path: build/UncTube.ipa
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        run: |
+          scripts/altstore-source.py build/UncTube.ipa "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > build/altstore.json
+          gh release create "$GITHUB_REF_NAME" build/UncTube.ipa build/altstore.json --generate-notes --verify-tag
