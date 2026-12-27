@@ -61,11 +61,6 @@ public struct AppSettings: Codable, Equatable {
     public var hideMostRelevantSection: Bool
     /// 0.0...1.0 — how far into a video counts as "watched" for `hideWatchedVideos`.
     public var hideWatchedThreshold: Double
-    /// #92: when `true`, AppEntry.swift's init() skips `FirebaseApp.configure()` entirely
-    /// so the SDK makes no network calls at launch (fixes a reported startup delay when
-    /// analytics domains are DNS-blocked). Read once at process launch — takes effect
-    /// on the *next* launch, not live.
-    public var disableAnalytics: Bool
     public var hideVideoPremieres: Bool
     /// When `true` (default), a per-device `visitorData` token is included in home-feed
     /// requests so YouTube tailors recommendations to this device.
@@ -178,9 +173,6 @@ public struct AppSettings: Codable, Equatable {
     /// Canonical ordered list of selectable playback speeds — single source of truth.
     public static let availableSpeeds: [Double] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
 
-    /// Canonical ordered list of selectable seek-interval values (seconds) — used by Stepper on iOS and Picker on tvOS.
-    public static let availableSeekOptions: [Int] = [5, 10, 15, 20, 30, 45, 60]
-
     public static let availableGridColumnCounts: ClosedRange<Int> = 1...3
 
     /// `.system` keeps the `AccentColor` asset from the app bundle.
@@ -270,7 +262,6 @@ public struct AppSettings: Codable, Equatable {
         hideWatchedVideos = false
         hideMostRelevantSection = false
         hideWatchedThreshold = 0.9
-        disableAnalytics = false
         hideVideoPremieres = false
         perDeviceRecommendationsEnabled = true
         themeName = .system
@@ -353,7 +344,6 @@ extension AppSettings {
         case hideWatchedVideos
         case hideMostRelevantSection
         case hideWatchedThreshold
-        case disableAnalytics
         case hideVideoPremieres
         case perDeviceRecommendationsEnabled
         case themeName
@@ -406,7 +396,6 @@ extension AppSettings {
             Bool.self, forKey: .hideMostRelevantSection, default: d.hideMostRelevantSection)
         hideWatchedThreshold = c.safeDecode(
             Double.self, forKey: .hideWatchedThreshold, default: d.hideWatchedThreshold)
-        disableAnalytics = c.safeDecode(Bool.self, forKey: .disableAnalytics, default: d.disableAnalytics)
         hideVideoPremieres = c.safeDecode(Bool.self, forKey: .hideVideoPremieres, default: d.hideVideoPremieres)
         perDeviceRecommendationsEnabled = c.safeDecode(
             Bool.self, forKey: .perDeviceRecommendationsEnabled, default: d.perDeviceRecommendationsEnabled)

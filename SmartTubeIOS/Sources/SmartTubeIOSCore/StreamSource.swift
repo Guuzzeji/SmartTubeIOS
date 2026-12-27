@@ -226,5 +226,4 @@ public actor StreamSourceStats: UserDefaultsBackedStore {
     }
 
     func encodedValue() -> [Event] { events }
-    func decodeValue(_ decoded: [Event]) { events = decoded }
 }

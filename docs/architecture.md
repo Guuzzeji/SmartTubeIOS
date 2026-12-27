@@ -23,7 +23,6 @@ graph TD
     subgraph Ext["External systems"]
         InnerTube["InnerTube endpoints<br/>(youtubei.googleapis.com, www.youtube.com)"]
         SponsorBlock["SponsorBlock / DeArrow APIs"]
-        Firebase["Firebase (Crashlytics, Analytics)"]
         WebPlayer["WKWebView-hosted YouTube pages<br/>(TOS player, BotGuard, N-descrambling)"]
         RemoteConfig["Remote ClientConfig<br/>(config/client-config.json)"]
     end
@@ -34,13 +33,9 @@ graph TD
     Core --> RemoteConfig
     Core --> InnerTube
     Core --> SponsorBlock
-    UI --> Firebase
     UI --> WebPlayer
     WebPlayer --> InnerTube
 ```
-
-The tvOS app, Safari extension and Download widget targets are cut (plan Phase 1); delete any that
-still appear in Xcode.
 
 Dependency direction: `SmartTubeIOSCore` must never import `SmartTubeIOS`, SwiftUI, UIKit, AVFoundation, or WebKit (declared in `Package.swift`, **not currently enforced** — see `docs/modernization/AUDIT.md` §2.1). App targets depend on the package; the package never depends on an app target.
 
@@ -53,7 +48,7 @@ Dependency direction: `SmartTubeIOSCore` must never import `SmartTubeIOS`, Swift
 | Playback (`PlaybackViewModel` + AVPlayer path) | `SmartTubeIOS/Sources/SmartTubeIOS/ViewModels/PlaybackViewModel*.swift` | WS4 (seams/pipeline), WS5 (session) | The critical path — see below |
 | TOS player (WKWebView embed) | `SmartTubeIOS/Sources/SmartTubeIOS/Views/Player/TOSPlayer*.swift` | WS5 | Per-video last resort (ADR-0010) |
 | Stream resolution (JS extractors, descramblers) | `SmartTubeIOS/Sources/SmartTubeIOS/Services/YouTube*.swift`, `BotGuardWebViewRunner.swift` | WS4 | New `StreamResolver` target planned (WS8) |
-| App targets, composition roots | `SmartTubeApp/Sources/`, `SmartTubeApp/Smart Tube/` | WS7, WS1 | |
+| App targets, composition roots | `SmartTubeApp/Sources/` | WS7, WS1 | |
 | Tests | `SmartTubeIOS/Tests/`, `SmartTubeApp/UITests/` | WS3 | |
 | Tooling / CI | repo root, `.github/`, `scripts/`, `justfile` | WS1 | |
 | Docs / tasks | `docs/**`, `tasks/**` | WS2 | |

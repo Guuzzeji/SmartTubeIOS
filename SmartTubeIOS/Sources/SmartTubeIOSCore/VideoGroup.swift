@@ -8,38 +8,17 @@ public struct VideoGroup: Identifiable, Sendable {
     public var title: String?
     public var videos: [Video]
     public var nextPageToken: String?
-    public var action: Action
-    /// How this group should be laid out in the UI.
-    /// `.row` renders as a horizontal scrolling shelf (home feed rows);
-    /// `.grid` renders as the default adaptive vertical grid.
-    public var layout: Layout
-
-    public enum Action: Sendable {
-        case append
-        case replace
-        case remove
-        case prepend
-    }
-
-    public enum Layout: Sendable {
-        case grid
-        case row
-    }
 
     public init(
         id: UUID = UUID(),
         title: String? = nil,
         videos: [Video] = [],
-        nextPageToken: String? = nil,
-        action: Action = .replace,
-        layout: Layout = .grid
+        nextPageToken: String? = nil
     ) {
         self.id = id
         self.title = title
         self.videos = videos
         self.nextPageToken = nextPageToken
-        self.action = action
-        self.layout = layout
     }
 }
 
@@ -132,33 +111,6 @@ public struct BrowseSection: Identifiable, Hashable, Sendable {
         BrowseSection(type: .channels),
     ]
 
-    /// All known sections including extended categories (music, gaming, etc.).
-    public static let allSections: [BrowseSection] =
-        defaultSections + [
-            BrowseSection(type: .recommended),
-            BrowseSection(type: .music),
-            BrowseSection(type: .gaming),
-            BrowseSection(type: .news),
-            BrowseSection(type: .live),
-            BrowseSection(type: .sports),
-            BrowseSection(type: .watchLater),
-        ]
-}
-
-// MARK: - SearchResult
-
-public struct SearchResult: Identifiable, Sendable {
-    public let id: UUID
-    public var videos: [Video]
-    public var query: String
-    public var nextPageToken: String?
-
-    public init(id: UUID = UUID(), videos: [Video] = [], query: String, nextPageToken: String? = nil) {
-        self.id = id
-        self.videos = videos
-        self.query = query
-        self.nextPageToken = nextPageToken
-    }
 }
 
 // MARK: - Channel

@@ -33,11 +33,6 @@ public final class CaptionsManager {
         captionFetchTask = nil
     }
 
-    public func cancel() {
-        captionFetchTask?.cancel()
-        captionFetchTask = nil
-    }
-
     /// Selects a caption track and fetches its VTT cues. Pass `nil` to disable captions.
     /// `currentTime` is captured at call-time to update the cue immediately after fetch.
     public func selectCaption(_ track: CaptionTrack?, currentTime: TimeInterval = 0) {

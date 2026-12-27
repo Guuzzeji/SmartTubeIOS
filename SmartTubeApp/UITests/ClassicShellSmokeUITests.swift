@@ -7,6 +7,7 @@ import XCTest
 // AccessibilityID in the app (the UI-test target can't import it). Feeds may be
 // empty without network, so Featured and Subscriptions are checked by their
 // navigation bar instead of their lists.
+// Tabs are found by VoiceOver label: SwiftUI drops identifiers set on icon-only tab labels.
 
 final class ClassicShellSmokeUITests: XCTestCase {
 
@@ -24,18 +25,18 @@ final class ClassicShellSmokeUITests: XCTestCase {
     }
 
     func testFiveTabsExist() {
-        for id in ["tab.featured", "tab.popular", "tab.subscriptions", "tab.account", "tab.search"] {
+        for id in ["Featured", "Popular", "Subscriptions", "Account", "Search"] {
             XCTAssertTrue(app.tabBars.buttons[id].waitForExistence(timeout: 10), "Tab '\(id)' missing")
         }
     }
 
     func testEachTabShowsItsRootScreen() {
         let roots: [(tab: String, root: XCUIElement)] = [
-            ("tab.popular", app.descendants(matching: .any)["popular.pager"]),
-            ("tab.subscriptions", app.navigationBars["Subscriptions"]),
-            ("tab.account", app.descendants(matching: .any)["account.list"]),
-            ("tab.search", app.textFields["search.field"]),
-            ("tab.featured", app.navigationBars["Featured"]),
+            ("Popular", app.descendants(matching: .any)["popular.pager"]),
+            ("Subscriptions", app.navigationBars["Subscriptions"]),
+            ("Account", app.descendants(matching: .any)["account.list"]),
+            ("Search", app.textFields["search.field"]),
+            ("Featured", app.navigationBars["Featured"]),
         ]
         for (tab, root) in roots {
             let button = app.tabBars.buttons[tab]
@@ -46,7 +47,7 @@ final class ClassicShellSmokeUITests: XCTestCase {
     }
 
     func testSettingsOpensFromAccountGear() {
-        let account = app.tabBars.buttons["tab.account"]
+        let account = app.tabBars.buttons["Account"]
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
         let gear = app.buttons["account.settingsButton"]

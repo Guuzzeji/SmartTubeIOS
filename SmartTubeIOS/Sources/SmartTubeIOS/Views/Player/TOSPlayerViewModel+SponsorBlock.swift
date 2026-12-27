@@ -17,8 +17,6 @@ private let tosLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSP
 /// carries the "before" side of that comparison across that async gap.
 struct PendingSkipLog {
     let category: SponsorSegment.Category
-    let segmentStart: Double
-    let segmentEnd: Double
     /// Playback position at the instant the skip was triggered ("before").
     let beforeTime: Double
     /// Where we told the player to seek to (== segmentEnd, named separately for clarity
@@ -176,8 +174,6 @@ extension TOSPlayerViewModel {
             )
             pendingSkipLog = PendingSkipLog(
                 category: seg.category,
-                segmentStart: seg.start,
-                segmentEnd: seg.end,
                 beforeTime: time,
                 targetTime: target
             )

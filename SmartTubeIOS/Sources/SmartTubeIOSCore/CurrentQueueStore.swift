@@ -128,5 +128,4 @@ public actor CurrentQueueStore: UserDefaultsBackedStore {
     // MARK: - UserDefaultsBackedStore
 
     func encodedValue() -> [Video] { videos }
-    func decodeValue(_ decoded: [Video]) { videos = decoded }
 }

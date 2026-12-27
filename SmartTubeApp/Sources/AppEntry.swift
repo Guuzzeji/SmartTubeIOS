@@ -1,18 +1,13 @@
-import FirebaseCore
-import FirebaseCrashlytics
 import SmartTubeIOS
 import SmartTubeIOSCore
 import SwiftUI
 import os
 
-/// Unified entry point for iOS, iPadOS and macOS.
+/// App entry point.
 @main
 struct AppEntry: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
-    // Declared without default values so that init() can call FirebaseApp.configure()
-    // before any of these objects are instantiated. @State default values are evaluated
-    // before init() runs, which would trigger Firebase before it is configured.
     @State private var api: InnerTubeAPI
     @State private var authService: AuthService
     @State private var browseViewModel: BrowseViewModel
@@ -34,28 +29,13 @@ struct AppEntry: App {
         let message: String
     }
 
-    private static let appGroup = "group.com.void.smarttube"
     private static let pendingKey = "pendingVideoID"
     private static let pendingWatchLaterKey = "pendingWatchLaterVideoID"
     private static let pendingQueueKey = "pendingQueueVideoID"
     private static let pendingRSSFeedKey = "pendingRSSFeedURL"
 
     init() {
-        // #92: read the setting before configuring Firebase (and before constructing
-        // anything below that might log through CrashlyticsLogger) so that when
-        // analytics are disabled, FirebaseApp.configure() is never called at all —
-        // no network calls at startup, fixing the delay some users saw when analytics
-        // domains are DNS-blocked. CrashlyticsLogger.isEnabled must be set first so its
-        // methods know to skip Crashlytics.crashlytics() instead of hitting the fatal
-        // "default app not configured" error.
         let settingsStore = SettingsStore()
-        // A build from a fresh clone ships the .example plist, whose placeholder app ID
-        // makes FirebaseApp.configure() throw at launch.
-        let hasFirebaseConfig = FirebaseOptions.defaultOptions()?.googleAppID.contains("YOUR_") == false
-        CrashlyticsLogger.isEnabled = !settingsStore.settings.disableAnalytics && hasFirebaseConfig
-        if CrashlyticsLogger.isEnabled {
-            FirebaseApp.configure()
-        }
         let poTokenProvider: (any PoTokenProvider)? = {
             if let url = settingsStore.settings.poTokenServiceURL {
                 return ServerPoTokenProvider(serviceURL: url)
@@ -89,8 +69,6 @@ struct AppEntry: App {
                 playerState: playerStateStore,
                 tosState: tosPlayerStateStore
             ))
-        // Task #353: keep the Home Screen widget's snapshot in step with the Home page.
-        HomeWidgetPublisher.attach(to: browseViewModel)
 
         // --uitesting-force-stream-method=<method>: restricts exhaustiveRetry to a
         // single named stream-fetching client.  Written here (main thread, before any
@@ -228,7 +206,7 @@ struct AppEntry: App {
         // this video on the next cold start. When the app is already active, scenePhase
         // never transitions to .active, so the onChange handler never fires —
         // handleOpenURL is the only thing that runs, and it must clean up the key itself.
-        if let defaults = UserDefaults(suiteName: Self.appGroup) {
+        if let defaults = UserDefaults(suiteName: AppGroup.identifier) {
             defaults.removeObject(forKey: Self.pendingKey)
             defaults.synchronize()
         }
@@ -238,7 +216,7 @@ struct AppEntry: App {
 
     @MainActor
     private func consumePendingVideoID() {
-        guard let defaults = UserDefaults(suiteName: Self.appGroup),
+        guard let defaults = UserDefaults(suiteName: AppGroup.identifier),
             let videoID = defaults.string(forKey: Self.pendingKey),
             !videoID.isEmpty
         else { return }
@@ -252,7 +230,7 @@ struct AppEntry: App {
 
     @MainActor
     private func consumePendingWatchLaterID() {
-        guard let defaults = UserDefaults(suiteName: Self.appGroup),
+        guard let defaults = UserDefaults(suiteName: AppGroup.identifier),
             let videoID = defaults.string(forKey: Self.pendingWatchLaterKey),
             !videoID.isEmpty
         else { return }
@@ -289,7 +267,7 @@ struct AppEntry: App {
 
     @MainActor
     private func consumePendingQueueVideoID() {
-        guard let defaults = UserDefaults(suiteName: Self.appGroup),
+        guard let defaults = UserDefaults(suiteName: AppGroup.identifier),
             let videoID = defaults.string(forKey: Self.pendingQueueKey),
             !videoID.isEmpty
         else { return }
@@ -305,7 +283,7 @@ struct AppEntry: App {
 
     @MainActor
     private func consumePendingRSSFeedURL() {
-        guard let defaults = UserDefaults(suiteName: Self.appGroup),
+        guard let defaults = UserDefaults(suiteName: AppGroup.identifier),
             let urlString = defaults.string(forKey: Self.pendingRSSFeedKey),
             !urlString.isEmpty,
             let feedURL = URL(string: urlString)
@@ -398,7 +376,7 @@ struct AppEntry: App {
     /// Handles `--uitesting-pending-video=<id>` launch argument.
     ///
     /// Simulates the App Group path: `consumePendingVideoID()` reads `pendingVideoID`
-    /// from `UserDefaults(suiteName: appGroup)` after the Share Extension writes it.
+    /// from `UserDefaults(suiteName: AppGroup.identifier)` after the Share Extension writes it.
     /// In XCUITest the test process cannot write to a shared app group container, so
     /// this launch argument exercises the same `browseViewModel.deepLinkedVideo` code
     /// path without touching UserDefaults at all. Fires only once per launch.

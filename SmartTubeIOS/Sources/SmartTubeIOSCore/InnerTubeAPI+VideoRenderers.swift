@@ -153,7 +153,7 @@ extension InnerTubeAPI {
                     let title = (shelf["title"] as? [String: Any]).flatMap { extractText($0) }
                     let videos = walkShelfContents(shelf["contents"] as Any).filter { !$0.isShort }
                     if !videos.isEmpty {
-                        rows.append(VideoGroup(title: title, videos: videos, layout: .row))
+                        rows.append(VideoGroup(title: title, videos: videos))
                     }
                     return
                 }

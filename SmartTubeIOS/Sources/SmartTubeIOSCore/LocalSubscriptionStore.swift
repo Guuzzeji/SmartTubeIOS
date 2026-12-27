@@ -88,5 +88,4 @@ public actor LocalSubscriptionStore: UserDefaultsBackedStore {
     // MARK: - UserDefaultsBackedStore
 
     func encodedValue() -> [String: LocalChannel] { channels }
-    func decodeValue(_ decoded: [String: LocalChannel]) { channels = decoded }
 }

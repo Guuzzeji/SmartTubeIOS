@@ -3,7 +3,7 @@ import Observation
 import SmartTubeIOSCore
 import os
 
-let authLog = CrashlyticsLogger(category: "Auth")
+let authLog = AppLogger(category: "Auth")
 
 // MARK: - AuthService
 //
@@ -222,21 +222,6 @@ public final class AuthService {
                 interval: interval,
                 creds: creds,
                 pollImmediately: true)
-        }
-    }
-
-    /// Refreshes the access token now if it has expired or will expire within the next 5 minutes.
-    /// Safe to call on every app-active transition. No-op when not signed in.
-    public func refreshIfNeeded() async {
-        guard isSignedIn, let expiry = tokenExpiry else { return }
-        guard expiry.timeIntervalSinceNow < 5 * 60 else { return }
-        guard let refresh = refreshToken else { return }
-        authLog.notice("refreshIfNeeded() — token expires soon, refreshing")
-        let creds = await credentialsFetcher.credentials()
-        do {
-            try await refreshAccessToken(refreshToken: refresh, creds: creds)
-        } catch {
-            authLog.error("refreshIfNeeded() failed: \(String(describing: error))")
         }
     }
 

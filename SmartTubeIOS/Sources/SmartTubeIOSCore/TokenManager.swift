@@ -193,10 +193,6 @@ public actor TokenManager {
     // MARK: - Reads
 
     public func currentAccessToken() -> String? { secrets.access }
-    public func currentRefreshToken() -> String? { secrets.refresh }
-    public func currentTokenExpiry() -> Date? { secrets.expiry }
-    public func currentAccountName() -> String? { activeAccount?.name }
-    public func currentAvatarURL() -> URL? { activeAccount?.avatarURL }
     public func currentPageId() -> String? { activeAccount?.lastPageId }
     public func isSignedIn() -> Bool { secrets.access != nil }
     public func currentAccounts() -> [StoredAccount] { accounts }

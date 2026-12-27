@@ -35,19 +35,6 @@ extension InnerTubeAPI {
         return info
     }
 
-    /// Fetches player info using the Web client, which returns muxed (video+audio)
-    /// MP4 streams suitable for direct file download and saving to Photos.
-    /// The iOS client only returns adaptive-only streams; the Web client includes
-    /// itag 18 (360p muxed) and itag 22 (720p muxed) in the `formats` array.
-    public func fetchPlayerInfoForDownload(videoId: String) async throws -> PlayerInfo {
-        var body = makeBody(client: webClientContext)
-        body["videoId"] = videoId
-        body["racyCheckOk"] = true
-        body["contentCheckOk"] = true
-        let data = try await post(endpoint: "player", body: body)
-        return try parsePlayerInfo(from: data, videoId: videoId)
-    }
-
     /// Fetches player info using the WebSafari client with `serviceIntegrityDimensions.poToken`
     /// and the WKWebView's WEB session `visitorData` in the client context.
     ///

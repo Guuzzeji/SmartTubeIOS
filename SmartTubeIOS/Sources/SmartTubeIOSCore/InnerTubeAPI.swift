@@ -57,7 +57,6 @@ public actor InnerTubeAPI {
     // All injection points are gated on `poToken != nil` (zero behaviour change when nil).
     var poToken: String?
     var poTokenVideoId: String?
-    var poTokenExpiry: Date?
 
     // MARK: - External PoToken API (Option B)
 
@@ -78,17 +77,6 @@ public actor InnerTubeAPI {
     /// Used by `tryAllStreams` to decide whether to attempt rqh=1 adaptive composition.
     public func hasPoToken(for videoId: String) -> Bool {
         return poToken != nil && poTokenVideoId == videoId
-    }
-
-    /// Returns the cached PO token for `videoId`, or nil if none is available.
-    /// Phase -1a uses this to recover the BotGuard-minted token when
-    /// `VideoPreloadCache.wkHLSPoTokenCache` is empty (e.g. for videos that have no
-    /// `serviceIntegrityDimensions.poToken` in their player API response — the WKWebView
-    /// extractor stores nil in the cache, but BotGuard may have minted a token separately
-    /// during the 2 s prefetchPoToken window in loadAsync).
-    public func currentPoToken(for videoId: String) -> String? {
-        guard poTokenVideoId == videoId else { return nil }
-        return poToken
     }
 
     /// Fetches a PO token from the configured provider in the background and caches it
@@ -291,7 +279,7 @@ public actor InnerTubeAPI {
 
     /// Request timeout for all InnerTube API calls (NW-4-FIX).
     /// Set to 30 s to fail fast on slow/throttled youtubei.googleapis.com requests.
-    /// Firebase issue 709b3e91 showed a 2m48s hang when this was left at the OS default.
+    /// Issue 709b3e91 showed a 2m48s hang when this was left at the OS default.
     static let requestTimeoutInterval: TimeInterval = 30
 
     public init(
@@ -300,7 +288,7 @@ public actor InnerTubeAPI {
     ) {
         let config = URLSessionConfiguration.default
         // NW-4-FIX: 30 s request timeout. Slow/throttled youtubei.googleapis.com requests
-        // previously hung for over 2 minutes (Firebase issue 709b3e91) because the OS default
+        // previously hung for over 2 minutes (issue 709b3e91) because the OS default
         // (60 s) was too permissive. 30 s is a good balance between fast failure on truly
         // stuck requests and tolerance for temporarily slow cellular connections.
         config.timeoutIntervalForRequest = Self.requestTimeoutInterval

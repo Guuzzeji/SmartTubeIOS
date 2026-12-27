@@ -39,15 +39,6 @@
 	<string>public.app-category.entertainment</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>UncTube uses your local network to find AirPlay-compatible devices for casting videos to your TV.</string>
-	<!-- Downloading is compiled out (App Store guideline 5.2.3). When building with
-	     ENABLE_DOWNLOADS, restore these keys:
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>UncTube needs access to save downloaded videos to your Photos library.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
-	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
-	<true/>
-	-->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
@@ -67,13 +58,6 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
 </dict>
 </plist>

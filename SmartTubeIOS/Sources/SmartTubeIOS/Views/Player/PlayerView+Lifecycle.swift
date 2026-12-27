@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 import os
 
-private let swipeLog = CrashlyticsLogger(category: "Player")
+private let swipeLog = AppLogger(category: "Player")
 
 // MARK: - PlayerView Lifecycle
 extension PlayerView {
@@ -243,7 +243,6 @@ extension PlayerView {
                                 channelTitle: "",
                                 thumbnailURL: card.thumbnailURL
                             )
-                            CrashlyticsLogger.setIntendedVideo(id: videoId, title: card.title)
                             vm.load(video: video)
                         }
                     )
@@ -469,9 +468,6 @@ extension PlayerView {
         PlayerControlsOverlay(
             size: size,
             safeAreaInsets: safeAreaInsets,
-            video: video,
-            pipController: pipController,
-            isPiPActive: isPiPActive,
             isLandscapeLocked: $isLandscapeLocked,
             onDoubleTap: handleDoubleTap
         )

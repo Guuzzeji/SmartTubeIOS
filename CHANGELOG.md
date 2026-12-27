@@ -16,7 +16,12 @@ A hard fork for iPhone only (iOS 26), modelled on the 2011 iPhone YouTube app (A
 - **Stream resolution** — a `StreamSource` pipeline (visionos, mweb, websafari, tvembedded, webview-hls) runs before the legacy cascade, ordered and budgeted by a remote `ClientConfig` with bundled defaults. Settings → Playback diagnostics shows per-source success.
 - **Shell** — five tabs (Featured, Popular, Subscriptions, Account, Search), one `VideoRow` everywhere, a portrait watch page with Up next and Comments, and the mini player in the tab bar accessory.
 
+### Removed
+- **Crash reporting** — Firebase and the "Share crash reports" setting are gone. The app has no third-party dependencies.
+- **Extensions** — the Safari extension and the Home Screen widget are removed; the Share extension stays.
+
 ### Added
+- **AltStore** — each release publishes an IPA and an AltStore source.
 - **Multiple Google accounts** — add, switch and sign out per account from the Account tab; tokens and SAPISID are kept per account.
 - **Favorites** — device-only starred videos in the Account tab.
 

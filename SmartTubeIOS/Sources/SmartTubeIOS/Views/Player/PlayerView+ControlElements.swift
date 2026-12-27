@@ -4,7 +4,7 @@ import SmartTubeIOSCore
 import SwiftUI
 import UIKit
 
-private let controlsLog = CrashlyticsLogger(category: "Player")
+private let controlsLog = AppLogger(category: "Player")
 
 // MARK: - PlayerControlsOverlay
 //
@@ -15,9 +15,6 @@ private let controlsLog = CrashlyticsLogger(category: "Player")
 struct PlayerControlsOverlay: View {
     let size: CGSize
     let safeAreaInsets: EdgeInsets
-    let video: Video
-    let pipController: AVPictureInPictureController?
-    let isPiPActive: Bool
     @Binding var isLandscapeLocked: Bool
     /// Double-tap on the scrim, x from 0 to 1: seeks at the edges (the same handler as
     /// with the controls hidden).
