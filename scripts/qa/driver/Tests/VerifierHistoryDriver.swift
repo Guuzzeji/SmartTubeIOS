@@ -104,7 +104,7 @@ final class VerifierHistoryDriver: XCTestCase {
         }
         QA.shot("cm-1")
         QA.dumpTree(app, "cm-tree")
-        app.buttons["Done"].firstMatch.tap()
+        QA.closeSheet(in: app)
         QA.log("sheet closed=\(QA.wait(sheet, "exists == false", timeout: 5))")
     }
 

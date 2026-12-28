@@ -138,7 +138,7 @@ final class ExplorerRound2Driver: XCTestCase {
         let t0 = Date()
         QA.log("toast: \(toastText(app)) after \(Date().timeIntervalSince(t0))")
         QA.shot("p2-after-pick")
-        QA.log("picker still up: \(app.buttons["Cancel"].waitForExistence(timeout: 2))")
+        QA.log("picker still up: \(QA.sheetGrabber(in: app).waitForExistence(timeout: 2))")
     }
 
     func testLongPress() {
@@ -482,8 +482,8 @@ final class ExplorerRound2Driver: XCTestCase {
         QA.shot("cc0-desc")
         chap.tap()
         QA.shot("cc1-after-chapter")
-        QA.log("sheet still open after chapter tap: \(app.buttons["Done"].exists)")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        QA.log("sheet still open after chapter tap: \(QA.sheetGrabber(in: app).exists)")
+        if QA.sheetGrabber(in: app).exists { QA.closeSheet(in: app) }
         let play = QA.element("player.playPauseButton", in: app)
         if !play.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap() }
         _ = play.waitForExistence(timeout: 5)
@@ -655,14 +655,14 @@ final class ExplorerRound2Driver: XCTestCase {
     func testAccountTour() {
         let app = QA.launch(["--uitesting-tab=account"])
         QA.tap("account.header", in: app)
-        _ = app.buttons["Done"].waitForExistence(timeout: 5)
+        _ = QA.sheetGrabber(in: app).waitForExistence(timeout: 5)
         QA.shot("at1-switcher"); QA.dumpTree(app, "at1-switcher")
         let own = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Spooder Man'")).firstMatch
         own.tap()
         let ex = XCTestExpectation(); _ = XCTWaiter().wait(for: [ex], timeout: 2)
         QA.shot("at2-after-own")
-        QA.log("after tapping own account: Done exists \(app.buttons["Done"].exists) featured selected \(app.tabBars.buttons["Featured"].isSelected)")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        QA.log("after tapping own account: sheet open \(QA.sheetGrabber(in: app).exists) featured selected \(app.tabBars.buttons["Featured"].isSelected)")
+        if QA.sheetGrabber(in: app).exists { QA.closeSheet(in: app) }
         QA.tapTab("account", in: app)
         // History
         QA.tap("account.history", in: app)
@@ -964,8 +964,8 @@ final class ExplorerRound2Driver: XCTestCase {
         XCTAssertTrue(so.waitForExistence(timeout: 8))
         so.tap(); settle(2)
         QA.shot("so1-after-signout")
-        QA.log("done button exists after signout: \(app.buttons["Done"].exists) sheet nav \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        QA.log("sheet open after signout: \(QA.sheetGrabber(in: app).exists) sheet nav \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
+        if QA.sheetGrabber(in: app).exists { QA.closeSheet(in: app) }
         settle(1); QA.shot("so2-account")
         QA.dumpTree(app, "so2-account")
         for tab in ["featured", "popular", "subscriptions", "search"] {

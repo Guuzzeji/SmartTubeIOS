@@ -132,14 +132,7 @@ struct AccountToolbarButton: View {
         .accessibilityIdentifier(AccessibilityID.Feed.accountButton)
         .sheet(isPresented: $showSheet) {
             if auth.isSignedIn {
-                NavigationStack {
-                    AccountSwitcherView()
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { showSheet = false }
-                            }
-                        }
-                }
+                AccountSwitcherSheet()
             } else {
                 SignInView()
             }

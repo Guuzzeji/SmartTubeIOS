@@ -68,12 +68,8 @@ struct PlaylistPickerSheet: View {
                     : String(localized: "Move to Playlist", bundle: .module)
             )
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "Cancel", bundle: .module)) { dismiss() }
-                }
-            }
         }
+        .swipeToCloseSheet()
         .task { await load() }
     }
 

@@ -113,8 +113,7 @@ final class ExplorerSigninDriver: XCTestCase {
         _ = app.navigationBars["Accounts"].waitForExistence(timeout: 10)
         QA.shot("10-account-switcher")
         QA.dumpTree(app, "10-account-switcher")
-        let done = app.buttons["Done"].firstMatch
-        if done.waitForExistence(timeout: 5) { done.tap() }
+        QA.closeSheet(in: app)
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         QA.shot("11-account-after-done")
     }
@@ -225,8 +224,7 @@ final class ExplorerSigninDriver: XCTestCase {
         _ = app.buttons.matching(NSPredicate(format: "label CONTAINS 'repl'")).firstMatch.waitForExistence(timeout: 15)
         QA.shot("53-comments")
         QA.dumpTree(app, "53-comments")
-        let done = app.buttons["Done"].firstMatch
-        if done.waitForExistence(timeout: 5) { done.tap() }
+        QA.closeSheet(in: app)
         let save = QA.element("watch.playlistButton", in: app)
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         app.buttons["Comments"].firstMatch.swipeLeft()
@@ -236,8 +234,7 @@ final class ExplorerSigninDriver: XCTestCase {
         _ = app.cells.firstMatch.waitForExistence(timeout: 15)
         QA.shot("52-save-sheet")
         QA.dumpTree(app, "52-save-sheet")
-        let cancel = app.buttons["Cancel"].firstMatch
-        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        QA.closeSheet(in: app)
     }
 
     /// Logs every row of Account > Channels.
@@ -293,8 +290,7 @@ final class ExplorerSigninDriver: XCTestCase {
         QA.shot("52-save-sheet")
         QA.dumpTree(app, "52-save-sheet")
         QA.log("save sheet cells: \(app.cells.allElementsBoundByIndex.map(\.label))")
-        let cancel = app.buttons["Cancel"].firstMatch
-        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        QA.closeSheet(in: app)
     }
 
     func testSaveToWatchLater() {
@@ -346,8 +342,10 @@ final class ExplorerSigninDriver: XCTestCase {
 
     func testSignedOutTour() {
         let app = QA.attach()
-        let done = app.buttons["Done"].firstMatch
-        if done.waitForExistence(timeout: 3) { QA.log("switcher sheet still up after sign out; tapping Done"); done.tap() }
+        if QA.sheetGrabber(in: app).waitForExistence(timeout: 3) {
+            QA.log("switcher sheet still up after sign out; swiping it down")
+            QA.closeSheet(in: app)
+        }
         QA.tapTab("account", in: app)
         let signIn = QA.element("account.signIn", in: app)
         QA.log("signed-out header=\(signIn.waitForExistence(timeout: 10))")
@@ -382,8 +380,7 @@ final class ExplorerSigninDriver: XCTestCase {
         _ = open.waitForExistence(timeout: 10)
         QA.shot("81-sheet-after-background")
         QA.log("open button after background exists=\(open.exists)")
-        let cancel = app.buttons["Cancel"].firstMatch
-        cancel.tap()
+        QA.closeSheet(in: app)
         QA.log("sheet dismissed=\(QA.wait(open, "exists == false", timeout: 5)) clipboard=\(code1 ?? "nil")")
         QA.shot("82-after-cancel")
         guard QA.tap("account.signIn", in: app, timeout: 10) else { return }
@@ -392,7 +389,7 @@ final class ExplorerSigninDriver: XCTestCase {
         app.buttons["Get a new code"].firstMatch.tap()
         _ = open.waitForExistence(timeout: 30)
         QA.shot("84-new-code")
-        app.buttons["Cancel"].firstMatch.tap()
+        QA.closeSheet(in: app)
     }
 
     /// Declines on Google's consent page, then dismisses the error alert with Cancel.

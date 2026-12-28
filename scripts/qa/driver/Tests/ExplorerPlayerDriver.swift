@@ -83,7 +83,7 @@ final class ExplorerPlayerDriver: XCTestCase {
         QA.tap("watch.description", in: app)
         QA.shot("sheet-1-desc")
         QA.dumpTree(app, "sheet-desc-tree")
-        if app.buttons["Done"].waitForExistence(timeout: 3) { app.buttons["Done"].tap() }
+        QA.closeSheet(in: app)
         QA.tap("watch.commentsRow", in: app)
         let sheet = QA.element("watch.commentsSheet", in: app)
         QA.log("comments sheet \(QA.secondsUntilExists(sheet, timeout: 15))s")
@@ -91,7 +91,7 @@ final class ExplorerPlayerDriver: XCTestCase {
         QA.dumpTree(app, "sheet-comments-tree")
         app.swipeUp()
         QA.shot("sheet-3-comments-scrolled")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        QA.closeSheet(in: app)
         // favorite
         let fav = QA.element("watch.favoriteButton", in: app)
         fav.tap(); QA.log("fav label after tap: \(fav.label)")
@@ -114,11 +114,10 @@ final class ExplorerPlayerDriver: XCTestCase {
         _ = QA.element("watch.page", in: app).waitForExistence(timeout: 20)
         _ = QA.element("watch.upNext", in: app).waitForExistence(timeout: 15)
         QA.tap("watch.description", in: app)
-        let done = app.buttons["Done"].firstMatch
-        QA.log("desc sheet done exists=\(done.waitForExistence(timeout: 5))")
+        QA.log("desc sheet open=\(QA.sheetGrabber(in: app).waitForExistence(timeout: 5))")
         QA.shot("chips-1-desc")
         QA.dumpTree(app, "chips-desc-tree")
-        if done.exists { done.tap() }
+        QA.closeSheet(in: app)
         scrollChips(app)
         QA.shot("chips-2-scrolled")
         QA.dumpTree(app, "chips-scrolled-tree")

@@ -162,6 +162,6 @@ final class FixerListsDriver: XCTestCase {
         XCTAssertFalse(app.buttons["Liked videos"].exists, "Liked videos listed")
         QA.shot("v1-save-sheet")
         QA.dumpTree(app, "v1-save-sheet")
-        app.buttons["Cancel"].firstMatch.tap()
+        QA.closeSheet(in: app)
     }
 }

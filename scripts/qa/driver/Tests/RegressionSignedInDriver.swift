@@ -183,8 +183,7 @@ final class RegressionSignedInDriver: XCTestCase {
         let sheetOk = app.navigationBars["Save to playlist"].waitForExistence(timeout: 15) || app.staticTexts["Save to playlist"].waitForExistence(timeout: 3)
         pause(2)
         QA.shot("4f-save-sheet")
-        let cancel = app.buttons["Cancel"].firstMatch
-        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        QA.closeSheet(in: app)
         let closed = QA.wait(app.navigationBars["Save to playlist"], "exists == false", timeout: 8)
         verdict("4e", sheetOk && closed, "sheet=\(sheetOk) closed=\(closed)")
         save = QA.element("watch.playlistButton", in: app)
@@ -201,8 +200,7 @@ final class RegressionSignedInDriver: XCTestCase {
             copen = QA.element("watch.commentsSheet", in: app).waitForExistence(timeout: 10)
             pause(3)
             QA.shot("4h-comments")
-            let done = app.buttons["Done"].firstMatch
-            if done.waitForExistence(timeout: 5) { done.tap() } else { app.swipeDown() }
+            QA.closeSheet(in: app)
         }
         let cclosed = QA.wait(QA.element("watch.commentsSheet", in: app), "exists == false", timeout: 8)
         QA.shot("4i-comments-closed")

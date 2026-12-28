@@ -55,16 +55,7 @@ struct AccountView: View {
         }
         .navigationDestination(for: Destination.self) { destination(for: $0) }
         .sheet(isPresented: $showSignIn) { SignInView() }
-        .sheet(isPresented: $showAccounts) {
-            NavigationStack {
-                AccountSwitcherView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showAccounts = false }
-                        }
-                    }
-            }
-        }
+        .sheet(isPresented: $showAccounts) { AccountSwitcherSheet() }
     }
 
     private var signedOutHeader: some View {

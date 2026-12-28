@@ -49,7 +49,7 @@ Used by Featured, Popular, Subscriptions, History, Watch later and Playlists. Co
 ### AccountToolbarButton (`BrowseFeedList.swift:104`)
 Top-right on the Featured, Popular and Subscriptions roots (via `tabRootHeader`, `:78`). ID is `feed.accountButton`.
 - Signed out: it shows a person icon with label "Sign in", and tapping opens SignInView as a sheet.
-- Signed in: it shows the avatar with the account name as its label, and tapping opens a sheet with AccountSwitcherView and a "Done" button.
+- Signed in: it shows the avatar with the account name as its label, and tapping opens AccountSwitcherSheet. Swipe down to close.
 
 ## Tab: Featured
 - File: `Views/Featured/FeaturedView.swift:10`. It is a `BrowseFeedList` over the shared app-wide `BrowseViewModel`, which stays on `.home`.
@@ -108,7 +108,7 @@ Signed-in vs signed-out:
 | Tab button | `tab.account` | Selects Account. | No |
 | Settings (toolbar gear, label "Settings") | `account.settingsButton` | Pushes SettingsView. | No |
 | "Sign in" prominent button (signed-out header) | `account.signIn` | Opens SignInView as a sheet. | Signed-out only |
-| Header button (avatar, name, "Switch account" or the channel name) | `account.header` | Opens a sheet with AccountSwitcherView and a "Done" button. Hint: "Switch account or channel". | Yes |
+| Header button (avatar, name, "Switch account" or the channel name) | `account.header` | Opens AccountSwitcherSheet. Swipe down to close. Hint: "Switch account or channel". | Yes |
 | History | `account.history` | Pushes `SectionFeedView(.history)`. Empty state "No history yet". | No (signed-out shows local history) |
 | Watch later | `account.watchLater` | Pushes `SectionFeedView(.watchLater)`. Empty state "Nothing saved". | Yes |
 | Liked videos | `account.liked` | Pushes PlaylistView with playlistId "LL". | Yes |
@@ -137,8 +137,8 @@ Signed-in vs signed-out:
 ## Account switcher (sheet or Settings push)
 - File: `Views/Account/AccountSwitcherView.swift:9`. Title "Accounts".
 - Reached from:
-  - the `account.header` sheet (with Done),
-  - `feed.accountButton` when signed in (sheet with Done),
+  - the `account.header` sheet,
+  - `feed.accountButton` when signed in (sheet),
   - Settings > Accounts (push, `settings.accountsLink`).
 
 | Control | AccessibilityID | Expected behaviour | Signed-in only? |
@@ -148,7 +148,7 @@ Signed-in vs signed-out:
 | "Add account" | `accounts.addButton` | Opens SignInView as a sheet. | Yes |
 | Channels section (only if `auth.channels.count > 1`) with ChannelRow buttons | none | `auth.selectChannel(channel)`. Shows "Primary account" caption and a checkmark for the active channel. | Yes |
 | "Sign out of this account" (destructive; shown if `activeAccountID != nil`) | none | `auth.signOut()`. | Yes |
-| "Done" (sheet contexts) | none | Closes the sheet. | Yes |
+| Grabber (sheet contexts) | none | Swiping down closes the sheet. No Done button. | Yes |
 
 ## Sign in (sheet)
 - File: `Views/Common/SignInView.swift:9`.
@@ -168,10 +168,10 @@ Signed-in vs signed-out:
 | Step 2 "Come back here" | none | Spinner and text. Closes itself on success. | No |
 | Countdown label | none | "Code expires in m:ss". On expiry it shows "Code expired" and, after 3 s, fetches a new code automatically. | No |
 | "Get a new code" | none | Restarts `beginSignIn`. | No |
-| "Cancel" (toolbar) | none | `auth.cancelSignIn()` and dismiss. | No |
+| Grabber | none | Swiping down closes the sheet and calls `auth.cancelSignIn()`. No Cancel button. | No |
 | Error alert "Can't sign in" | none | "Try again" retries. "Cancel" clears the error. | No |
 
-Gap: Cancel, Get a new code and the error alert have no accessibility IDs. Tests must match by label.
+Gap: Get a new code and the error alert have no accessibility IDs. Tests must match by label.
 
 ## Tab: Search
 - File: `Views/Search/SearchView.swift:11` (body at `:22`).
@@ -259,7 +259,7 @@ Also used in WatchView. ID is `channel.followButton`, and on the Watch page it i
 - Title "Copy to Playlist" / "Move to Playlist".
 - States: loading spinner, "Could Not Load Playlists", "No Playlists", or the list. Rows show title and count.
 - Tapping a row calls `addToPlaylist`. In move mode it also removes from the source.
-- Dismisses automatically. "Cancel" in the toolbar.
+- Dismisses automatically after a pick. Swiping down closes it without saving. Medium and large detents.
 - No accessibility IDs. Signed-in only.
 
 ## Watch page (full-screen cover)
@@ -290,12 +290,13 @@ Also used in WatchView. ID is `channel.followButton`, and on the Watch page it i
 | Up next rows | `video.card.<id>` | `vm.load(video:)`, so the same player instance switches video in place. The first row is highlighted when the video has ended. Skeleton cards with label "Loading" while related videos load. | No |
 
 ### Sheets from the Watch page
-- **DescriptionSheet** (`:460`, "Description", Done).
+All three are in `Views/Watch/WatchSheets.swift`, have medium and large detents, and close by swiping down (no Done button).
+- **DescriptionSheet** ("Description").
   - Contains title, stats, selectable description text with links, and a Chapters list.
   - Tapping a chapter seeks and closes the sheet.
   - Description timestamps become `smarttube://seek/<s>` links. They seek, and `OpenURLAction` handles them.
-- **ChaptersSheet** (`:417`, Done). The current chapter is highlighted. Tapping seeks and closes.
-- **CommentsSheet** (`:535`, `watch.commentsSheet`, "Comments", Done). Medium and large detents. Contains CommentsListView.
+- **ChaptersSheet** ("Chapters"). The current chapter is highlighted. Tapping seeks and closes.
+- **CommentsSheet** (`watch.commentsSheet`, "Comments"). Contains CommentsListView.
 
 ### CommentsListView (`Views/Watch/CommentsListView.swift:8`)
 - Empty shows a spinner while loading, otherwise "No comments yet".
@@ -437,8 +438,8 @@ There is no on-screen close or play button on the AVPlayer mini player. Playback
 | More: Like / Dislike | `tosPlayer.moreMenu.likeRow` / `.dislikeRow` | Like or dislike. | Yes |
 | More: Sleep timer | `tosPlayer.moreMenu.sleepTimerRow` | Submenu: Off, N minutes. | No |
 | More: Share | `tosPlayer.moreMenu.shareRow` | ShareLink. | No |
-| More: Comments | `tosPlayer.moreMenu.commentsRow` | Opens `CommentsOverlayView` (title "Comments"; close x; "No comments available."). | No |
-| More: Chapters (only when chapters exist) | `tosPlayer.moreMenu.chaptersRow` | Opens `ChaptersOverlayView`. Rows are `tosPlayer.chaptersOverlay.chapter.<id>`. | No |
+| More: Comments | `tosPlayer.moreMenu.commentsRow` | Opens CommentsSheet, as on the Watch page. | No |
+| More: Chapters (only when chapters exist) | `tosPlayer.moreMenu.chaptersRow` | Opens ChaptersSheet, without a highlighted current chapter. Tapping seeks and closes. | No |
 | More: Loop | `tosPlayer.moreMenu.loopRow` | Toggles looping. | No |
 | SponsorBlock skip toast | `tosPlayer.skipToast` | A "Skip <label>" button, plus the report button `tosPlayer.reportSegmentButton` (label "Report Incorrect Segment"). | No |
 | Auto-skip undo toast | `tosPlayer.undoAutoSkipToast` | Undo, plus the report button. | No |
