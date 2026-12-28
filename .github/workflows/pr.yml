@@ -5,13 +5,13 @@ on:
 concurrency: { group: "pr-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   gate:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        # Pinned; the available versions are listed in the actions/runner-images macos-26 readme.
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+        # Pinned; the available versions are listed in the actions/runner-images xcode-27 readme.
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - name: Install tools
         run: brew install just swiftlint
       - name: Docs sanity
