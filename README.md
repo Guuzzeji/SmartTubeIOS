@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/logo.png" width="180" alt="UncTube logo: a glossy LCD TV with a play button"/>
+  <img src="docs/screenshots/logo.png" width="180" alt="UncTube logo: a play button with eyes, eyebrows and a big moustache"/>
 </p>
 
 <h1 align="center">UncTube</h1>
@@ -12,7 +12,7 @@ A native Swift/SwiftUI YouTube client for iPhone, modelled on the classic 2011 i
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/boot.gif" width="160" alt="Boot animation: the TV switches on, then fades into the app"/></td>
+    <td><img src="docs/screenshots/boot.gif" width="160" alt="Boot animation: Unc wakes up, then fades into the app"/></td>
     <td><img src="docs/screenshots/featured.png" width="160" alt="Featured tab"/></td>
     <td><img src="docs/screenshots/popular.png" width="160" alt="Popular tab"/></td>
     <td><img src="docs/screenshots/watch.png" width="160" alt="Watch page"/></td>

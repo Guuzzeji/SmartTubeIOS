@@ -46,7 +46,7 @@ def main(ipa: str, repo: str, tag: str) -> None:
                 "subtitle": "YouTube without Shorts.",
                 "localizedDescription": "A native YouTube client for iPhone, modelled on the classic 2011 "
                 "iPhone YouTube app. Five tabs, plain video lists, no Shorts, no ads.",
-                "iconURL": f"{raw}/docs/screenshots/logo.png",
+                "iconURL": f"{raw}/SmartTubeApp/SmartTubeApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
                 "tintColor": "#FF0000",
                 "category": "entertainment",
                 "screenshots": [f"{raw}/docs/screenshots/{name}.png" for name in SCREENSHOTS],
