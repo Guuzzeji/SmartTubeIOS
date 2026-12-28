@@ -9,6 +9,8 @@ Naming a new module after a concept not listed here requires adding the term in 
 - **Video** — a single YouTube video, the base content unit.
 - **Short** — *removed* (ADR-0010): vertical short-form videos are filtered out of every feed;
   only `isShort` and the link parser still know the word.
+- **Unwatchable video** — a members-only upload, YouTube movie or show, or paid-channel title.
+  `InnerTubeAPI+Unwatchable.swift` hides them from every list by badge and type, never by title.
 - **Feed / Continuation** — a tab's flat list of videos (Featured, Popular, Subscriptions,
   Search results, …) is a *feed*; the pagination token to fetch more of it is a *continuation*.
 - **Tab** — one of the five shell tabs: Featured, Popular, Subscriptions, Account, Search.
