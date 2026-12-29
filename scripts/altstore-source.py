@@ -36,7 +36,7 @@ def main(ipa: str, repo: str, tag: str) -> None:
     source = {
         "name": "UncTube",
         "subtitle": "A YouTube client for iPhone without Shorts.",
-        "website": f"https://github.com/{repo}",
+        "website": "https://guuzzeji.github.io/UncTube/",
         "tintColor": "#FF0000",
         "apps": [
             {

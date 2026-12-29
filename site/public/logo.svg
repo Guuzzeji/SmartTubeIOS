@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+<linearGradient id="back" x2="0" y2="1"><stop offset="0.0" stop-color="#ff4133"/><stop offset="0.5" stop-color="#ff1420"/><stop offset="1.0" stop-color="#e0001b"/></linearGradient>
+<linearGradient id="play" gradientUnits="userSpaceOnUse" x1="0" y1="200" x2="0" y2="830"><stop offset="0.0" stop-color="#ffffff"/><stop offset="1.0" stop-color="#ffe9d2"/></linearGradient>
+<linearGradient id="hair" x2="0" y2="1"><stop offset="0.0" stop-color="#4a2a20"/><stop offset="1.0" stop-color="#1e0f0b"/></linearGradient>
+<radialGradient id="glow" cx=".5" cy="0" r=".8"><stop stop-color="#fff" stop-opacity="0.08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<filter id="far" x="-30%" y="-60%" width="160%" height="240%"><feDropShadow dx="0" dy="26" stdDeviation="26" flood-color="#7a0012" flood-opacity=".5"/></filter><filter id="near" x="-30%" y="-60%" width="160%" height="240%"><feDropShadow dx="0" dy="12" stdDeviation="11" flood-color="#7a0012" flood-opacity=".5"/></filter></defs>
+<rect width="1024" height="1024" rx="230" fill="url(#back)"/>
+<rect width="1024" height="1024" rx="230" fill="url(#glow)"/>
+<path d="M372 262 L372 762 L792 512Z" fill="url(#play)" stroke="url(#play)" stroke-width="130" stroke-linejoin="round" filter="url(#far)"/>
+<g filter="url(#near)"><path transform="translate(492 602) scale(1.15)" d="M0 -38 C-45 -85 -125 -70 -165 -15 C-190 20 -225 25 -255 5 C-240 75 -165 105 -95 85 C-50 72 -15 45 0 20 C15 45 50 72 95 85 C165 105 240 75 255 5 C225 25 190 20 165 -15 C125 -70 45 -85 0 -38Z" fill="url(#hair)"/></g>
+<ellipse cx="410" cy="446" rx="33" ry="39" fill="#120908"/><circle cx="421" cy="431" r="11" fill="#fff"/><ellipse cx="574" cy="446" rx="33" ry="39" fill="#120908"/><circle cx="585" cy="431" r="11" fill="#fff"/>
+<path d="M364 372 Q404 336 448 362 M536 362 Q580 336 620 372" fill="none" stroke="#2e1812" stroke-width="28" stroke-linecap="round"/></svg>

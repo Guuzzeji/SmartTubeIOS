@@ -65,6 +65,10 @@ probe destination=("platform=iOS Simulator,name=" + sim):
 ipa version="" build="":
     {{root}}/scripts/build-ipa.sh "{{version}}" "{{build}}"
 
+# website dev server at http://localhost:5173/UncTube/
+site:
+    cd {{root}}/site && npm install && npm run dev
+
 ci: secrets-check doc-links format-check lint test-unit
     @echo "CI gate passed"
 
