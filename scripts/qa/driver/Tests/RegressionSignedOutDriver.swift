@@ -125,7 +125,7 @@ final class RegressionSignedOutDriver: XCTestCase {
         QA.shot("8-top")
         // push/modal rows
         let signIn = QA.element("settings.signInButton", in: app)
-        if signIn.exists { signIn.tap(); pause(1.5); QA.shot("8-signin"); if app.buttons["BackButton"].firstMatch.exists { back("Sign in") } else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap(); pause(1); ok.append("Sign in (sheet)") } else { app.swipeDown(); pause(1); ok.append("Sign in (swipe)") }; if !isSettings(app) { bad.append("Sign in: no return") } }
+        if signIn.exists { signIn.tap(); pause(1.5); QA.shot("8-signin"); if app.buttons["BackButton"].firstMatch.exists { back("Sign in") } else if QA.closeSheet(in: app) { ok.append("Sign in (sheet)") }; if !isSettings(app) { bad.append("Sign in: no return") } }
         for id in ["settings.qualityPicker", "settings.cellularQualityPicker", "settings.autoplayDelayPicker"] {
             let e = QA.element(id, in: app)
             if e.exists { e.tap(); pause(1); QA.shot("8-\(id)"); dismissMenu(app); pause(0.8); if isSettings(app) { ok.append(id) } else { bad.append(id) } }

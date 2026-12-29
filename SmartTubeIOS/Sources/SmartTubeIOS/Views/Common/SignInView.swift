@@ -15,37 +15,26 @@ public struct SignInView: View {
     public init() {}
 
     public var body: some View {
-        NavigationStack {
-            Group {
-                if let info = auth.pendingActivation {
-                    activationView(info: info)
-                } else {
-                    loadingView
-                }
-            }
-            // The page has its own large title; the bar only holds Cancel.
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        auth.cancelSignIn()
-                        dismiss()
-                    }
-                }
-            }
-            .alert("Can't sign in", isPresented: $showError, presenting: auth.error) { _ in
-                Button("Try again") { Task { await auth.beginSignIn() } }
-                Button("Cancel", role: .cancel) {
-                    auth.error = nil
-                    dismiss()
-                }
-            } message: { err in
-                Text(err.localizedDescription)
-            }
-            .onChange(of: auth.error == nil ? 0 : 1) { _, hasError in
-                if hasError == 1 { showError = true }
+        Group {
+            if let info = auth.pendingActivation {
+                activationView(info: info)
+            } else {
+                loadingView
             }
         }
+        .alert("Can't sign in", isPresented: $showError, presenting: auth.error) { _ in
+            Button("Try again") { Task { await auth.beginSignIn() } }
+            Button("Cancel", role: .cancel) {
+                auth.error = nil
+                dismiss()
+            }
+        } message: { err in
+            Text(err.localizedDescription)
+        }
+        .onChange(of: auth.error == nil ? 0 : 1) { _, hasError in
+            if hasError == 1 { showError = true }
+        }
+        .swipeToCloseSheet(detents: [.large])
         .task {
             await auth.beginSignIn()
         }
@@ -132,7 +121,8 @@ public struct SignInView: View {
                 .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 16)
+            .padding(.top, 32)
+            .padding(.bottom, 16)
         }
     }
 

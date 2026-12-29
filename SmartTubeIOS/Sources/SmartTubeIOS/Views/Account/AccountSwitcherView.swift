@@ -6,6 +6,17 @@ import SwiftUI
 // Lists every signed-in Google account and the channels of the active one.
 // Tapping an account switches to it; feeds reload on `.activeChannelDidChange`.
 
+/// The switcher as a sheet; Settings pushes `AccountSwitcherView` instead.
+struct AccountSwitcherSheet: View {
+    var body: some View {
+        NavigationStack {
+            AccountSwitcherView()
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .swipeToCloseSheet()
+    }
+}
+
 struct AccountSwitcherView: View {
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss

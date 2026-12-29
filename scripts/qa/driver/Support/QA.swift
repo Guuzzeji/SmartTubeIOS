@@ -95,6 +95,24 @@ enum QA {
         return ok ? cards.firstMatch : nil
     }
 
+    /// The grabber of a swipe-to-close sheet. The search filter sheet has Cancel and Apply instead.
+    static func sheetGrabber(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Sheet Grabber"].firstMatch
+    }
+
+    /// Drags the open sheet down by its grabber. Returns false when no sheet is open or it stays up.
+    @discardableResult
+    static func closeSheet(in app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
+        let grabber = sheetGrabber(in: app)
+        guard grabber.waitForExistence(timeout: timeout) else {
+            log("NO SHEET")
+            return false
+        }
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        return wait(grabber, "exists == false", timeout: 5)
+    }
+
     /// Waits until `predicate` holds for `element` or `timeout` passes. Never sleeps.
     @discardableResult
     static func wait(_ element: XCUIElement, _ format: String, timeout: TimeInterval = 10) -> Bool {

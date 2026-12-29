@@ -48,12 +48,10 @@ public struct TOSPlayerView: View {
     /// there is no force-unwrap anywhere in this file.
     @Environment(TOSPlayerStateStore.self) private var tosState
 
-    /// Drives `commentsOverlay` (see moreButton's Comments row). Plain view state —
-    /// mirrors PlayerView.showCommentsSheet, but doesn't need to survive
+    /// Set by moreButton's Comments row. Plain view state: it doesn't need to survive
     /// minimize-to-mini-player like the vm-owned properties above.
     @State private var showCommentsSheet = false
-    /// Drives `chaptersOverlay` (see moreButton's Chapters row) — same rationale as
-    /// showCommentsSheet above (#10).
+    /// Set by moreButton's Chapters row (#10): the embed's own scrub bar can't show markers.
     @State private var showChaptersSheet = false
     /// Feedback alert for "Report Incorrect Segment" (#67) on either SponsorBlock toast.
     @State private var reportSegmentAlert: DownloadAlertItem?
@@ -290,20 +288,6 @@ public struct TOSPlayerView: View {
                     if let seg = vm.recentAutoSkip {
                         undoAutoSkipToast(for: seg, vm: vm)
                     }
-
-                    // MARK: Comments overlay (triggered from moreButton)
-                    if showCommentsSheet {
-                        commentsOverlay(vm: vm)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .animation(AppMotion.standard, value: showCommentsSheet)
-                    }
-
-                    // MARK: Chapters overlay (triggered from moreButton)
-                    if showChaptersSheet {
-                        chaptersOverlay(vm: vm)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .animation(AppMotion.standard, value: showChaptersSheet)
-                    }
                 }
             }
             // Invisible AX label exposing player state for UI tests.
@@ -439,6 +423,13 @@ public struct TOSPlayerView: View {
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
                 vm.handleForeground()
+            }
+            .sheet(isPresented: $showCommentsSheet) { CommentsSheet(controller: vm.comments) }
+            .sheet(isPresented: $showChaptersSheet) {
+                ChaptersSheet(chapters: vm.chapters, current: nil) { seconds in
+                    vm.seekTo(seconds)
+                    showChaptersSheet = false
+                }
             }
             .alert(item: $reportSegmentAlert) { item in
                 Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
@@ -623,9 +614,7 @@ public struct TOSPlayerView: View {
     //   • Sleep Timer   — PlaybackViewModel+SleepTimer.swift: schedules a Task that
     //                     calls player.pause(); TOS only needed vm.pause() to slot in.
     //   • Share         — pure metadata (no player dependency at all).
-    //   • Comments      — PlayerView+Overlays.swift's commentsOverlay/loadComments:
-    //                     pure InnerTubeAPI fetch, rendered via the shared
-    //                     CommentRowView (PlayerView+AuxViews.swift).
+    //   • Comments      — pure InnerTubeAPI fetch, shown in the watch page's CommentsSheet.
     private func moreButton(vm: TOSPlayerViewModel) -> some View {
         Menu {
             if authService.isSignedIn {
@@ -726,41 +715,6 @@ public struct TOSPlayerView: View {
     private func sleepTimerLabel(vm: TOSPlayerViewModel) -> String {
         guard let minutes = vm.sleepTimerMinutes else { return "Sleep Timer" }
         return "Sleep Timer (\(minutes)m)"
-    }
-
-    // MARK: - Comments overlay
-    //
-    // Transferred from PlayerView+Overlays.commentsOverlay — same dim-backdrop +
-    // bottom-sheet layout and the same shared CommentRowView. tvOS-only bits
-    // (focusScope/.onExitCommand) are dropped: TOSPlayerView is `!os(tvOS)`.
-    private func commentsOverlay(vm: TOSPlayerViewModel) -> some View {
-        CommentsOverlayView(
-            comments: vm.comments.comments,
-            isLoading: vm.comments.isLoading,
-            loadFailed: vm.comments.loadFailed,
-            retry: vm.comments.retry,
-            onDismiss: { showCommentsSheet = false },
-            accessibilityId: "tosPlayer.commentsOverlay"
-        )
-    }
-
-    // MARK: - Chapters overlay
-    //
-    // #10 (closes #68, #105): the TOS player embeds YouTube's own IFrame page
-    // directly rather than the IFrame JS API, so SmartTube has no control over —
-    // and can't add markers to — the embed's own scrub bar. This overlay is the
-    // native equivalent: a tap-to-jump list, seeking via vm.seekTo (a plain
-    // `video.currentTime = X` JS assignment, not a user-activation-gated API).
-    private func chaptersOverlay(vm: TOSPlayerViewModel) -> some View {
-        ChaptersOverlayView(
-            chapters: vm.chapters,
-            onSelect: { chapter in
-                vm.seekTo(chapter.startTime)
-                showChaptersSheet = false
-            },
-            onDismiss: { showChaptersSheet = false },
-            accessibilityId: "tosPlayer.chaptersOverlay"
-        )
     }
 
     // MARK: - SponsorBlock toast
