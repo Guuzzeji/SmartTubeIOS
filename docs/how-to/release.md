@@ -2,6 +2,9 @@
 
 # How to cut a release
 
+> Publishing from a tag is off for now: the `push` trigger in `.github/workflows/release.yml` is
+> commented out. Restore it before step 3.
+
 **When to use:** publishing a build that people install with AltStore or SideStore.
 
 1. Run `just changelog` and edit the `Unreleased` section of `CHANGELOG.md`. It is a draft from the
