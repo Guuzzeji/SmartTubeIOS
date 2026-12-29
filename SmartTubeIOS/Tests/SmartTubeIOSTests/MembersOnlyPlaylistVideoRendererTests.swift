@@ -9,9 +9,9 @@ import Testing
 // parsePlaylistVideoRenderer, which serves the same Home/Subscriptions/History feeds
 // for videos that arrive in the WEB-shaped renderer instead of the TV tile shape. Two
 // of the three original signals (thumbnailOverlayMembershipBadgeRenderer,
-// metadataBadgeRenderer) are shared via isMembersOnlyVideo(overlays:badges:) — see
+// metadataBadgeRenderer) are shared via InnerTubeAPI+Unwatchable.swift — see
 // MembersOnlyHomeFeedFilterTests for the parseTileRenderer-side coverage of those same
-// signals, and InnerTubeAPI+VideoRenderers.swift's doc comment on isMembersOnlyVideo.
+// signals.
 
 @Suite("Members-only filter in parsePlaylistVideoRenderer (#63)")
 struct MembersOnlyPlaylistVideoRendererTests {
