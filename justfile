@@ -33,11 +33,11 @@ doc-links:
 
 # --- build & test ------------------------------------------------------------
 build:
-    xcodebuild build -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -quiet
+    xcodebuild build -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -destination-timeout 300 -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -quiet
 
 # package tests run on the iOS simulator (the package is iOS-only, so `swift test` on macOS can't build it)
 test-unit:
-    cd {{package}} && xcodebuild test -scheme SmartTubeIOS-Package -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests 2>&1 | grep -E "✘|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -30
+    cd {{package}} && xcodebuild test -scheme SmartTubeIOS-Package -destination "platform=iOS Simulator,name={{sim}}" -destination-timeout 300 -derivedDataPath {{derived}} -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests 2>&1 | grep -E "✘|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -30
 
 # filter: `just test-unit-filter HLSManifestParserTests`
 test-unit-filter name:
