@@ -181,7 +181,7 @@ struct AppEntry: App {
         // smarttube://video/ID and smarttube://watch?v=ID come from the Share Extension, the
         // widget and hand-built links (#84).
         guard let videoID = SmartTubeURLScheme.videoID(from: url) else { return }
-        os.Logger(subsystem: "com.void.smarttube.app", category: "DeepLink")
+        os.Logger(subsystem: "com.void.unctube.app", category: "DeepLink")
             .notice("handleOpenURL \(url.absoluteString, privacy: .public)")
         // Use video ID as placeholder title during UI testing so player.titleLabel
         // has non-empty text and is visible to XCTest in the AX tree from the moment
@@ -434,7 +434,7 @@ struct AppEntry: App {
         let videoID = String(arg.dropFirst("--uitesting-botguard-probe=".count))
         guard !videoID.isEmpty else { return }
         // Use fully-qualified os.Logger to avoid type ambiguity with SmartTubeIOS imports.
-        let probeLog = os.Logger(subsystem: "com.void.smarttube.app", category: "BotGuardProbe")
+        let probeLog = os.Logger(subsystem: "com.void.unctube.app", category: "BotGuardProbe")
         probeLog.notice("[BotGuardProbe] 🔵 starting probe for videoId=\(videoID)")
         Task.detached {
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first

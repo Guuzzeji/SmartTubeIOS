@@ -5,7 +5,7 @@ import UIKit
 import WebKit
 import os
 
-private let tosViewLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
+private let tosViewLog = Logger(subsystem: "com.void.unctube.app", category: "TOSPlayer")
 
 // MARK: - TOSPlayerView
 //

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import SmartTubeIOSCore
 import os
 
-private let shareLog = Logger(subsystem: "com.void.smarttube.app.shareextension", category: "Share")
+private let shareLog = Logger(subsystem: "com.void.unctube.app.shareextension", category: "Share")
 
 // MARK: - ShareViewController
 //

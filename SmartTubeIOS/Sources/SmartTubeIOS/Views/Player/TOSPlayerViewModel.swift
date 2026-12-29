@@ -6,7 +6,7 @@ import UIKit
 import WebKit
 import os
 
-private let tosLog = Logger(subsystem: "com.void.smarttube.app", category: "TOSPlayer")
+private let tosLog = Logger(subsystem: "com.void.unctube.app", category: "TOSPlayer")
 
 // MARK: - YTPlayerState
 
@@ -640,9 +640,9 @@ final class TOSPlayerViewModel: NSObject {
     /// HLS proxy). Nobody syncs the other way, so the TOS IFrame — which uses
     /// `WKWebsiteDataStore.default()` — has been silently running without cookies
     /// since the TOS port landed (e4e7086). Confirmed on the test simulator:
-    /// `Library/Cookies/com.void.smarttube.app.binarycookies` has 9 youtube.com
+    /// `Library/Cookies/com.void.unctube.app.binarycookies` has 9 youtube.com
     /// cookies including `__Secure-YT_TVFAS` (12 chars) and `__Secure-YT_DERP`
-    /// (16 chars), but `Library/WebKit/com.void.smarttube.app/WebsiteData/`
+    /// (16 chars), but `Library/WebKit/com.void.unctube.app/WebsiteData/`
     /// has only the `origin` index files, zero cookie files.
     ///
     /// Implementation notes:

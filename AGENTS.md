@@ -1,7 +1,7 @@
 # UncTube — agent guide
 
 Native Swift/SwiftUI YouTube client for iPhone only (iOS 26+). Videos only, no Shorts. Hard fork, see ADR-0010.
-Formerly SmartTubeIOS: code, targets, bundle id (`com.void.smarttube.app`) and the `smarttube://` scheme keep the old name; only user-facing text says UncTube. Logo: edit and rerun `scripts/render-logo.py`.
+Formerly SmartTubeIOS: code, targets and the `smarttube://` scheme keep the old name; user-facing text, the bundle id (`com.void.unctube.app`) and the App Group (`group.com.void.unctube`) say UncTube. Logo: edit and rerun `scripts/render-logo.py`.
 Package `SmartTubeIOS/` (targets `SmartTubeIOSCore` = Foundation-only models/API/stores,
 `SmartTubeIOS` = SwiftUI views, view models, services) + Xcode project `SmartTubeApp/`
 (iPhone app, Share extension, UI-test target).
