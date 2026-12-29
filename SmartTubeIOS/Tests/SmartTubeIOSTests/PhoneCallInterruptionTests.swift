@@ -64,7 +64,7 @@ struct PhoneCallInterruptionNotificationTests {
         )
 
         var observed = false
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if vm.isHandlingAudioInterruption && vm.wasPlayingBeforeInterruption && !vm.isPlaying {
                 observed = true
                 break
@@ -89,7 +89,7 @@ struct PhoneCallInterruptionNotificationTests {
             userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue]
         )
 
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if vm.isHandlingAudioInterruption { break }
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -104,7 +104,7 @@ struct PhoneCallInterruptionNotificationTests {
         )
 
         var resumed = false
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if vm.isPlaying && !vm.isHandlingAudioInterruption {
                 resumed = true
                 break

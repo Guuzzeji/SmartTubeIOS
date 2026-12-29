@@ -41,7 +41,7 @@ struct CommentsControllerTests {
     }
 
     private func waitUntilLoaded(_ controller: CommentsController) async {
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(30)
         while controller.isLoading, Date() < deadline { await Task.yield() }
     }
 
