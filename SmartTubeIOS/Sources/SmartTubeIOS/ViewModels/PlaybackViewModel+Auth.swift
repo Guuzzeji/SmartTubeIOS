@@ -2,8 +2,6 @@ import Foundation
 import SmartTubeIOSCore
 import os
 
-private let playerLog = CrashlyticsLogger(category: "Player")
-
 // MARK: - Auth Token
 
 extension PlaybackViewModel {

@@ -43,18 +43,14 @@ test-unit:
 test-unit-filter name:
     cd {{package}} && xcodebuild test -scheme SmartTubeIOS-Package -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeIOSTests/{{name}} 2>&1 | grep -E "✘|✔|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail -40
 
-# temporary until WS3-T3.4 adds the Smoke/Live test plans
-test-ui-legacy:
-    mkdir -p "$HOME/DevTemp/smarttube/logs"
-    xcodebuild test -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled YES -maximum-parallel-testing-workers {{workers}} -only-testing:SmartTubeUITests 2>&1 | tee $HOME/DevTemp/smarttube/logs/smarttube-parallel-test.log | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -40
-
+# hermetic shell tests, no sign-in needed
 test-smoke:
-    mkdir -p "$HOME/DevTemp/smarttube/logs"
-    xcodebuild test -workspace {{workspace}} -scheme SmartTube -testPlan Smoke -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled YES -maximum-parallel-testing-workers {{workers}} -resultBundlePath $HOME/DevTemp/smarttube/logs/smarttube-smoke.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee $HOME/DevTemp/smarttube/logs/smarttube-smoke.log | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -40
+    xcodebuild test -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO -only-testing:SmartTubeUITests/ClassicShellSmokeUITests 2>&1 | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -40
 
+# all UI tests, live (needs a signed-in simulator)
 test-ui:
     mkdir -p "$HOME/DevTemp/smarttube/logs"
-    xcodebuild test -workspace {{workspace}} -scheme SmartTube -testPlan Live -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled YES -maximum-parallel-testing-workers {{workers}} -resultBundlePath $HOME/DevTemp/smarttube/logs/smarttube-live.xcresult 2>&1 | tee $HOME/DevTemp/smarttube/logs/smarttube-live.log | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -60
+    xcodebuild test -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -derivedDataPath {{derived}} -parallel-testing-enabled YES -maximum-parallel-testing-workers {{workers}} -only-testing:SmartTubeUITests 2>&1 | tee $HOME/DevTemp/smarttube/logs/smarttube-live.log | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -60
 
 # run one UI test: `just test-ui-one SmartTubeUITests/PlayerControlsUITests/testPlayPause`
 test-ui-one id:
@@ -64,6 +60,10 @@ test-ui-one id:
 # Device: `just probe "platform=iOS,id=<udid>"` (needs signing). Default: the simulator.
 probe destination=("platform=iOS Simulator,name=" + sim):
     xcodebuild test -workspace {{workspace}} -scheme SmartTube -destination "{{destination}}" -derivedDataPath {{derived}} -only-testing:SmartTubeUITests/StreamMethodProbeUITests -parallel-testing-enabled NO 2>&1 | grep -E "Test Case|probe-result|TEST SUCCEEDED|TEST FAILED|error:" | tail -200
+
+# Release IPA for AltStore in build/: `just ipa` or `just ipa 5.7 25`
+ipa version="" build="":
+    {{root}}/scripts/build-ipa.sh "{{version}}" "{{build}}"
 
 ci: secrets-check doc-links format-check lint test-unit
     @echo "CI gate passed"

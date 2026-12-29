@@ -513,16 +513,6 @@ public final class BotGuardWebViewRunner: NSObject {
         }
     }
 
-    /// Destroys the WKWebView entirely (call on TTL expiry or app backgrounding).
-    private func invalidate() {
-        mintCallbackReady = false
-        mintExpiry = nil
-        prepareTask = nil
-        webView?.navigationDelegate = nil
-        webView?.stopLoading()
-        webView?.configuration.userContentController.removeAllScriptMessageHandlers()
-        webView = nil
-    }
 }
 
 // MARK: - WKNavigationDelegate

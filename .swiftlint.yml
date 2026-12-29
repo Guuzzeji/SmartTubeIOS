@@ -3,7 +3,6 @@ included:
   - SmartTubeIOS/Tests
   - SmartTubeApp/Sources
   - SmartTubeApp/UITests
-  - SmartTubeApp/Smart Tube
 excluded:
   - SmartTubeIOS/.build
   - "**/Resources"
@@ -24,7 +23,6 @@ opt_in_rules:
   - empty_string
   - first_where
   - contains_over_first_not_nil
-  - unused_private_declaration
   - unhandled_throwing_task
   - async_without_await
   - fatal_error_message

@@ -31,6 +31,8 @@ quality.
 - Bad: upstream changes no longer merge cleanly. Port fixes by hand.
 
 ## Manual Xcode checklist (`project.pbxproj` is hook-protected)
+Done on 2026-12-27.
+
 1. Delete targets `Smart Tube`, `SmartTubeTVUITests`, `SafariExtension` and
    `SmartTubeDownloadWidget`.
 2. `SmartTube`: `SUPPORTED_PLATFORMS = iphoneos iphonesimulator`, `TARGETED_DEVICE_FAMILY = 1`,

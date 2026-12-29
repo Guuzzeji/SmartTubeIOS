@@ -35,6 +35,16 @@ A native Swift/SwiftUI YouTube client for iPhone, modelled on the classic 2011 i
 - **Favorites and history**: work without an account
 - **Share extension**: send a YouTube link from any app to UncTube
 
+## Install with AltStore
+
+In [AltStore](https://altstore.io) (or SideStore), add this source, then install UncTube from it:
+
+```
+https://github.com/Guuzzeji/UncTube/releases/latest/download/altstore.json
+```
+
+Or download `UncTube.ipa` from the [latest release](https://github.com/Guuzzeji/UncTube/releases/latest) and open it in AltStore.
+
 ## Build
 
 Needs Xcode 26 or later and an iPhone or simulator on iOS 26 or later.
@@ -42,15 +52,11 @@ Needs Xcode 26 or later and an iPhone or simulator on iOS 26 or later.
 ```bash
 git clone https://github.com/Guuzzeji/UncTube
 cd UncTube
-cp SmartTubeApp/Config/Secrets.xcconfig.example SmartTubeApp/Config/Secrets.xcconfig
 open SmartTube.xcworkspace
 ```
 
-1. Set `SMARTTUBE_TEAM_ID` in `Secrets.xcconfig` to your Apple Developer Team ID.
-2. Add a `GoogleService-Info.plist` to `SmartTubeApp/SmartTubeApp/`. Start from the `.example` file there, or create a free [Firebase](https://console.firebase.google.com) project. It is used for crash reports.
-3. Run the `SmartTube` scheme.
-
-Both files are gitignored. Never commit them.
+1. To run on a device, choose your team under Signing & Capabilities for `SmartTube` and `SmartTubeShareExtension`. The simulator needs no team.
+2. Run the `SmartTube` scheme.
 
 The project was called SmartTubeIOS, and the code, targets and bundle ID still use that name.
 

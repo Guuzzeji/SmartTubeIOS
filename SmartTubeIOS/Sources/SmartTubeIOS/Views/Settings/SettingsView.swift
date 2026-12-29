@@ -187,20 +187,9 @@ public struct SettingsView: View {
         return Section {
             NavigationLink("Playback diagnostics") { PlaybackDiagnosticsView().toolbar(.hidden, for: .tabBar) }
                 .accessibilityIdentifier(AccessibilityID.Settings.diagnosticsLink)
-            Toggle(
-                "Share crash reports",
-                isOn: Binding(
-                    get: { !store.settings.disableAnalytics },
-                    set: { store.settings.disableAnalytics = !$0 }
-                )
-            )
-            .accessibilityIdentifier("settings.disableAnalyticsToggle")
             LabeledContent("Version", value: appVersion)
         } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Crash reporting changes take effect after a restart.")
-                Text(verbatim: "UncTube: what if MrBeast and YouTube Shorts didn't exist in 2027?")
-            }
+            Text(verbatim: "UncTube: what if MrBeast and YouTube Shorts didn't exist in 2027?")
         }
     }
 

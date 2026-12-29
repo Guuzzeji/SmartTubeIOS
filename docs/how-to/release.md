@@ -1,24 +1,35 @@
-> status: current (2026-09-11), partial — see "Not yet documented" below
+> status: current (2026-12-27)
 
 # How to cut a release
 
-**When to use:** bumping the version and preparing a changelog entry before shipping a build.
+**When to use:** publishing a build that people install with AltStore or SideStore.
 
-## What's actually automated today
+1. Run `just changelog` and edit the `Unreleased` section of `CHANGELOG.md`. It is a draft from the
+   Conventional Commits since the last tag.
+2. Run `just ci`, then commit and push `master`.
+3. Tag and push: `git tag v5.7 && git push origin v5.7`.
 
-1. Bump the version in `SmartTubeApp/Config/Base.xcconfig` — `MARKETING_VERSION` (user-facing,
-   e.g. `5.1`) and `CURRENT_PROJECT_VERSION` (build number, monotonic integer). These are single
-   source of truth once WS1-T1.4's pbxproj wiring lands (see `docs/adr/0001-maintainability-baseline.md`
-   for status); until then also check `project.pbxproj` doesn't have a stale hardcoded value.
-2. `just changelog` regenerates the `Unreleased` section of `CHANGELOG.md` from Conventional
-   Commits since the last tag (`cliff.toml`, WS1-T1.7). Review and edit before committing — it's a
-   draft, not a final copy-paste.
-3. `just ci` — must pass before tagging.
+The `Release IPA` workflow (`.github/workflows/release.yml`) builds the app, then creates a GitHub
+release with two files:
 
-## Not yet documented
+- `UncTube.ipa` — ad-hoc signed; AltStore re-signs it on install.
+- `altstore.json` — the AltStore source. Its permanent address is
+  `https://github.com/Guuzzeji/UncTube/releases/latest/download/altstore.json`, so installed copies
+  see the update.
 
-Signing, archiving (`xcodebuild archive`), and TestFlight/App Store Connect upload steps are
-currently done by hand and have no written runbook anywhere in either repo (checked: no
-`archive`/`TestFlight`/`App Store Connect` process doc exists). Whoever runs a release should
-write down the actual steps here the next time they do one, rather than this doc guessing at a
-generic Apple process that might not match how this project actually ships.
+The tag sets the version and the workflow run number sets the build number. The values in the Xcode
+project apply only to local builds.
+
+## Build an IPA without a release
+
+- On GitHub: run the `Release IPA` workflow by hand and download the `UncTube-ipa` artifact.
+- Locally: `just ipa` writes `build/UncTube.ipa`.
+
+## When entitlements or privacy strings change
+
+`scripts/altstore-source.py` reads them from the IPA and the `.entitlements` files. AltStore refuses
+an app whose source does not list all of them. Add any new `.entitlements` file to that script.
+
+## TestFlight
+
+`scripts/testflight_upload.sh <build>` archives and uploads through the Apple account in Xcode.

@@ -215,16 +215,18 @@ public actor StreamSourceStats: UserDefaultsBackedStore {
 
     /// Per-source success rate and mean time, most-attempted first.
     public func summaries() -> [Summary] {
-        Dictionary(grouping: events, by: \.source)
-            .map { source, events in
-                Summary(
-                    id: source, attempts: events.count,
-                    successRate: Double(events.filter(\.success).count) / Double(events.count),
-                    averageSeconds: events.map(\.seconds).reduce(0, +) / Double(events.count))
-            }
-            .sorted { ($0.attempts, $1.id) > ($1.attempts, $0.id) }
+        // Explicit steps: Xcode 26 cannot type-check this as one chained expression.
+        let groups: [String: [Event]] = Dictionary(grouping: events, by: \.source)
+        let summaries: [Summary] = groups.map { source, events in
+            let attempts = Double(events.count)
+            let successes = Double(events.filter(\.success).count)
+            let totalSeconds: Double = events.reduce(0) { $0 + $1.seconds }
+            return Summary(
+                id: source, attempts: events.count,
+                successRate: successes / attempts, averageSeconds: totalSeconds / attempts)
+        }
+        return summaries.sorted { ($0.attempts, $1.id) > ($1.attempts, $0.id) }
     }
 
     func encodedValue() -> [Event] { events }
-    func decodeValue(_ decoded: [Event]) { events = decoded }
 }

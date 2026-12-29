@@ -39,7 +39,6 @@ enum AppSymbol {
     static let subscriptions = "play.square.stack"
     static let account = "person.crop.circle"
     static let search = "magnifyingglass"
-    static let channel = "person.crop.circle.fill"
     static let settings = "gearshape"
 
     // MARK: - Navigation / chevrons
@@ -80,7 +79,6 @@ enum AppSymbol {
     static let xmarkCircle = "xmark.circle.fill"
     static let filter = "line.3.horizontal.decrease.circle"
     static let filterActive = "line.3.horizontal.decrease.circle.fill"
-    static let fillQuery = "arrow.up.left"
     static let openExternal = "arrow.up.right"
     static let share = "square.and.arrow.up"
     static let comments = "bubble.left.and.bubble.right"

@@ -53,9 +53,6 @@ public final class SettingsStore {
         }
     }
 
-    public func reset() {
-        settings = AppSettings()
-    }
 }
 
 extension SettingsStore: BrowseSettingsProviding {}

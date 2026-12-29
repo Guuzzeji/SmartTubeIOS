@@ -11,7 +11,8 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - `just ci` — secrets check + format check + lint + unit tests. Run before every commit.
 - `just build` — iPhone simulator build, no signing needed.
 - `just test-unit` / `just test-unit-filter <Name>` — Swift Testing package tests, run on the iOS simulator.
-- `just test-smoke` — hermetic UI smoke plan. `just test-ui` — live UI plan (needs signed-in simulator; 3 workers max, see docs/how-to/run-tests.md).
+- `just test-smoke` — hermetic shell UI tests. `just test-ui` — all UI tests, live (needs signed-in simulator; 3 workers max, see docs/how-to/run-tests.md).
+- `just ipa` — ad-hoc signed Release IPA for AltStore in `build/`. Pushing a `v*` tag publishes it (docs/how-to/release.md).
 - `just format` — swift-format in place. `just lint` — SwiftLint against the committed baseline.
 
 ## Rules that differ from defaults
@@ -19,6 +20,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - `SmartTubeIOSCore` must stay Foundation-only (no SwiftUI/UIKit/AVFoundation/WebKit). Put platform code in `SmartTubeIOS`.
 - One definition per constant/identifier/threshold. Accessibility identifiers come from `AccessibilityID`; SF Symbols from `AppSymbol`; playback timeouts from `PlaybackTuning`.
 - iPhone only: no `#if os(...)` branches, no iPad/macOS/tvOS code. Never nest `NavigationStack`s.
+- No analytics or crash-reporting SDKs; the package has no third-party dependencies.
 - Never hand-edit `project.pbxproj` (a hook blocks it). New Swift files under synchronized folders are picked up automatically; UI-test files must be added in Xcode.
 - Tests: Swift Testing for unit tests; no `Task.sleep`, no live network, fakes at protocol seams. UI tests use `AccessibilityID` and `waitForExistence`, never `sleep`.
 - Logging via `os.Logger` (subsystem `AppSubsystem`), never `print`.

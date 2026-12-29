@@ -12,7 +12,6 @@ private let storeLog = Logger(subsystem: appSubsystem, category: "UserDefaultsBa
 //   - defaultsKey  — the UserDefaults key
 //   - defaults     — the UserDefaults instance (standard or test-suite-isolated)
 //   - encodedValue() — the current in-memory value to encode
-//   - decodeValue(_:) — assigns a decoded value back to internal storage
 //
 // In return they receive default implementations of persist() and load().
 
@@ -30,8 +29,6 @@ protocol UserDefaultsBackedStore: Actor {
     /// Returns the current in-memory value to encode and persist.
     func encodedValue() -> Value
 
-    /// Assigns a decoded value loaded from UserDefaults to internal storage.
-    func decodeValue(_ decoded: Value)
 }
 
 extension UserDefaultsBackedStore {

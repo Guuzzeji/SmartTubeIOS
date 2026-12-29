@@ -411,7 +411,6 @@ private struct WatchInfoView: View {
 
     /// Loads in the same player so the cover (and PiP / AirPlay) stays up.
     private func play(_ related: Video) {
-        CrashlyticsLogger.setIntendedVideo(id: related.id, title: related.title)
         vm.load(video: related)
     }
 

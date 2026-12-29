@@ -2,7 +2,7 @@ import AVFoundation
 import SmartTubeIOSCore
 import os
 
-private let qualityLog = CrashlyticsLogger(category: "Quality")
+private let qualityLog = AppLogger(category: "Quality")
 
 // MARK: - Stream Format / HLS Quality Selection (thin wrapper — logic lives in PlaybackQualityManager)
 
@@ -51,7 +51,4 @@ extension PlaybackViewModel {
         qualityManager.peakBitRate(for: height)
     }
 
-    func reloadHLSItemH264Capped(seekTo time: TimeInterval) async {
-        await qualityManager.reloadHLSItemH264Capped(seekTo: time)
-    }
 }

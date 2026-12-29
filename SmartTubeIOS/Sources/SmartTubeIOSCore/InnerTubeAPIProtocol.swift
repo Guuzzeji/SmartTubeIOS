@@ -14,7 +14,6 @@ public protocol InnerTubeAPIProtocol: AnyObject, Sendable {
 
     // MARK: Auth
     func setAuthToken(_ token: String?) async
-    func setSAPISID(_ value: String?) async
 
     // MARK: Home / browse
     func fetchHome(continuationToken: String?) async throws -> VideoGroup
@@ -45,17 +44,6 @@ public protocol InnerTubeAPIProtocol: AnyObject, Sendable {
 
     // MARK: Playlist
     func fetchPlaylistVideos(playlistId: String, continuationToken: String?) async throws -> VideoGroup
-
-    // MARK: Playlist editing
-    @discardableResult
-    func addToWatchLater(videoId: String) async throws -> String?
-    func removeFromWatchLater(setVideoId: String) async throws
-    func addToPlaylist(playlistId: String, videoId: String) async throws
-    func removeFromPlaylist(playlistId: String, setVideoId: String) async throws
-    func sendFeedback(token: String) async throws
-    /// On-demand feedback when no pre-fetched token is available (TV-client home feed).
-    /// `iconType` is one of `"NOT_INTERESTED"`, `"DISLIKE"`, or `"BLOCK_CHANNEL"`.
-    func sendFeedbackForVideo(videoId: String, iconType: String) async throws
 }
 
 // MARK: - Default-parameter convenience wrappers

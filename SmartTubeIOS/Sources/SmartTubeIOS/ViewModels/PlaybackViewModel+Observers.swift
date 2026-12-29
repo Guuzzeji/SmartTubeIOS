@@ -3,7 +3,7 @@ import MediaPlayer
 import SmartTubeIOSCore
 import os
 
-private let playerLog = CrashlyticsLogger(category: "Player")
+private let playerLog = AppLogger(category: "Player")
 
 // MARK: - AVPlayer Observers
 
@@ -72,8 +72,8 @@ extension PlaybackViewModel {
                 // immediately after, which calls handlePlaybackEnd() correctly.
                 // Without this guard the recovery logic seeks back by ~1 s and fights
                 // the natural ending, causing repeated spurious stall reports and
-                // blocking the end-of-video / autoplay-next flow (crash log confirmed
-                // via Crashlytics: stall #1–4 at t=15s for a 15.3 s video).
+                // blocking the end-of-video / autoplay-next flow (crash log
+                // confirmed: stall #1–4 at t=15s for a 15.3 s video).
                 let nearEnd = self.duration > 0 && self.currentTime >= self.duration - 1.0
                 let playerWentSilent =
                     newRate == 0 && self.isPlaying && !self.isSwappingItem && !self.isHandlingAudioInterruption
@@ -83,24 +83,6 @@ extension PlaybackViewModel {
                     playerLog.notice("[rateObserver] player.rate→0 while isPlaying=true — syncing isPlaying=false")
                     self.stallCount += 1
                     if self.firstRapidStallTime == nil { self.firstRapidStallTime = Date() }
-                    let t = Int(self.currentTime)
-                    let stallError = NSError(
-                        domain: "SmartTube.PlaybackStall",
-                        code: 1,
-                        userInfo: [
-                            NSLocalizedDescriptionKey:
-                                "player.rate→0 while isPlaying=true at t=\(t)s (stall #\(self.stallCount))"
-                        ]
-                    )
-                    playerLog.recordNonFatal(
-                        stallError,
-                        userInfo: [
-                            "video_id": self.currentVideo?.id ?? "unknown",
-                            "stall_at_time": String(t),
-                            "stall_count": String(self.stallCount),
-                            "video_duration": String(Int(self.duration)),
-                            "stall_trigger": "rateObserver",
-                        ])
                     self.updateNowPlayingPlayback()
                     // Stall recovery: mirror the AVPlayerItemPlaybackStalled path (#193).
                     // Wait 2 s for the system to self-heal (audio route change, interruption

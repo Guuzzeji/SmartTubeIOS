@@ -550,7 +550,7 @@ final class ExplorerRound2Driver: XCTestCase {
         for _ in 0..<8 where !(el.exists && el.isHittable) { app.swipeUp() }
         for _ in 0..<8 where !(el.exists && el.isHittable) { app.swipeDown() }
     }
-    let toggles = ["Autoplay next video", "Background play", "Picture in Picture", "Save watch history", "DeArrow", "SponsorBlock", "Share crash reports"]
+    let toggles = ["Autoplay next video", "Background play", "Picture in Picture", "Save watch history", "DeArrow", "SponsorBlock"]
     func testTogglesFlip() {
         let app = QA.launch(["--uitesting-tab=account"])
         openSettings(app)

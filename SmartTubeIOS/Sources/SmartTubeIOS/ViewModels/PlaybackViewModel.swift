@@ -6,7 +6,7 @@ import SmartTubeIOSCore
 import UIKit
 import os
 
-private let playerLog = CrashlyticsLogger(category: "Player")
+private let playerLog = AppLogger(category: "Player")
 
 // MARK: - PlaybackViewModel
 //
@@ -48,11 +48,10 @@ public final class PlaybackViewModel {
     var needsQuickStartup: Bool = false
     /// Timestamp set at the start of `load(video:)` — used to log total video-start latency.
     var videoLoadStartedAt: Date = .distantPast
-    /// Video ID (and title) that `load(video:)` was last called with. Compared against
+    /// Video ID that `load(video:)` was last called with. Compared against
     /// `currentVideo.id` when `isPlaying` fires for the first time in each load cycle
     /// to detect a wrong-video outcome (fix236).
     var intendedVideoId: String? = nil
-    var intendedVideoTitle: String? = nil
     /// Set to `true` at the start of each `load()` and cleared on the first
     /// `isPlaying = true` of that load cycle so the check fires exactly once.
     var pendingWrongVideoCheck: Bool = false
@@ -141,15 +140,14 @@ public final class PlaybackViewModel {
     public internal(set) var hasPrevious: Bool = false
     public internal(set) var hasNext: Bool = false
     /// The last stream URL handed to AVPlayer (primary or fallback). Stamped onto
-    /// Crashlytics non-fatal reports so the exact URL that failed is visible.
+    /// logs so the exact URL that failed is visible.
     var lastAttemptedStreamURL: URL?
     public var error: Error? {
         didSet {
             guard let error else { return }
             let nsError = error as NSError
             // Transient connectivity errors are expected in poor-network conditions and are
-            // not actionable via Crashlytics. Logging them caused a spike in non-fatal events
-            // in v2.0 — skip them.
+            // not actionable — skip them.
             //   -1    = unknown (generic network failure, same signal as below)
             //   -999  = request cancelled (AVPlayer or URLSession cancelled in-flight
             //           request — user navigated away or a superseded task was cancelled)
@@ -163,28 +161,16 @@ public final class PlaybackViewModel {
             }
             // APIError.unavailable means YouTube's server returned a known-unplayable status
             // (bot-detection, rate-limit, private/members-only, region block, cipher-protected
-            // URLs). These are never app bugs — log at notice level but don't inflate the
-            // Crashlytics non-fatal list. Pattern-match directly on the type rather than
+            // URLs). These are never app bugs — skip them. Pattern-match directly on the type rather than
             // relying on NSError.code (which shifts when enum cases are reordered).
-            // APIError.ipBlocked is handled with a dedicated non-fatal in the loading path
-            // (vpn_ip_block=true) — skip double-logging here.
+            // APIError.ipBlocked is logged in the loading path — skip double-logging here.
             if let apiError = error as? APIError {
                 if case .unavailable = apiError { return }
                 if case .ipBlocked = apiError { return }
             }
-            playerLog.recordNonFatal(
-                error,
-                userInfo: [
-                    "video_id": currentVideo?.id ?? "unknown",
-                    "video_title": currentVideo?.title ?? "unknown",
-                    "stream_url": lastAttemptedStreamURL?.absoluteString ?? "none",
-                    "error_message": error.localizedDescription,
-                    "error_domain": nsError.domain,
-                    "error_code": "\(nsError.code)",
-                    "retry_attempts": "\(retryAttempts)",
-                    "current_time": "\(Int(currentTime))s",
-                ])
-            CrashlyticsLogger.sendAutoPlaybackDiagnostic()
+            playerLog.error(
+                "[error] \(nsError.domain)(\(nsError.code)): \(error.localizedDescription) — video=\(currentVideo?.id ?? "unknown") retries=\(retryAttempts) t=\(Int(currentTime))s"
+            )
         }
     }
     public var controlsVisible: Bool = false
@@ -229,19 +215,6 @@ public final class PlaybackViewModel {
         return chapters.last(where: { $0.startTime <= currentTime })
     }
 
-    /// True when there is a chapter ahead of the current playhead position.
-    public var hasNextChapter: Bool {
-        chapters.contains { $0.startTime > currentTime }
-    }
-
-    /// True when the playhead can be moved backward to a chapter boundary —
-    /// either to the start of the current chapter (if >3 s in) or to the previous one.
-    public var hasPreviousChapter: Bool {
-        guard let current = currentChapter else { return false }
-        if currentTime - current.startTime > 3 { return true }
-        return chapters.contains { $0.startTime < current.startTime }
-    }
-
     /// True when at least one VIDEO end card is within its display window at the current playhead.
     /// Used by `PlayerView` to suppress swipe-overlay tap-to-toggle-controls so taps land on cards.
     public var hasVisibleEndCards: Bool {
@@ -268,7 +241,7 @@ public final class PlaybackViewModel {
     /// Counts exhaustive retry cycles (0 = no retry yet). Set by exhaustiveRetry(video:originalError:).
     var retryAttempts: Int = 0
     /// The stream type that produced the current AVPlayerItem, set by each successful load path.
-    /// Used by the slow-load Crashlytics event to identify which fallback path was used.
+    /// Identifies which fallback path was used.
     var lastSuccessfulStreamType: String = "unknown"
     /// Elapsed ms from `load()` to the first `readyToPlay` (low-quality fast-start frame). 0 = not yet measured.
     var timeToPlayMs: Int = 0
@@ -277,13 +250,6 @@ public final class PlaybackViewModel {
     /// Fired once when every AVPlayer stream source failed for `video` (end of
     /// `exhaustiveRetry`). `PlayerRouter` hands the video to the TOS embed (ADR-0010).
     @ObservationIgnored var onStreamsExhausted: (@MainActor (Video) -> Void)?
-    /// Set after a Cannot-Decode failure on the Auto HLS master — forwarded to qualityManager.
-    var hasAppliedH264Cap: Bool {
-        get { qualityManager.hasAppliedH264Cap }
-        set { qualityManager.hasAppliedH264Cap = newValue }
-    }
-    /// True while a SponsorBlock auto-skip seek is in-flight — forwarded to sponsorBlockManager.
-    var isSkippingSegment: Bool { sponsorBlockManager.isSkippingSegment }
     var itemObserverTask: Task<Void, Never>?
     var endObserverTask: Task<Void, Never>?
     var stallObserverTask: Task<Void, Never>?
@@ -296,10 +262,6 @@ public final class PlaybackViewModel {
     /// detect a rapid-repeat stall loop (≥3 stalls in <30s) where seeks re-stall immediately
     /// because the CDN URL is expired/rate-limited. Reset to nil alongside stallCount in load().
     var firstRapidStallTime: Date? = nil
-    var qualityTask: Task<Void, Never>? {
-        get { qualityManager.qualityTask }
-        set { qualityManager.qualityTask = newValue }
-    }
     /// Forwarded from qualityManager; keeps YTHLSProxyLoader alive during WebView-HLS playback.
     var webHLSProxyLoader: YTHLSProxyLoader? {
         get { qualityManager.webHLSProxyLoader }
@@ -351,25 +313,6 @@ public final class PlaybackViewModel {
     /// and watchtime segment reporting. See WatchtimeTracker.
     var tracker: WatchtimeTracker
 
-    // AVMediaSelectionGroup (forwarded to AudioTrackManager)
-    @ObservationIgnored nonisolated var audioSelectionGroup: AVMediaSelectionGroup? {
-        get { audioManager.audioSelectionGroup }
-        set { audioManager.audioSelectionGroup = newValue }
-    }
-    @ObservationIgnored var audioOptionsByID: [String: AVMediaSelectionOption] {
-        get { audioManager.audioOptionsByID }
-        set { audioManager.audioOptionsByID = newValue }
-    }
-
-    // Caption cues (forwarded to CaptionsManager)
-    var captionCues: [CaptionCue] {
-        get { captionsManager.captionCues }
-        set { captionsManager.captionCues = newValue }
-    }
-    @ObservationIgnored var captionFetchTask: Task<Void, Never>? {
-        get { captionsManager.captionFetchTask }
-        set { captionsManager.captionFetchTask = newValue }
-    }
     /// Timestamp of the last commitScrub(). Used to ignore the spurious
     /// beginScrubbing() that SwiftUI's Slider fires immediately after commitScrub
     /// causes a binding re-evaluation and the slider thumb re-positions itself.
@@ -429,7 +372,6 @@ public final class PlaybackViewModel {
 
     let api: InnerTubeAPI
     let sponsorBlock: SponsorBlockService
-    let deArrow: DeArrowService
     public var settings: AppSettings
     var hasAuthToken: Bool = false
     var currentAuthToken: String? = nil
@@ -437,13 +379,11 @@ public final class PlaybackViewModel {
     public init(
         api: InnerTubeAPI = InnerTubeAPI(),
         sponsorBlock: SponsorBlockService = SponsorBlockService(),
-        deArrow: DeArrowService = DeArrowService(),
         settings: AppSettings = AppSettings()
     ) {
         self.api = api
         self.tracker = WatchtimeTracker(api: api)
         self.sponsorBlock = sponsorBlock
-        self.deArrow = deArrow
         self.settings = settings
 
         // Create managers before any other setup (they hold no back-references yet).
@@ -591,8 +531,7 @@ extension PlaybackViewModel: QualityEventHandler {
 
     /// Fires once per `load()` cycle when `isPlaying` transitions to `true`.
     /// Compares `currentVideo.id` against `intendedVideoId` set at `load()` time.
-    /// On mismatch: records a `SmartTube.WrongVideo` non-fatal to Crashlytics and
-    /// shows the user a toast so they know a report was filed automatically.
+    /// On mismatch: logs an error and shows the user a toast.
     private func checkWrongVideoOnFirstPlay() {
         guard pendingWrongVideoCheck else { return }
         pendingWrongVideoCheck = false
@@ -601,13 +540,7 @@ extension PlaybackViewModel: QualityEventHandler {
             active.id != intended
         else { return }
         playerLog.error("[WrongVideo] MISMATCH at readyToPlay — intended=\(intended) active=\(active.id)")
-        CrashlyticsLogger.sendWrongVideoReport(
-            intendedId: intended,
-            intendedTitle: intendedVideoTitle ?? intended,
-            activeId: active.id,
-            activeTitle: active.title
-        )
-        toastMessage = "⚠️ Wrong video loaded — report sent"
+        toastMessage = "⚠️ Wrong video loaded"
     }
 }
 

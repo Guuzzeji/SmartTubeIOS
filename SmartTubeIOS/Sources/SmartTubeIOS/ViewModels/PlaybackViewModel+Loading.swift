@@ -4,7 +4,7 @@ import SmartTubeIOSCore
 import UIKit
 import os
 
-private let playerLog = CrashlyticsLogger(category: "Player")
+private let playerLog = AppLogger(category: "Player")
 
 // MARK: - Load Video Lifecycle
 
@@ -27,12 +27,11 @@ extension PlaybackViewModel {
         // If the exact same video is already being loaded, ignore the duplicate call.
         // SwiftUI can trigger load() multiple times during a single navigation (e.g.
         // selectedVideo binding re-evaluated while a queue autoplay is in flight).
-        // Each duplicate spawns its own loadAsync → its own Crashlytics event storm.
+        // Each duplicate spawns its own loadAsync → its own request storm.
         if currentVideo?.id == video.id, isLoading {
             playerLog.notice("[load] already loading \(video.id) — ignoring duplicate call")
             return
         }
-        CrashlyticsLogger.setVideoContext(id: video.id, title: video.title)
         // Cancel any previous in-flight load so we never have two concurrent API
         // fetches for the same (or different) video running at the same time.
         loadTask?.cancel()
@@ -159,7 +158,6 @@ extension PlaybackViewModel {
         // fix236: Record the intended video at load() time so checkWrongVideoOnFirstPlay()
         // can detect if a stale task swaps currentVideo before readyToPlay fires.
         intendedVideoId = video.id
-        intendedVideoTitle = video.title
         pendingWrongVideoCheck = true
         hasPrevious = !history.isEmpty
         retryAttempts = 0
@@ -285,7 +283,7 @@ extension PlaybackViewModel {
         // fire after the PlayerView has been removed from the SwiftUI hierarchy.
         // Without this, exhaustiveRetry callbacks crash with "No Observable object of
         // type SettingsStore found" when a sub-view rebuilds after dismiss.
-        // Firebase: a013be1c (EXC_BREAKPOINT in EnvironmentValues.subscript.getter).
+        // Crash: a013be1c (EXC_BREAKPOINT in EnvironmentValues.subscript.getter).
         loadTask?.cancel()
         loadTask = nil
         exhaustiveRetryTask?.cancel()
@@ -295,7 +293,7 @@ extension PlaybackViewModel {
         // escalation) — it was never invalidated outside deinit, so it kept firing
         // after suspend() and undoing the cancellation above, recreating the same
         // crash task-190 was supposed to have fixed. Re-established in resume().
-        // Firebase: a013be1c, regressed June 8 in 4.4(2) — still happening in 4.6.
+        // Crash: a013be1c, regressed June 8 in 4.4(2) — still happening in 4.6.
         rateObserver?.invalidate()
         rateObserver = nil
         wkHLSEarlyTask?.cancel()
@@ -315,27 +313,6 @@ extension PlaybackViewModel {
         center.changePlaybackPositionCommand.removeTarget(nil)
         center.nextTrackCommand.removeTarget(nil)
         center.previousTrackCommand.removeTarget(nil)
-    }
-
-    /// Resumes playback after a `suspend()`. If the player has no current item
-    /// (e.g. `stop()` was called), this is a no-op — use `load(video:)` instead.
-    public func resume() {
-        guard player.currentItem != nil else {
-            playerLog.notice("[resume] no item — skipping resume")
-            return
-        }
-        playerLog.notice("[resume] resume() called — currentVideo=\(self.currentVideo?.id ?? "nil")")
-        wasPlayingBeforeSuspend = false
-        // Re-register lock screen commands (removed in suspend()).
-        setupRemoteCommandCenter()
-        // Re-establish the rate KVO observer (invalidated in suspend()) so isPlaying
-        // stays in sync with the player again for this resumed session.
-        setupRateObserver()
-        player.rate = Float(settings.playbackSpeed)
-        isPlaying = true
-        showControls()
-        UIApplication.shared.isIdleTimerDisabled = true
-        updateNowPlayingPlayback()
     }
 
     func loadAsync(video: Video) async {
@@ -445,23 +422,6 @@ extension PlaybackViewModel {
                         playerLog.notice(
                             "[stall] AVPlayerItemPlaybackStalled at t=\(t)s stall#\(self.stallCount) video=\(self.currentVideo?.id ?? "unknown")"
                         )
-                        let stallError = NSError(
-                            domain: "SmartTube.PlaybackStall",
-                            code: 0,
-                            userInfo: [
-                                NSLocalizedDescriptionKey:
-                                    "AVPlayerItemPlaybackStalled at t=\(t)s (stall #\(self.stallCount))"
-                            ]
-                        )
-                        playerLog.recordNonFatal(
-                            stallError,
-                            userInfo: [
-                                "video_id": self.currentVideo?.id ?? "unknown",
-                                "stall_at_time": String(t),
-                                "stall_count": String(self.stallCount),
-                                "video_duration": String(Int(self.duration)),
-                                "stall_trigger": "AVPlayerItemPlaybackStalled",
-                            ])
                         // Stall recovery (#193): wait 2 s for AVPlayer to self-heal;
                         // if still stalled, nudge the pipeline with a near-zero seek
                         // + explicit rate restore. Capped at 3 attempts per item.
@@ -557,7 +517,7 @@ extension PlaybackViewModel {
             // call entirely; partial hits fill only the missing pieces in parallel.
             let cached = await VideoPreloadCache.shared.consume(videoId: video.id)
             // Log the full cache verdict as a single breadcrumb so wrong-video / prefetch-race
-            // scenarios are immediately visible in Firebase reports.
+            // scenarios are immediately visible in the log.
             let cacheVerdict =
                 "playerInfo=\(cached.playerInfo != nil) nextInfo=\(cached.nextInfo != nil) sponsor=\(cached.sponsorSegments != nil) endCards=\(cached.endCards != nil) tracking=\(cached.trackingURLs != nil) complete=\(cached.isComplete)"
             if cached.playerInfo != nil {
@@ -614,7 +574,7 @@ extension PlaybackViewModel {
                         // including the TV-authenticated path (an authenticated request
                         // carries the same blocked IP and will fail too). Throw immediately
                         // so the error banner appears with the specific VPN message and
-                        // without a "Try Again" button. Suppress Crashlytics recording —
+                        // without a "Try Again" button. Suppress error logging —
                         // this is a user-side network condition, not an app bug.
                         playerLog.error("⚠️ iOS client detected IP block — reason: \(reason)")
                         throw error
@@ -864,15 +824,6 @@ extension PlaybackViewModel {
                         if self.lastSuccessfulStreamType == "unknown" {
                             self.lastSuccessfulStreamType = isHLS ? "primaryHLS" : "primaryDirect"
                         }
-                        if elapsedMs > 4_000 {
-                            CrashlyticsLogger.recordSlowVideoLoad(
-                                videoId: self.currentVideo?.id ?? "unknown",
-                                elapsedMs: elapsedMs,
-                                streamType: self.lastSuccessfulStreamType,
-                                hasError: item.error != nil,
-                                errorDescription: item.error?.localizedDescription
-                            )
-                        }
                         // Refresh duration from the AVPlayerItem now that it is
                         // ready — the API metadata may have been absent (nil) or
                         // inaccurate, which would leave duration=0 and break scrubbing
@@ -957,7 +908,7 @@ extension PlaybackViewModel {
                 }
             }
 
-            // Observe playback stalls and record them as Crashlytics non-fatals (bug #193).
+            // Observe playback stalls (bug #193).
             stallObserverTask?.cancel()
             stallObserverTask = Task { @MainActor [weak self] in
                 let notifications = NotificationCenter.default.notifications(
@@ -971,23 +922,6 @@ extension PlaybackViewModel {
                     playerLog.notice(
                         "[stall] AVPlayerItemPlaybackStalled at t=\(t)s stall#\(self.stallCount) video=\(self.currentVideo?.id ?? "unknown")"
                     )
-                    let stallError = NSError(
-                        domain: "SmartTube.PlaybackStall",
-                        code: 0,
-                        userInfo: [
-                            NSLocalizedDescriptionKey:
-                                "AVPlayerItemPlaybackStalled at t=\(t)s (stall #\(self.stallCount))"
-                        ]
-                    )
-                    playerLog.recordNonFatal(
-                        stallError,
-                        userInfo: [
-                            "video_id": self.currentVideo?.id ?? "unknown",
-                            "stall_at_time": String(t),
-                            "stall_count": String(self.stallCount),
-                            "video_duration": String(Int(self.duration)),
-                            "stall_trigger": "AVPlayerItemPlaybackStalled",
-                        ])
                     // Stall recovery (#193): wait 2 s for AVPlayer to self-heal;
                     // if still stalled, nudge the pipeline with a near-zero seek
                     // + explicit rate restore. Capped at 3 attempts per item.
@@ -1084,14 +1018,14 @@ extension PlaybackViewModel {
             // so fallback clients (WKWebView, TVEmbedded, WebSafari) can try without
             // the broken auth token. Only applies when signed-in — unsigned users
             // hitting truly age-restricted content get the error immediately.
-            // Firebase: 0edf6a2f (AutoDiagnostic(1)) + db9e0581 (APIError(6)).
+            // Reports: 0edf6a2f (AutoDiagnostic(1)) + db9e0581 (APIError(6)).
             //
             // httpError(403) from the authenticated TV client is the same class of failure:
             // a stale/expired auth token causes YouTube to return a raw HTTP 403 (no JSON
             // body) instead of a LOGIN_REQUIRED playabilityStatus. Since signInRequired
             // detection requires a parseable body, these arrive here as httpError(403).
             // Route them to exhaustiveRetry too — unauthenticated fallback clients may
-            // succeed without the broken token. Firebase: 5f445659 (APIError(0) HTTP 403).
+            // succeed without the broken token. Report: 5f445659 (APIError(0) HTTP 403).
             let shouldRetryWithFallback: Bool
             if let apiErr = error as? APIError {
                 switch apiErr {

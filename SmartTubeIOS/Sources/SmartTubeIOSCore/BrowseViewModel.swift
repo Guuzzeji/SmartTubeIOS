@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import os
 
-private let browseLog = ViewModelLogger(category: "Browse")
+private let browseLog = AppLogger(category: "Browse")
 
 // MARK: - BrowseError
 
@@ -48,9 +48,6 @@ public final class BrowseViewModel {
     /// A video to open immediately via deeplink / URL interception.
     /// Cleared by the UI after the player is presented.
     public var deepLinkedVideo: Video?
-    /// Called with the Home page's videos after each successful Home load (empty when
-    /// signed out). The iOS app uses it to refresh the Home Screen widget (task #353).
-    @ObservationIgnored public var onHomeLoaded: (@MainActor ([Video]) -> Void)?
 
     // MARK: - Dependencies
 
@@ -172,37 +169,6 @@ public final class BrowseViewModel {
 
     // MARK: - Section selection
 
-    public func select(section: BrowseSection) {
-        guard section != currentSection else {
-            browseLog.notice("select: already on section \(section.title) — ignored")
-            return
-        }
-        let fromTitle = currentSection.title
-        browseLog.notice("select: switching to \(section.title) from \(fromTitle)")
-        currentSection = section
-        loadContent(for: section, refresh: true, source: "select")
-    }
-
-    /// Reloads the given section unconditionally, bypassing the same-section guard in `select`.
-    /// Use this to retry a failed/empty fetch or to recover from an observation gap.
-    public func reload(section: BrowseSection) {
-        browseLog.notice("reload: forcing refresh of \(section.title)")
-        currentSection = section
-        loadContent(for: section, refresh: true, source: "reload")
-    }
-
-    /// Rebuilds the visible sections list from settings.
-    /// Call this when AppSettings.enabledSections changes.
-    public func configureSections(_ enabledTypes: [BrowseSection.SectionType]) {
-        let allSections = BrowseSection.allSections
-        let ordered = enabledTypes.compactMap { type in allSections.first { $0.type == type } }
-        sections = ordered.isEmpty ? BrowseSection.defaultSections : ordered
-        // If current section is no longer in the list, switch to first
-        if !sections.contains(currentSection), let first = sections.first {
-            currentSection = first
-        }
-    }
-
     // MARK: - Loading
 
     /// `keepContent` (pull to refresh, foreground refresh): the old feed stays on screen
@@ -259,7 +225,7 @@ public final class BrowseViewModel {
                     }
                     return VideoGroup(
                         title: rowIdx == 0 ? "Recommended" : nil,
-                        videos: rowVideos, layout: .row)
+                        videos: rowVideos)
                 }
                 browseLog.notice("UI-testing inject: populated \(ids.count) recommended videos synchronously")
                 return
@@ -518,9 +484,6 @@ public final class BrowseViewModel {
                     isAuthRequired = false
                     videoGroups = await featuredFirstPage(rows.flatMap(\.videos))
                 }
-                // Signed out, Home shows a sign-in prompt over a "popular" search fallback;
-                // the widget gets nothing (and clears) rather than those search results.
-                onHomeLoaded?(isAuthRequired ? [] : videoGroups.flatMap(\.videos))
             }
 
         case .recommended:

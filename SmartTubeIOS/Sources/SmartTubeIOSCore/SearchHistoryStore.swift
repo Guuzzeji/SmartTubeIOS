@@ -70,5 +70,4 @@ public actor SearchHistoryStore: UserDefaultsBackedStore {
     // MARK: - UserDefaultsBackedStore
 
     func encodedValue() -> [SearchHistoryEntry] { entries }
-    func decodeValue(_ decoded: [SearchHistoryEntry]) { entries = decoded }
 }

@@ -37,7 +37,6 @@ private let tosViewLog = Logger(subsystem: "com.void.smarttube.app", category: "
 
 public struct TOSPlayerView: View {
     public let video: Video
-    @Environment(\.dismiss) private var dismiss
     @Environment(SettingsStore.self) private var store
     @Environment(AuthService.self) private var authService
     @Environment(\.scenePhase) private var scenePhase
@@ -167,7 +166,7 @@ public struct TOSPlayerView: View {
         // On iOS, `tosState.vm` can become nil (TOSPlayerStateStore.stop()) while
         // this view is still mounted during a dismiss-animation. Guard here and
         // render a black placeholder in that case — avoids a force-unwrap crash
-        // (Crashlytics #259) in the AX-label overlay and everywhere else below.
+        // (crash #259) in the AX-label overlay and everywhere else below.
         //
         // NOTE: there is intentionally NO on-screen back/close button here anymore —
         // every attempt at one (an "X" close button, then a back-chevron button)
@@ -909,52 +908,6 @@ private struct YouTubeWebPlayerView: UIViewRepresentable {
     /// 153 every time). Waiting for window-ready ensures the IFrame loads
     /// against a visible page.
     let onWindowReady: (() -> Void)?
-
-    func makeCoordinator() -> Coordinator { Coordinator(onWindowReady: onWindowReady) }
-
-    final class Coordinator: NSObject, @unchecked Sendable {
-        let onWindowReady: (() -> Void)?
-        private var observer: NSObjectProtocol?
-        private let stateLock = NSLock()
-        fileprivate var hasFired: Bool {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return _hasFired
-        }
-        fileprivate func setHasFired(_ v: Bool) {
-            stateLock.lock()
-            _hasFired = v
-            stateLock.unlock()
-        }
-        private var _hasFired = false
-        init(onWindowReady: (() -> Void)?) {
-            self.onWindowReady = onWindowReady
-        }
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-        /// Called by the container view when it gets added to a window that
-        /// is on-screen. The notification approach beats overriding
-        /// `didMoveToWindow` because the container's own override would
-        /// otherwise have to forward the call up the responder chain.
-        func attach(to view: UIView) {
-            guard observer == nil else { return }
-            observer = NotificationCenter.default.addObserver(
-                forName: UIWindow.didBecomeKeyNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self, weak view] _ in
-                Task { @MainActor [weak self, weak view] in
-                    guard let self, let view else { return }
-                    // Only fire if the view is actually in the key window.
-                    guard view.window?.isKeyWindow == true else { return }
-                    if self.hasFired { return }
-                    self.setHasFired(true)
-                    self.onWindowReady?()
-                }
-            }
-        }
-    }
 
     func makeUIView(context: Context) -> UIView {
         tosViewLog.notice("[TOSView] YouTubeWebPlayerView.makeUIView called")

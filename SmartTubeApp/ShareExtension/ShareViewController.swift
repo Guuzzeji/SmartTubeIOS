@@ -18,7 +18,6 @@ private let shareLog = Logger(subsystem: "com.void.smarttube.app.shareextension"
 
 final class ShareViewController: UIViewController {
 
-    private static let appGroup             = "group.com.void.smarttube"
     private static let pendingKey           = "pendingVideoID"
     private static let pendingWatchLaterKey = "pendingWatchLaterVideoID"
     private static let pendingQueueKey      = "pendingQueueVideoID"
@@ -269,7 +268,7 @@ final class ShareViewController: UIViewController {
             logEntry("⚠️ no video ID — cannot queue")
             return
         }
-        if let defaults = UserDefaults(suiteName: Self.appGroup) {
+        if let defaults = UserDefaults(suiteName: AppGroup.identifier) {
             defaults.set(videoID, forKey: Self.pendingWatchLaterKey)
             defaults.synchronize()
             logEntry("✅ Queued for Watch Later")
@@ -289,7 +288,7 @@ final class ShareViewController: UIViewController {
             logEntry("⚠️ no video ID — cannot add to queue")
             return
         }
-        if let defaults = UserDefaults(suiteName: Self.appGroup) {
+        if let defaults = UserDefaults(suiteName: AppGroup.identifier) {
             defaults.set(videoID, forKey: Self.pendingQueueKey)
             defaults.synchronize()
             logEntry("✅ Added to Queue")
@@ -391,12 +390,12 @@ final class ShareViewController: UIViewController {
         resolvedVideoID = videoID
 
         // Write to App Group (reliable data-transfer fallback)
-        if let defaults = UserDefaults(suiteName: Self.appGroup) {
+        if let defaults = UserDefaults(suiteName: AppGroup.identifier) {
             defaults.set(videoID, forKey: Self.pendingKey)
             defaults.synchronize()
             shareLog.notice("wrote to App Group")
         } else {
-            shareLog.error("FAILED to open App Group \(Self.appGroup, privacy: .public)")
+            shareLog.error("FAILED to open App Group \(AppGroup.identifier, privacy: .public)")
         }
 
         guard let link = URL(string: "smarttube://video/\(videoID)") else {
@@ -459,7 +458,7 @@ final class ShareViewController: UIViewController {
             logEntry("⚠️ no feed URL")
             return
         }
-        if let defaults = UserDefaults(suiteName: Self.appGroup) {
+        if let defaults = UserDefaults(suiteName: AppGroup.identifier) {
             defaults.set(feedURL.absoluteString, forKey: Self.pendingRSSFeedKey)
             defaults.synchronize()
             logEntry("✅ Queued for RSS Feeds")

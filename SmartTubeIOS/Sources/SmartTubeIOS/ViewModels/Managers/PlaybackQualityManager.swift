@@ -2,7 +2,7 @@ import AVFoundation
 import SmartTubeIOSCore
 import os
 
-private let playerLog = CrashlyticsLogger(category: "Player")
+private let playerLog = AppLogger(category: "Player")
 
 // MARK: - Player Abstraction
 
@@ -23,7 +23,6 @@ extension AVPlayer: PlayerItemSwappable {}
 protocol QualityContext: AnyObject {
     var playerInfo: PlayerInfo? { get }
     var settings: AppSettings { get }
-    var currentVideo: Video? { get }
     var currentTime: TimeInterval { get }
     var toastMessage: String? { get set }
 }
@@ -152,14 +151,6 @@ final class PlaybackQualityManager {
         itemObserverTask = nil
         webHLSProxyLoader = nil
         wkHLSMasterURL = nil
-    }
-
-    func cancel() {
-        qualityTask?.cancel()
-        qualityTask = nil
-        hasAppliedH264Cap = false
-        itemObserverTask?.cancel()
-        itemObserverTask = nil
     }
 
     /// Switch to a specific quality. Pass `.auto` to return to Auto (no resolution cap).

@@ -45,9 +45,6 @@ final class YouTubeWebViewHLSExtractor: NSObject {
     /// set alongside `extractedNSolver` when the JS interceptor finds one in
     /// `serviceIntegrityDimensions.poToken`. Nil when the player made no BotGuard call.
     private(set) var extractedPoToken: String?
-    /// Additional continuations registered via `awaitCurrentExtraction()`. When `finish()`
-    /// fires, all extra continuations receive the same URL result as the primary continuation.
-    private var extraContinuations: [CheckedContinuation<URL?, Never>] = []
     /// The last task created by `serialExtract()`. Each new serialExtract call chains onto
     /// this task, ensuring strict sequential execution of serial extractions.
     private var pendingSerialTask: Task<URL?, Never>? = nil
@@ -64,61 +61,6 @@ final class YouTubeWebViewHLSExtractor: NSObject {
     private var pendingSerialTaskVideoId: String? = nil
 
     // MARK: - Public API
-
-    /// Re-entrance guard: `true` while a `preWarm()` extraction is in progress.
-    /// Prevents concurrent VideoCardView tasks from stacking `serialExtract` calls into a
-    /// long sequential chain. Each card that sees `isPreWarming=true` returns immediately;
-    /// after the current extraction finishes, the next idle card (via retry) can start one.
-    static var isPreWarming = false
-
-    /// Maximum number of card tasks that may enter the preWarm loop simultaneously.
-    /// Each loop iteration takes ~2.5 s (warm extraction). Limiting to 3 means at most
-    /// 3 cards queue up for preWarm at any time; cards beyond that skip the loop entirely
-    /// and rely on the tap-time extraction instead. Reduces background CPU when the home
-    /// feed has 15+ visible cards each spinning their own preWarm task.
-    static let maxPreWarmLoops: Int = 3
-    /// Current number of active VideoCardView preWarm loops. @MainActor-isolated — only
-    /// mutated from the card's .task modifier (which runs on MainActor).
-    static var activePreWarmLoops: Int = 0
-
-    /// Pre-warms the WKWebView HLS extraction for `videoId` and stores the result in
-    /// `VideoPreloadCache`. Called speculatively on card appear so that if the user taps,
-    /// Phase -1a can play from the cached URL instead of waiting ~3 s for a live extraction.
-    ///
-    /// Non-queueing: if an extraction is already in progress (`isPreWarming`), returns
-    /// immediately. Callers should retry after a delay that exceeds typical extraction time
-    /// (~3 s) so the extractor is idle on the second attempt.
-    static func preWarm(videoId: String) async {
-        guard !isPreWarming else { return }
-        guard await VideoPreloadCache.shared.cachedWKHLSURL(for: videoId) == nil else { return }
-        // Re-check after the async suspension: a concurrent task may have set isPreWarming
-        // while the cache check was suspended. @MainActor isolation makes this check-then-set
-        // atomic with respect to other MainActor tasks (no await between the guard and the set).
-        guard !isPreWarming else { return }
-        isPreWarming = true
-        defer { isPreWarming = false }
-        // Use serialExtract (NOT extractHLSURL) so this task joins the pendingSerialTask
-        // chain. load()'s own serialExtract call chains AFTER this task instead of
-        // calling finish(url:nil) to cancel it. The URL is stored in cache before the
-        // Darwin notification fires; Phase -1a reads it on the next load() and fast-starts
-        // without waiting for the race (cold cycle ≈ hot cycle, ~0.5s).
-        guard let url = await shared.serialExtract(videoId: videoId) else { return }
-        // fix21: Capture extractedPoToken NOW, before the first `await` below.
-        // The `await VideoPreloadCache.shared.store(wkHLSManifestURL:)` call yields the
-        // @MainActor, allowing other MainActor tasks to run. If loadAsync's wkHLSEarlyTask
-        // is queued (it chains onto pendingSerialTask), it can start executing and call
-        // extractHLSURL which resets extractedPoToken = nil at line 117. Capturing into a
-        // local `let` before any `await` holds the value regardless of subsequent resets.
-        let capturedPoToken = shared.extractedPoToken
-        await VideoPreloadCache.shared.store(wkHLSManifestURL: url, for: videoId, isPreWarm: true)
-        if let pot = capturedPoToken {
-            await VideoPreloadCache.shared.store(wkHLSPoToken: pot, for: videoId)
-        }
-        // fix26b: Notification removed from preWarm(). VideoCardView's heartbeat loop
-        // fires prewarm.done.<videoId> AFTER the second serialExtract completes, so the
-        // test always taps into a live CDN session (not the preWarm session which is
-        // immediately invalidated by earlyTask's wv.load() call).
-    }
 
     /// Loads the YouTube watch page for `videoId` in a hidden WKWebView, waits for the
     /// YouTube JS player to make its internal `youtubei/v1/player` call, and returns
@@ -234,18 +176,6 @@ final class YouTubeWebViewHLSExtractor: NSObject {
                 extractLog.notice("⚠️ [webView] timed out for \(videoId as NSString)")
                 self.finish(url: Optional<URL>.none)
             }
-        }
-    }
-
-    /// Awaits the result of the currently in-flight extraction without cancelling it.
-    /// Multiple callers (e.g. two concurrent `race failed` handlers for the same video)
-    /// each append their continuation to `extraContinuations`. When `finish()` fires,
-    /// all waiters receive the same URL result.
-    /// Returns `nil` if no extraction is in progress.
-    func awaitCurrentExtraction() async -> URL? {
-        guard continuation != nil else { return nil }
-        return await withCheckedContinuation { (cont: CheckedContinuation<URL?, Never>) in
-            self.extraContinuations.append(cont)
         }
     }
 
@@ -765,11 +695,6 @@ final class YouTubeWebViewHLSExtractor: NSObject {
         // double-resume it when it calls finish(url: nil).
         let pendingContinuation = continuation
         continuation = nil
-        // Fan out to all extra waiters registered via awaitCurrentExtraction().
-        let extras = extraContinuations
-        extraContinuations.removeAll()
-        for c in extras { c.resume(returning: url) }
-
         guard let url, let pendingContinuation else {
             // Either nil URL (timeout/error) or already resumed — just clean up.
             pendingContinuation?.resume(returning: Optional<URL>.none)
@@ -842,7 +767,6 @@ extension YouTubeWebViewHLSExtractor: WKScriptMessageHandler {
         var urlSource = "unknown"
         var unsolvedNValue: String? = nil
         var solvedNValue: String? = nil
-        var playerIDValue: String? = nil
 
         if let body = message.body as? String {
             // Try to parse as JSON first (new format)
@@ -861,7 +785,6 @@ extension YouTubeWebViewHLSExtractor: WKScriptMessageHandler {
                 urlSource = (json["source"] as? String) ?? "unknown"
                 unsolvedNValue = json["unsolvedN"] as? String
                 solvedNValue = json["solvedN"] as? String
-                playerIDValue = json["playerID"] as? String
                 // fix29: Reject stale JS callbacks from a previous page. When wv.load()
                 // switches to a new video, any in-flight XHR/fetch callbacks from the
                 // old page may fire after `currentExtractionVideoId` has changed. The

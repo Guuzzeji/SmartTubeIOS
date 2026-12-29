@@ -12,7 +12,7 @@ keep plain `init` injection as seams get added across WS4/WS6/WS7. Today, depend
 is inconsistent: `AppEntry.swift` does manual constructor injection reasonably well, but it's
 duplicated in `Smart_TubeApp.swift` and again in a dead, drifted `SmartTubeIOS/SmartTubeApp.swift`
 (`docs/modernization/AUDIT.md` §2.3), and most services (`AuthService`, `SettingsStore`,
-`CrashlyticsLogger`) reach directly for `.shared`/static singletons instead of being injected.
+`CrashlyticsLogger`, since removed) reach directly for `.shared`/static singletons instead of being injected.
 
 ## Decision
 
