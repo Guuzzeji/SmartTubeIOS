@@ -36,7 +36,8 @@ extension PlaybackViewModel {
                 playerLog.notice("[interruption] began — pausing player")
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.wasPlayingBeforeInterruption = self.isPlaying
+                    // The rate observer may have seen the pause first and recorded it.
+                    self.wasPlayingBeforeInterruption = self.isPlaying || self.wasPlayingBeforeInterruption
                     self.isHandlingAudioInterruption = true
                     self.player.pause()
                     self.isPlaying = false

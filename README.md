@@ -8,6 +8,8 @@
 
 A native Swift/SwiftUI YouTube client for iPhone, modelled on the classic 2011 iPhone YouTube app. Five tabs, plain video lists, no Shorts, no ads.
 
+**Website:** [guuzzeji.github.io/UncTube](https://guuzzeji.github.io/UncTube/)
+
 ## Screenshots
 
 <table>
@@ -65,6 +67,7 @@ The project was called SmartTubeIOS, and the code, targets and bundle ID still u
 | `SmartTubeIOS/` | Swift package: models, YouTube API, view models, views |
 | `SmartTubeApp/` | Xcode project: app and share extension |
 | `docs/` | [Architecture](docs/architecture.md), [decisions](docs/adr/README.md), [how to run tests](docs/how-to/run-tests.md) |
+| `site/` | The website: Vite, Preact and Tailwind. `just site` runs it locally |
 | `scripts/render-logo.py` | Draws the app icon and launch art |
 
 See [CHANGELOG.md](CHANGELOG.md) for history and the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) before contributing.

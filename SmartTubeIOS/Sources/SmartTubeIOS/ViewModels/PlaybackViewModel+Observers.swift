@@ -53,91 +53,109 @@ extension PlaybackViewModel {
         }
     }
 
+    /// Keeps `isPlaying` in sync when something other than this view model drives the
+    /// player: the PiP window, unplugged headphones, an audio session interruption.
     func setupRateObserver() {
-        // KVO on player.rate so isPlaying stays in sync when the system externally
-        // pauses the player (e.g. headphones removed, audio session interruption ends
-        // without shouldResume). Without this, isPlaying stays true while the player
-        // is actually silent, causing handleForeground() to re-start a ghost session.
-        rateObserver = player.observe(\.rate, options: [.new]) { [weak self] _, change in
-            guard let self, let newRate = change.newValue else { return }
+        removeRateObserver()
+        rateObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayer.rateDidChangeNotification, object: player, queue: nil
+        ) { [weak self] note in
+            let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
+            Task { @MainActor [weak self] in self?.handleRateChange(reason: reason) }
+        }
+    }
+
+    func removeRateObserver() {
+        if let rateObserver { NotificationCenter.default.removeObserver(rateObserver) }
+        rateObserver = nil
+    }
+
+    /// Our own play/pause calls set `isPlaying` in the same turn, so by the time this runs
+    /// a mismatch with `player.rate` means the change came from outside.
+    func handleRateChange(reason: AVPlayer.RateDidChangeReason?) {
+        guard player.rate == 0 else {
+            wasPlayingBeforeInterruption = false
+            if !isPlaying {
+                playerLog.notice("[rateObserver] started from outside — syncing isPlaying=true")
+                isPlaying = true
+            }
+            updateNowPlayingPlayback()
+            return
+        }
+        // rate→0 within 1 s of the end is the video finishing: didPlayToEndTime follows and
+        // handlePlaybackEnd() takes over. Recovery would seek back and fight the ending.
+        let nearEnd = duration > 0 && currentTime >= duration - 1.0
+        guard isPlaying, !isSwappingItem, !isHandlingAudioInterruption, !nearEnd else { return }
+        isPlaying = false
+        updateNowPlayingPlayback()
+        playerLog.notice("[rateObserver] rate→0 while isPlaying=true — reason=\(reason?.rawValue ?? "nil")")
+        switch reason {
+        case .setRateCalled, .appBackgrounded:
+            // A deliberate pause, not a stall: recovering would undo the user's pause.
+            return
+        case .audioSessionInterrupted:
+            // May arrive before interruptionNotification, which reads isPlaying.
+            wasPlayingBeforeInterruption = true
+            return
+        default:
+            recoverFromStall()
+        }
+    }
+
+    private func recoverFromStall() {
+        self.stallCount += 1
+        if self.firstRapidStallTime == nil { self.firstRapidStallTime = Date() }
+        // Stall recovery: mirror the AVPlayerItemPlaybackStalled path (#193).
+        // Wait 2 s for the system to self-heal (audio route change, interruption
+        // resume, etc.), then nudge the pipeline if still stalled. Guard on
+        // !isPlaying (already set above) rather than isPlaying, and also on
+        // !isSwappingItem to avoid interfering with intentional item swaps.
+        // Capped at 3 attempts per item, same as the notification-based path.
+        let recoveryCount = self.stallCount
+        let elapsed = self.firstRapidStallTime.map { Date().timeIntervalSince($0) } ?? 0
+        let isRapidRepeat = elapsed < 30
+        if recoveryCount >= 3 && isRapidRepeat && self.exhaustiveRetryTask == nil {
+            // Rapid stall loop: seeks are re-stalling immediately because the
+            // format URL is expired or rate-limited (CDN returns the same broken
+            // URL after each seek). Escalate to exhaustiveRetry instead of
+            // another wasted seek. Guard on exhaustiveRetryTask == nil to avoid
+            // launching duplicate retries if further stalls fire during retry.
+            if let video = self.currentVideo {
+                playerLog.notice(
+                    "[rateObserver] rapid stall loop — \(recoveryCount) stalls in \(Int(elapsed))s — escalating to exhaustiveRetry"
+                )
+                let loopError = NSError(
+                    domain: "SmartTube.PlaybackStall",
+                    code: 2,
+                    userInfo: [
+                        NSLocalizedDescriptionKey:
+                            "Stall loop \(recoveryCount)× in \(Int(elapsed))s — format unrecoverable, escalating"
+                    ]
+                )
+                self.exhaustiveRetryTask = Task {
+                    await self.exhaustiveRetry(video: video, originalError: loopError)
+                }
+            }
+        } else if recoveryCount <= 3 {
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                // Ignore rate changes that we ourselves triggered (load/pause/resume/stop)
-                // by only acting when the player goes silent unexpectedly while we
-                // believed it was playing.
-                //
-                // Also ignore rate→0 when currentTime is within 1 s of the total
-                // duration: that's the video naturally reaching its end, not a stall.
-                // In that case AVFoundation will post didPlayToEndTimeNotification
-                // immediately after, which calls handlePlaybackEnd() correctly.
-                // Without this guard the recovery logic seeks back by ~1 s and fights
-                // the natural ending, causing repeated spurious stall reports and
-                // blocking the end-of-video / autoplay-next flow (crash log
-                // confirmed: stall #1–4 at t=15s for a 15.3 s video).
-                let nearEnd = self.duration > 0 && self.currentTime >= self.duration - 1.0
-                let playerWentSilent =
-                    newRate == 0 && self.isPlaying && !self.isSwappingItem && !self.isHandlingAudioInterruption
-                    && !nearEnd
-                if playerWentSilent {
-                    self.isPlaying = false
-                    playerLog.notice("[rateObserver] player.rate→0 while isPlaying=true — syncing isPlaying=false")
-                    self.stallCount += 1
-                    if self.firstRapidStallTime == nil { self.firstRapidStallTime = Date() }
-                    self.updateNowPlayingPlayback()
-                    // Stall recovery: mirror the AVPlayerItemPlaybackStalled path (#193).
-                    // Wait 2 s for the system to self-heal (audio route change, interruption
-                    // resume, etc.), then nudge the pipeline if still stalled. Guard on
-                    // !isPlaying (already set above) rather than isPlaying, and also on
-                    // !isSwappingItem to avoid interfering with intentional item swaps.
-                    // Capped at 3 attempts per item, same as the notification-based path.
-                    let recoveryCount = self.stallCount
-                    let elapsed = self.firstRapidStallTime.map { Date().timeIntervalSince($0) } ?? 0
-                    let isRapidRepeat = elapsed < 30
-                    if recoveryCount >= 3 && isRapidRepeat && self.exhaustiveRetryTask == nil {
-                        // Rapid stall loop: seeks are re-stalling immediately because the
-                        // format URL is expired or rate-limited (CDN returns the same broken
-                        // URL after each seek). Escalate to exhaustiveRetry instead of
-                        // another wasted seek. Guard on exhaustiveRetryTask == nil to avoid
-                        // launching duplicate retries if further stalls fire during retry.
-                        if let video = self.currentVideo {
-                            playerLog.notice(
-                                "[rateObserver] rapid stall loop — \(recoveryCount) stalls in \(Int(elapsed))s — escalating to exhaustiveRetry"
-                            )
-                            let loopError = NSError(
-                                domain: "SmartTube.PlaybackStall",
-                                code: 2,
-                                userInfo: [
-                                    NSLocalizedDescriptionKey:
-                                        "Stall loop \(recoveryCount)× in \(Int(elapsed))s — format unrecoverable, escalating"
-                                ]
-                            )
-                            self.exhaustiveRetryTask = Task {
-                                await self.exhaustiveRetry(video: video, originalError: loopError)
-                            }
-                        }
-                    } else if recoveryCount <= 3 {
-                        Task { @MainActor [weak self] in
-                            try? await Task.sleep(nanoseconds: 2_000_000_000)
-                            guard let self, !self.isPlaying, self.player.rate == 0,
-                                !self.isQualityChangePending, !self.isSwappingItem
-                            else { return }
-                            let seekT = self.currentTime
-                            playerLog.notice(
-                                "[rateObserver] recovery#\(recoveryCount): seeking to \(seekT)s to flush pipeline")
-                            self.player.seek(
-                                to: CMTime(seconds: seekT, preferredTimescale: 600),
-                                toleranceBefore: .zero,
-                                toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)
-                            ) { [weak self] _ in
-                                Task { @MainActor [weak self] in
-                                    guard let self, !self.isPlaying, self.player.rate == 0 else { return }
-                                    self.player.rate = Float(self.settings.playbackSpeed)
-                                    self.isPlaying = true
-                                    playerLog.notice(
-                                        "[rateObserver] recovery#\(recoveryCount): rate restored, isPlaying=true")
-                                }
-                            }
-                        }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self, !self.isPlaying, self.player.rate == 0,
+                    !self.isQualityChangePending, !self.isSwappingItem
+                else { return }
+                let seekT = self.currentTime
+                playerLog.notice(
+                    "[rateObserver] recovery#\(recoveryCount): seeking to \(seekT)s to flush pipeline")
+                self.player.seek(
+                    to: CMTime(seconds: seekT, preferredTimescale: 600),
+                    toleranceBefore: .zero,
+                    toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, !self.isPlaying, self.player.rate == 0 else { return }
+                        self.player.rate = Float(self.settings.playbackSpeed)
+                        self.isPlaying = true
+                        playerLog.notice(
+                            "[rateObserver] recovery#\(recoveryCount): rate restored, isPlaying=true")
                     }
                 }
             }
