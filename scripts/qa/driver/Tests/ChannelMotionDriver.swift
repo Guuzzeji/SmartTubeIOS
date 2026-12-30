@@ -1,7 +1,7 @@
 import XCTest
 
 final class ChannelMotionDriver: XCTestCase {
-    private func openChannel(slow: Bool = false, signOut: Bool = true) -> XCUIApplication? {
+    private func openChannel(slow: Bool = qaSlow, signOut: Bool = true) -> XCUIApplication? {
         let app = QA.launch(["--uitesting-tab=featured"], slow: slow, signOut: signOut)
         guard let card = QA.firstVideoCard(in: app, timeout: 30) else {
             XCTFail("no card")

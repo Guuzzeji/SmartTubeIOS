@@ -18,7 +18,7 @@ final class HomeInteractionsUITests: XCTestCase {
     override class func setUp() {
         super.setUp()
         sharedApp = XCUIApplication()
-        sharedApp.launchArguments += ["--uitesting"]
+        sharedApp.launchArguments += ["--uitesting", "--uitesting-slow-animations"]
         sharedApp.launch()
     }
 

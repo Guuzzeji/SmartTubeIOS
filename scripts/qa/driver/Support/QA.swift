@@ -13,9 +13,10 @@ enum QA {
     static var outDir: String { qaOutDir }
 
     /// Launches SmartTube with the given launch arguments. Always passes `--uitesting`.
-    /// Pass `slow: true` to run UIKit animations at 1/4 speed (`--uitesting-slow-animations`).
+    /// Animations run at 1/4 speed (`--uitesting-slow-animations`) so motion bugs and flicker show up.
+    /// `QA_SLOW=0 scripts/qa/drive.sh …` turns that off for a run; pass `slow: false` in a test that measures time.
     @discardableResult
-    static func launch(_ args: [String] = [], slow: Bool = false, signOut: Bool = false) -> XCUIApplication {
+    static func launch(_ args: [String] = [], slow: Bool = qaSlow, signOut: Bool = false) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: bundleID)
         var all = ["--uitesting"] + args
         if slow { all.append("--uitesting-slow-animations") }

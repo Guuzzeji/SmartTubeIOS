@@ -48,6 +48,7 @@ final class ScrubberUITests: XCTestCase {
         let appUnderTest = XCUIApplication()
         appUnderTest.launchArguments = [
             "--uitesting",
+            "--uitesting-slow-animations",
             "--uitesting-deeplink-video=\(videoID)",
         ]
         appUnderTest.launch()

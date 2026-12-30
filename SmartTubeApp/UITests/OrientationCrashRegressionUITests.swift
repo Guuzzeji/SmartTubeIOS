@@ -38,6 +38,7 @@ final class OrientationCrashRegressionUITests: XCTestCase {
     func testOrientationRotationDoesNotCrash() throws {
         app.launchArguments = [
             "--uitesting",
+            "--uitesting-slow-animations",
             "--uitesting-deeplink-video=dQw4w9WgXcQ",
         ]
         app.launch()

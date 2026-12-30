@@ -31,6 +31,14 @@ xcrun simctl spawn 6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6 \
 
 Verify: `xcrun simctl spawn 6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6 defaults read com.apple.CrashReporter DialogType` should print `none`.
 
+## Slow animations
+
+UX and e2e tests run with quarter-speed animations, so motion bugs and flicker are visible.
+Every UI suite about screens or controls passes `--uitesting-slow-animations` in its
+`launchArguments`; do the same in new suites (arguments in the test plan do not reach the app).
+Stream-probe, BotGuard, share-extension and playback-regression suites leave it out. The QA driver
+has it on by default; `QA_SLOW=0` turns it off for time measurements.
+
 ## Memory ceiling
 
 16 GB Mac Mini. Each simulator clone adds ~500–750 MB RAM (copy-on-write). **3 workers is the
@@ -43,4 +51,5 @@ it without more RAM.
 - `just test-smoke` — `ClassicShellSmokeUITests` only.
 - `just test-ui` — all UI tests, 3 parallel workers.
 - `just test-ui-one <SmartTubeUITests/Suite/testMethod>` — a single UI test.
+- `scripts/qa/record.sh <Class>/<test> <udid>` — records a QA driver test and scans the video for flicker.
 - Device/app log capture during a test run: `docs/how-to/device-logs.md`.

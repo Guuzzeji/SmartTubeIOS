@@ -26,6 +26,7 @@ final class AudioOnlyModeUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments += [
             "--uitesting",
+            "--uitesting-slow-animations",
             "--uitesting-reset-settings",
             "--uitesting-audio-only-mode",
         ]
