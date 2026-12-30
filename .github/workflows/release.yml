@@ -1,33 +1,77 @@
-name: Release IPA
-# A manual run builds the IPA and attaches it to the run.
-# Publishing a GitHub release from a tag is off for now; restore the `push` trigger to turn it on.
+name: Release
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Stable {0}', inputs.version) || 'Nightly' }}
+# Stable: run this workflow by hand with a version. It creates the tag and the "latest" release.
+# Nightly: after each merge to master that passes the PR workflow, replaces the `nightly` prerelease.
 on:
-  # push: { tags: ['v[0-9]*'] }
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, for example 5.7
+        required: true
+  workflow_run:
+    workflows: [PR]
+    types: [completed]
+    branches: [master]
 permissions:
   contents: write
+  actions: read
+concurrency: { group: "release-${{ github.event_name }}", cancel-in-progress: false }
+defaults:
+  run: { shell: bash } # turns on pipefail
 jobs:
   ipa:
+    # `event == 'push'` keeps out pull requests from a fork's own `master` branch.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: macos-26-intel # see pr.yml
     timeout-minutes: 45
     env:
       SMARTTUBE_DERIVED_DATA: ${{ github.workspace }}/build/derived-data
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      INPUT_VERSION: ${{ inputs.version }}
     steps:
+      - name: Choose the version
+        run: |
+          # The newest stable release; empty before the first one. `nightly` is a prerelease, so it never matches.
+          previous=$(gh release list --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/master ]] || { echo "::error::Run this workflow from master"; exit 1; }
+            [[ "$INPUT_VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Use a version like 5.7 or 5.7.1"; exit 1; }
+            passed=$(gh run list --workflow pr.yml --commit "$SHA" --event push --status success --json databaseId --jq length)
+            [[ "$passed" -gt 0 ]] || { echo "::error::The PR workflow has not passed on $SHA yet"; exit 1; }
+            version="$INPUT_VERSION" tag="v$INPUT_VERSION" ipa=UncTube.ipa
+            if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then echo "::error::$tag already exists"; exit 1; fi
+          else
+            # 5.7 or 5.7.1 becomes 5.7.<run>, so AltStore sees every nightly as a new version.
+            base=$(cut -d. -f1,2 <<<"${previous:-v5.6}")
+            version="${base#v}.$GITHUB_RUN_NUMBER" tag=nightly ipa=UncTube-nightly.ipa
+          fi
+          printf '%s\n' "PREVIOUS=$previous" "VERSION=$version" "TAG=$tag" "IPA=$ipa" | tee -a "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        with: { ref: "${{ env.SHA }}" }
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_26.6.app
-      - name: Build IPA
+      - name: Build the IPA and the AltStore source
         run: |
-          version=""
-          [[ "$GITHUB_REF_TYPE" == tag ]] && version="${GITHUB_REF_NAME#v}"
-          scripts/build-ipa.sh "$version" "$GITHUB_RUN_NUMBER"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: UncTube-ipa
-          path: build/UncTube.ipa
-      - name: Publish release
-        if: github.ref_type == 'tag'
+          scripts/build-ipa.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+          [[ "$IPA" == UncTube.ipa ]] || mv build/UncTube.ipa "build/$IPA"
+          scripts/altstore-source.py "build/$IPA" "$GH_REPO" "$TAG" > build/altstore.json
+      - name: Publish stable
+        if: github.event_name == 'workflow_dispatch'
         run: |
-          scripts/altstore-source.py build/UncTube.ipa "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > build/altstore.json
-          gh release create "$GITHUB_REF_NAME" build/UncTube.ipa build/altstore.json --generate-notes --verify-tag
+          # Without a start tag GitHub would compare with `nightly`.
+          notes=(--notes "The first UncTube release. Install it with AltStore or SideStore: https://guuzzeji.github.io/UncTube/#install")
+          [[ -z "$PREVIOUS" ]] || notes=(--generate-notes --notes-start-tag "$PREVIOUS")
+          gh release create "$TAG" "build/$IPA" build/altstore.json --target "$SHA" --title "UncTube $VERSION" --latest "${notes[@]}"
+      - name: Publish nightly
+        if: github.event_name == 'workflow_run'
+        run: |
+          if gh release view nightly >/dev/null 2>&1; then gh release delete nightly --cleanup-tag --yes; fi
+          gh release create nightly "build/$IPA" build/altstore.json --target "$SHA" --prerelease --latest=false \
+            --title "UncTube nightly $VERSION" \
+            --notes "Built from $SHA after the last merge. It can be broken. It replaces the stable app on your iPhone and keeps your data.
+
+          AltStore source: https://github.com/$GH_REPO/releases/download/nightly/altstore.json"

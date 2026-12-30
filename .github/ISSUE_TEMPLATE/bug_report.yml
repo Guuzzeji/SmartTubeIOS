@@ -20,7 +20,7 @@ body:
     id: device
     attributes:
       label: Device
-      description: Model name of the device you are using. e.g. `iPhone 15 Pro`, `iPad Air 5`, `Apple TV 4K (3rd gen)`
+      description: Model name of the device you are using. e.g. `iPhone 15 Pro`
       placeholder: "iPhone 15 Pro"
     validations:
       required: true
@@ -29,8 +29,8 @@ body:
     id: os_version
     attributes:
       label: OS Version
-      description: iOS / iPadOS / tvOS version. e.g. `iOS 17.4`
-      placeholder: "iOS 17.4"
+      description: iOS version. e.g. `iOS 26.1`
+      placeholder: "iOS 26.1"
     validations:
       required: true
 
@@ -80,7 +80,7 @@ body:
         **Please include a screenshot if at all possible — it dramatically speeds up diagnosis.**
 
         For video playback bugs (wrong video loading, buffering, quality issues), enable **Stats for Nerds** before screenshotting:
-        - In the player, long-press (iOS/iPadOS) or press and hold Select (tvOS) to open the stats overlay.
+        - In the player, long-press to open the stats overlay.
         - The overlay shows the **Video ID**, bitrate, codec, resolution, and any error code — this is the ground truth for what the player actually loaded, regardless of what the UI title shows.
         - Include one screenshot per play attempt if the issue reproduces across multiple taps.
 
