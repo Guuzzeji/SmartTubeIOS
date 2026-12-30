@@ -12,7 +12,7 @@ final class BootDriver: XCTestCase {
         let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["UncTube"]
         XCTAssertTrue(icon.waitForExistence(timeout: 10), "UncTube icon")
         icon.tap()
-        let app = XCUIApplication(bundleIdentifier: "com.void.smarttube.app")
+        let app = XCUIApplication(bundleIdentifier: "com.void.unctube.app")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Popular"].waitForExistence(timeout: 20), "app after boot")
         _ = app.staticTexts["none"].waitForExistence(timeout: 3)  // keeps recording through the fade

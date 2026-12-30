@@ -535,7 +535,7 @@ Launch args are read directly from `ProcessInfo.processInfo.arguments`. All are 
 | `--uitesting-simulate-signin-required` | `TOSPlayerViewModel+WebBridge.swift:51` | TOS player. Sets `playerError = .signInRequired` on "ready", to test the sign-in banner. |
 
 Other launch-time inputs (not launch args):
-- App Group `group.com.void.smarttube` keys read on every `.active` transition (`AppEntry.swift:36-40,145-157`): `pendingVideoID` (plays the video), `pendingWatchLaterVideoID` (saves to Watch Later, alert if signed out), `pendingQueueVideoID` (appends to the queue), `pendingRSSFeedURL` (adds an RSS feed).
+- App Group `group.com.void.unctube` keys read on every `.active` transition (`AppEntry.swift:36-40,145-157`): `pendingVideoID` (plays the video), `pendingWatchLaterVideoID` (saves to Watch Later, alert if signed out), `pendingQueueVideoID` (appends to the queue), `pendingRSSFeedURL` (adds an RSS feed).
 
 ## Deep links
 Registered scheme: `smarttube` (`SmartTubeApp/SmartTubeApp/Info.plist`, `CFBundleURLTypes`, name `com.void.smarttube.oauth`). The app handles it through `.onOpenURL` (`AppEntry.swift:144,183`).

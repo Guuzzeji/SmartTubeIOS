@@ -2,7 +2,7 @@ import OSLog
 import SmartTubeIOS
 import UIKit
 
-private let appDelegateLog = Logger(subsystem: "com.void.smarttube.app", category: "AppDelegate")
+private let appDelegateLog = Logger(subsystem: "com.void.unctube.app", category: "AppDelegate")
 
 /// Provides the app-wide orientation mask that UIKit queries on every
 /// orientation-change event. Every page is portrait-only; landscape is allowed

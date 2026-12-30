@@ -13,7 +13,7 @@ description: Drive the SmartTube iPhone app on a simulator for QA — build, ins
 | QA-C | 50484684-F62D-4F91-9186-B2FBFF673B29 | clone of the above |
 | iPhone 17e | 6A2CC01C-BA40-4D34-8A48-1D59A7146477 | extra sim for unit tests and signed-out checks; Safari NOT signed into Google |
 
-All four are booted. The app bundle id is `com.void.smarttube.app`. Max 3 sims on this Mac; never create more.
+All four are booted. The app bundle id is `com.void.unctube.app`. Max 3 sims on this Mac; never create more.
 There is no Simulator.app; the window is DeviceHub.app. Use screenshots, not the GUI.
 
 ## Build and install (only fixers do this; explorers use the installed build)
@@ -39,13 +39,13 @@ The repo `SmartTubeUITests` target does not compile (pbxproj references deleted 
 
 ## Quick launch + screenshot (no driver needed)
 ```bash
-xcrun simctl terminate <UDID> com.void.smarttube.app
-xcrun simctl launch <UDID> com.void.smarttube.app --uitesting --uitesting-tab=account   # tabs: featured popular subscriptions account search
+xcrun simctl terminate <UDID> com.void.unctube.app
+xcrun simctl launch <UDID> com.void.unctube.app --uitesting --uitesting-tab=account   # tabs: featured popular subscriptions account search
 sleep 5; xcrun simctl io <UDID> screenshot /tmp/qa-out/<you>/name.png
 xcrun simctl openurl <UDID> "smarttube://video/dQw4w9WgXcQ"      # deep link into the watch page
 ```
 Other launch args: `--uitesting-deeplink-video=<id>`, `--uitesting-sign-out` (this launch only), `--uitesting-slow-animations` (window layers at 1/4 speed), `--uitesting-inject-queue-video-ids=a,b`, `--uitesting-force-stream-method=<name>`.
-App logs: `xcrun simctl spawn <UDID> log stream --predicate 'subsystem == "com.void.smarttube.app"' --style compact` (run in background, kill after).
+App logs: `xcrun simctl spawn <UDID> log stream --predicate 'subsystem == "com.void.unctube.app"' --style compact` (run in background, kill after).
 
 ## Driver harness (taps, waits, trees, timing)
 Write a test class in `scripts/qa/driver/Tests/<You>Driver.swift`, then:

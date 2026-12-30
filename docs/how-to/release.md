@@ -32,7 +32,3 @@ project apply only to local builds.
 
 `scripts/altstore-source.py` reads them from the IPA and the `.entitlements` files. AltStore refuses
 an app whose source does not list all of them. Add any new `.entitlements` file to that script.
-
-## TestFlight
-
-`scripts/testflight_upload.sh <build>` archives and uploads through the Apple account in Xcode.

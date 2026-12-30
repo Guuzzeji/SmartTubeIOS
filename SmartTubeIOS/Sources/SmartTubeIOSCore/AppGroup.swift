@@ -7,7 +7,7 @@ public enum AppGroup {
     public static let identifier = resolve(infoDictionary: Bundle.main.infoDictionary)
 
     static func resolve(infoDictionary: [String: Any]?) -> String {
-        let base = "group.com.void.smarttube"
+        let base = "group.com.void.unctube"
         let resigned = infoDictionary?["ALTAppGroups"] as? [String] ?? []
         return resigned.first { $0.hasPrefix(base) } ?? base
     }
