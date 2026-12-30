@@ -46,7 +46,7 @@ struct PlaylistViewModelQueueLoaderTests {
         vm.load(playlistId: "QUEUE_PLAYLIST")
 
         // Poll until the async Task inside load() completes.
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(30)
         while vm.videos.isEmpty && Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }

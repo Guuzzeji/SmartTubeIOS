@@ -1,14 +1,14 @@
 name: Release IPA
-# Push a tag such as v5.7 to publish a GitHub release with the IPA and the AltStore source.
-# A manual run only builds the IPA and attaches it to the run.
+# A manual run builds the IPA and attaches it to the run.
+# Publishing a GitHub release from a tag is off for now; restore the `push` trigger to turn it on.
 on:
-  push: { tags: ['v[0-9]*'] }
+  # push: { tags: ['v[0-9]*'] }
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   ipa:
-    runs-on: xcode-27
+    runs-on: macos-26-intel # see pr.yml
     timeout-minutes: 45
     env:
       SMARTTUBE_DERIVED_DATA: ${{ github.workspace }}/build/derived-data
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_27.3.app
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
       - name: Build IPA
         run: |
           version=""

@@ -62,7 +62,7 @@ struct SearchViewModelFeedHideTests {
         let vm = makeVM(videos: videos)
         vm.query = "test query"
         vm.search()
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(30)
         while vm.results.isEmpty && Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -137,7 +137,7 @@ struct ChannelViewModelFeedHideTests {
         )
         let vm = ChannelViewModel(api: mock)
         vm.load(channelId: "ch_root")
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(30)
         while vm.videos.isEmpty && Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -192,7 +192,7 @@ struct PlaylistViewModelFeedHideTests {
         mock.playlistVideosResult = VideoGroup(title: "Playlist", videos: videos)
         let vm = PlaylistViewModel(api: mock, queueLoader: EmptyQueueLoader())
         vm.load(playlistId: playlistId)
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(30)
         while vm.videos.isEmpty && Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }

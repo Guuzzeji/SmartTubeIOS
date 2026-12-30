@@ -30,7 +30,7 @@ struct TOSWatchHistoryAuthTokenTests {
         vm.updateAuthToken("test-token-abc123")
 
         var observed: String?
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             observed = await vm.api.authToken
             if observed == "test-token-abc123" { break }
             try? await Task.sleep(for: .milliseconds(10))
@@ -42,14 +42,14 @@ struct TOSWatchHistoryAuthTokenTests {
     func updateAuthTokenNilClears() async throws {
         let vm = makeVM()
         vm.updateAuthToken("initial-token")
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if await vm.api.authToken == "initial-token" { break }
             try? await Task.sleep(for: .milliseconds(10))
         }
 
         vm.updateAuthToken(nil)
         var observed: String? = "unchanged"
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             observed = await vm.api.authToken
             if observed == nil { break }
             try? await Task.sleep(for: .milliseconds(10))
@@ -63,7 +63,7 @@ struct TOSWatchHistoryAuthTokenTests {
         vm.updateSAPISID("test-sapisid-xyz")
 
         var observed: String?
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             observed = await vm.api.sapisid
             if observed == "test-sapisid-xyz" { break }
             try? await Task.sleep(for: .milliseconds(10))

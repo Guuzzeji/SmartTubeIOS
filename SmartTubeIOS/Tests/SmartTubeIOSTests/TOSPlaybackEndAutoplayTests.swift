@@ -47,7 +47,7 @@ struct TOSPlaybackEndAutoplayTests {
 
         // playNext()'s queue path spawns a Task that awaits CurrentQueueStore — poll.
         var fired = false
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if advancedTo != nil {
                 fired = true
                 break
