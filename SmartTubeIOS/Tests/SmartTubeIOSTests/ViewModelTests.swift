@@ -71,7 +71,7 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
         return homeResult
     }
 
-    func fetchHomeShelves(continuationToken: String?) async throws -> HomeShelves {
+    func fetchHomeShelves(continuationToken: String?) throws -> HomeShelves {
         calls.append(Call(method: "fetchHomeShelves", args: [continuationToken ?? "nil"]))
         if let e = errorToThrow { throw e }
         guard let token = continuationToken else { return homeShelvesResult }

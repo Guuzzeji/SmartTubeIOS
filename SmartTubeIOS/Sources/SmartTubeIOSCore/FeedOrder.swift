@@ -79,9 +79,9 @@ enum FeedOrder {
     /// 0 (unrelated) to 1: cosine of the title vectors, or the share of words in common when
     /// either title has no vector.
     static func similarity(_ lhs: Candidate, _ rhs: Candidate) -> Double {
-        if let a = lhs.vector, let b = rhs.vector, a.count == b.count {
+        if let left = lhs.vector, let right = rhs.vector, left.count == right.count {
             var sum = 0.0
-            for index in a.indices { sum += a[index] * b[index] }
+            for index in left.indices { sum += left[index] * right[index] }
             return sum
         }
         let shorter = min(lhs.words.count, rhs.words.count)

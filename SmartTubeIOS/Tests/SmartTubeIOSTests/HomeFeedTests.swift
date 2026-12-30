@@ -26,7 +26,7 @@ struct HomeFeedTests {
         return ids
     }
 
-    private nonisolated func tile(_ id: String) -> [String: Any] {
+    nonisolated private func tile(_ id: String) -> [String: Any] {
         [
             "tileRenderer": [
                 "contentType": "TILE_CONTENT_TYPE_VIDEO",
@@ -36,7 +36,7 @@ struct HomeFeedTests {
         ]
     }
 
-    private nonisolated func shelf(_ title: String, _ ids: [String], token: String?) -> [String: Any] {
+    nonisolated private func shelf(_ title: String, _ ids: [String], token: String?) -> [String: Any] {
         var list: [String: Any] = ["items": ids.map(tile)]
         if let token { list["continuations"] = [["nextContinuationData": ["continuation": token]]] }
         let lockup = ["avatarLockupRenderer": ["title": ["runs": [["text": title]]]]]
@@ -49,7 +49,7 @@ struct HomeFeedTests {
     }
 
     /// A home response: the first page, or a later one, which wraps the same list differently.
-    private nonisolated func homePage(isFirst: Bool) -> [String: Any] {
+    nonisolated private func homePage(isFirst: Bool) -> [String: Any] {
         let list: [String: Any] = [
             "contents": [
                 shelf("Recommended", ["video000001"], token: "row1"), shelf("Empty", [], token: nil),
@@ -151,7 +151,7 @@ struct HomeFeedTests {
         #expect(mock.calls.count == FeedTuning.maxHomeRequests)
     }
 
-    @Test func failedRefreshKeepsPagingTheOldFeedAndNeverSearches() async {
+    @Test func failedRefreshKeepsPagingTheOldFeedAndNeverSearches() async throws {
         let mock = MockInnerTubeAPI()
         mock.homeShelvesResult = HomeShelves(shelves: [
             VideoGroup(title: "Recommended", videos: videos("r", 30))
@@ -166,7 +166,7 @@ struct HomeFeedTests {
         await vm.awaitFetch()
         #expect(vm.error != nil)
         mock.errorToThrow = nil
-        vm.loadMoreIfNeeded(lastVideo: vm.videoGroups.flattenedUniqueVideos.last!)
+        vm.loadMoreIfNeeded(lastVideo: try #require(vm.videoGroups.flattenedUniqueVideos.last))
         await vm.awaitFetch()
         #expect(vm.videoGroups.flattenedUniqueVideos.count == 30)
         #expect(vm.hasReachedEnd)

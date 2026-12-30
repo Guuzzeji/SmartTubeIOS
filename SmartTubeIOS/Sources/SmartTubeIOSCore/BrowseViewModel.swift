@@ -353,6 +353,19 @@ public final class BrowseViewModel {
         }
     }
 
+    /// Featured's first page. Signed out there is no home feed, so the request that would come
+    /// back empty is skipped. The old feed is replaced only once the new one has loaded, so a
+    /// failed refresh can still page through it.
+    private func loadFeatured() async throws {
+        let feed = makeHomeFeed()
+        let page = hasAuthToken ? try await feed.nextPage() : []
+        guard !Task.isCancelled else { return }
+        isAuthRequired = page.isEmpty
+        homeFeed = page.isEmpty ? nil : feed
+        hasReachedEnd = !page.isEmpty && !feed.hasMore
+        videoGroups = page.isEmpty ? try await signedOutFeatured() : [VideoGroup(videos: page)]
+    }
+
     /// The next page of the account's home. Videos already on screen never move.
     private func appendHomePage(from feed: HomeFeed) async throws {
         let page = try await retryWithBackoff(label: "BrowseVM[Featured]") { try await feed.nextPage() }
@@ -510,24 +523,7 @@ public final class BrowseViewModel {
         switch section.type {
 
         case .home:
-            // Signed out there is no home feed: skip the round trip that would come back empty.
-            // The old feed is replaced only once the new one has loaded, so a failed refresh can
-            // still page through it.
-            let feed = makeHomeFeed()
-            let page = hasAuthToken ? try await feed.nextPage() : []
-            if !Task.isCancelled {
-                if page.isEmpty {
-                    homeFeed = nil
-                    hasReachedEnd = false
-                    isAuthRequired = true
-                    videoGroups = try await signedOutFeatured()
-                } else {
-                    homeFeed = feed
-                    hasReachedEnd = !feed.hasMore
-                    isAuthRequired = false
-                    videoGroups = [VideoGroup(videos: page)]
-                }
-            }
+            try await loadFeatured()
 
         case .recommended:
             // UI-testing injection: bypass the network fetch when
