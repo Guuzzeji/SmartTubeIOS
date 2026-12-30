@@ -3,10 +3,10 @@ import Testing
 
 @testable import SmartTubeIOSCore
 
-// Featured recommendation loop: seeds followed by their related videos, watched videos
-// hidden, at most two per channel per page, later pages from random seeds of the feed.
+// Featured: the account's YouTube home when signed in (paging in HomeFeedTests), the topic mix
+// when signed out without follows. The related-video loop is covered by RecommendationLoopTests.
 
-@Suite("Featured loop")
+@Suite("Featured")
 @MainActor
 struct FeaturedShapingTests {
 
@@ -39,65 +39,24 @@ struct FeaturedShapingTests {
         return vm
     }
 
-    @Test func firstPageMixesEachSeedWithItsRelatedVideos() async {
+    @Test func signedInShowsOnlyTheHomeFeedWithoutWatchedVideos() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [
+        mock.homeShelvesResult = HomeShelves(shelves: [
             VideoGroup(
-                title: "Home",
-                videos: [video("h1", channel: "a"), video("h2", channel: "b"), video("watched", progress: 0.95)])
-        ]
-        mock.nextInfoResults = [
-            "h1": (1...4).map { video("r1_\($0)", channel: "r1_\($0)") },
-            "h2": [video("r2_1", channel: "same"), video("r2_2", channel: "same"), video("r2_3", channel: "same")],
-            "seed": [video("rs_1", channel: "s")],
-        ]
+                title: "Recommended",
+                videos: [
+                    video("h1", channel: "a"), video("watched", progress: 0.95), video("h2", channel: "a"),
+                    video("h3", channel: "a"),
+                ])
+        ])
         let history = makeHistory()
         history.record(video("seed"))
         let vm = await load(mock, history: history)
 
-        let ids = vm.videoGroups.flattenedUniqueVideos.map(\.id)
-        // Each seed, then two of its related; the history seed adds its own. Watched is hidden
-        // and never seeds. The rest wait in the buffer.
-        #expect(ids == ["h1", "r1_1", "r1_2", "h2", "r2_1", "r2_2", "rs_1"])
-        #expect(Set(mock.calls.filter { $0.method == "fetchNextInfo" }.map { $0.args[0] }) == ["h1", "h2", "seed"])
-
-        // Scrolling appends the buffered related videos, one per seed in turn.
-        vm.loadMoreIfNeeded(lastVideo: vm.videoGroups.flattenedUniqueVideos.last!)
-        await vm.awaitFetch()
-        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id).suffix(3) == ["r1_3", "r2_3", "r1_4"])
-    }
-
-    @Test func laterPagesSeedFromShownVideos() async {
-        let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [VideoGroup(title: "Home", videos: [video("h1", channel: "a")])]
-        mock.nextInfoResults = ["h1": [video("r1", channel: "b")], "r1": [video("r2", channel: "c")]]
-        let vm = await load(mock, history: makeHistory())
-        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["h1", "r1"])
-
-        // Buffer empty: a refill picks seeds from the shown videos (h1, r1) and finds r2.
-        vm.loadMoreIfNeeded(lastVideo: vm.videoGroups.flattenedUniqueVideos.last!)
-        await vm.awaitFetch()
-        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["h1", "r1", "r2"])
-        #expect(mock.calls.contains { $0.method == "fetchNextInfo" && $0.args == ["r1"] })
-    }
-
-    @Test func refreshKeepsRandomShownVideosAsSeeds() async {
-        let mock = MockInnerTubeAPI()
-        let home = (1...8).map { video("h\($0)", channel: "c\($0)") }
-        mock.homeRowsResult = [VideoGroup(title: "Home", videos: home)]
-        let vm = await load(mock, history: makeHistory())
-        mock.homeRowsResult = [VideoGroup(title: "Home", videos: [video("h9", channel: "z")])]
-        mock.nextInfoResults = home.reduce(into: [:]) { $0[$1.id] = [video("rel_\($1.id)", channel: "r_\($1.id)")] }
-        mock.calls = []
-
-        vm.loadContent(refresh: true, source: "test")
-        await vm.awaitFetch()
-        let ids = vm.videoGroups.flattenedUniqueVideos.map(\.id)
-        // h9 has no related list; five random pre-refresh videos each contribute theirs.
-        #expect(ids.first == "h9")
-        #expect(ids.filter { $0.hasPrefix("rel_h") }.count == FeedTuning.refreshSeeds)
-        let seeded = mock.calls.filter { $0.method == "fetchNextInfo" }.map { $0.args[0] }
-        #expect(seeded.filter { $0 != "h9" }.count == FeedTuning.refreshSeeds)
+        // All three videos of one channel stay: the cap of two is for the related-video loop.
+        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["h1", "h2", "h3"])
+        #expect(!mock.calls.contains { $0.method == "fetchNextInfo" })
+        #expect(vm.hasReachedEnd)
     }
 
     @Test func signedOutSeedsFromFollowedChannelsBeforeTopicMix() async {

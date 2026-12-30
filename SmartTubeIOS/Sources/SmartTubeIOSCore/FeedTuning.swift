@@ -22,4 +22,38 @@ public enum FeedTuning {
     public static let relatedBufferMax = 120
     /// Paging starts when one of this many last videos appears on screen.
     public static let prefetchDistance = 10
+    /// Seconds after which a feed refreshes itself when the app returns to the foreground.
+    public static let staleAfter: TimeInterval = 15 * 60
+    /// The same for signed-in Featured: YouTube's home repeats most videos on a quick refresh.
+    public static let homeStaleAfter: TimeInterval = 3 * 60 * 60
+
+    // MARK: Signed-in Featured (HomeFeed)
+
+    /// Videos to choose the first page from; small, so it shows early.
+    static let firstPagePool = 30
+    /// Videos to choose later pages from: a page plus `orderLookahead`.
+    static let pagePool = featuredPageSize + orderLookahead
+    /// Shelves whose next page is fetched together.
+    static let shelvesPerLoad = 4
+    /// Stops a feed whose tokens never end. A whole home feed took about 60 requests.
+    static let maxHomeRequests = 150
+
+    // MARK: Order (FeedOrder)
+
+    /// How many waiting videos compete for the next place.
+    static let orderLookahead = 60
+    /// A creator should not come back within this many videos.
+    static let creatorGap = 6
+    static let creatorPenalty = 100.0
+    /// Similar titles among this many last videos push a video back.
+    static let similarityWindow = 8
+    static let similarityWeight = 30.0
+    /// Titles at or below this similarity count as unrelated.
+    static let unrelatedSimilarity = 0.66
+    /// Titles above this similarity count as alike: at most `maxSimilarInWindow` in any
+    /// `similarWindow` videos.
+    static let similarThreshold = 0.71
+    static let maxSimilarInWindow = 3
+    static let similarWindow = 10
+    static let similarLimitPenalty = 60.0
 }

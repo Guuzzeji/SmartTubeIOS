@@ -63,8 +63,9 @@ Top-right on the Featured, Popular and Subscriptions roots (via `tabRootHeader`,
 | Feed list | `featured.list` | Scrolls. Shared behaviour is in the BrowseFeedList table. | No |
 | Account toolbar button | `feed.accountButton` | See AccountToolbarButton. | No |
 | Rows, pull-to-refresh, pagination | none | See VideoRow and BrowseFeedList. | No |
+| Refresh button (end of the feed) | `feed.end.refreshButton` | Loads a new feed from the top. | Yes |
 
-Signed-in vs signed-out: signed in shows the Home rows (FEwhat_to_watch) as one flat list. Signed out shows the view model's topic-channel mix, with no sign-in prompt.
+Signed-in vs signed-out: signed in shows only the account's YouTube home (`HomeFeed`) as one flat list that ends with "You're all caught up". Signed out shows the view model's topic-channel mix, with no sign-in prompt.
 
 ## Tab: Popular
 - File: `Views/Popular/PopularView.swift:13`. Categories, in order: Music, Gaming, Live, Sports (`:14`).
@@ -493,7 +494,7 @@ Settings that are in `AppSettings` but have no control in this iPhone UI: `miniP
 
 | Area | Signed out | Signed in |
 |---|---|---|
-| Featured | Topic-channel mix | Home rows |
+| Featured | Topic-channel mix | YouTube home, finite |
 | Subscriptions | Local follows feed | Account feed |
 | Account tab | Sign-in header plus History, Favorites, Channels | Avatar header plus Watch later, Liked videos, Playlists as well |
 | Toolbar avatar | Person icon opens SignInView | Avatar opens the account switcher |

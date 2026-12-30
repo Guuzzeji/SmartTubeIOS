@@ -19,18 +19,18 @@ struct FeedReloadTests {
     @Test("A refreshed token for the same session does not reload or wipe the feed")
     func tokenRefreshKeepsFeed() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [
+        mock.homeShelvesResult = HomeShelves(shelves: [
             VideoGroup(title: "Rec", videos: [Video(id: "home_000001", title: "", channelTitle: "")])
-        ]
+        ])
         let vm = homeVM(mock)
         await vm.updateAuthToken("token-1")  // signing in loads
         await vm.awaitFetch()
-        #expect(mock.calls.filter { $0.method == "fetchHomeRows" }.count == 1)
+        #expect(mock.calls.filter { $0.method == "fetchHomeShelves" }.count == 1)
 
         await vm.updateAuthToken("token-2")  // hourly refresh
         #expect(!vm.isLoading)
         #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["home_000001"])
-        #expect(mock.calls.filter { $0.method == "fetchHomeRows" }.count == 1)
+        #expect(mock.calls.filter { $0.method == "fetchHomeShelves" }.count == 1)
         #expect(mock.calls.last == .init(method: "setAuthToken", args: ["token-2"]))
     }
 
@@ -43,7 +43,7 @@ struct FeedReloadTests {
         await vm.updateAuthToken("token-1")
         #expect(vm.isLoading)
         await vm.awaitFetch()
-        #expect(mock.calls.contains { $0.method == "fetchHomeRows" })
+        #expect(mock.calls.contains { $0.method == "fetchHomeShelves" })
     }
 
     @Test("keepContent refresh shows the old feed until the new response replaces it")
@@ -115,9 +115,9 @@ struct FeedReloadTests {
     @Test("Signing out replaces the personal Home with the signed-out feed")
     func signOutReloadsHome() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [
+        mock.homeShelvesResult = HomeShelves(shelves: [
             VideoGroup(title: "Rec", videos: [Video(id: "home_000001", title: "", channelTitle: "")])
-        ]
+        ])
         mock.musicResult = VideoGroup(title: "Music", videos: [Video(id: "music_00001", title: "", channelTitle: "")])
         let vm = homeVM(mock)
         await vm.updateAuthToken("token-1")
@@ -137,7 +137,7 @@ struct FeedReloadTests {
         let vm = homeVM(mock)
         vm.loadContent(source: "test")
         await vm.awaitFetch()
-        #expect(!mock.calls.contains { $0.method == "fetchHomeRows" })
+        #expect(!mock.calls.contains { $0.method == "fetchHomeShelves" })
         #expect(vm.isAuthRequired)
         #expect(vm.videoGroups.first?.videos.first?.id == "music_00001")
     }

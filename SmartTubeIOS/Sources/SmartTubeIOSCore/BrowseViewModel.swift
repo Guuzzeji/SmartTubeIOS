@@ -75,13 +75,20 @@ public final class BrowseViewModel {
     private var loop: RecommendationLoop!
     /// Featured: random videos of the feed being refreshed, kept as extra seeds.
     private var refreshSeeds: [Video] = []
+    /// Featured, signed in: the account's own YouTube home. Nil for every other feed.
+    private var homeFeed: HomeFeed?
+    private let embedTitles: EmbedTitles?
+    /// True once signed-in Featured has shown everything the account's home holds.
+    public private(set) var hasReachedEnd = false
 
     public init(
         api: any InnerTubeAPIProtocol = InnerTubeAPI(), initialSection: BrowseSection? = nil,
         localHistory: LocalWatchHistoryStore = .shared,
         videoStates: VideoStateStore = .shared,
-        watchLaterMembership: WatchLaterMembershipStore = .shared
+        watchLaterMembership: WatchLaterMembershipStore = .shared,
+        embedTitles: EmbedTitles? = nil
     ) {
+        self.embedTitles = embedTitles
         self.localHistory = localHistory
         self.videoStates = videoStates
         self.watchLaterMembership = watchLaterMembership
@@ -260,13 +267,13 @@ public final class BrowseViewModel {
 
     // MARK: - Featured recommendation loop
     //
-    // Featured is a loop over YouTube's own "related videos": every video shown goes into a
+    // Signed out, Featured is a loop over YouTube's own "related videos": every video shown goes into a
     // bounded seed pool; each page picks random seeds, fetches their `/next` related lists
     // concurrently, shapes them (dedup, hide watched, channel cap) and appends them. Related
     // videos not shown yet wait in a bounded buffer that is refilled in the background, so a
     // page is normally ready before the user reaches the end of the feed.
 
-    /// The first page: `videos` (the home tiles, or followed uploads) shown at once, then each
+    /// The first page: `videos` (the followed channels' uploads) shown at once, then each
     /// followed by `FeedTuning.relatedPerSeedOnFirstPage` of its related videos. The rest of
     /// the related videos go to the buffer. Local history and the pre-refresh picks also seed.
     private func featuredFirstPage(_ videos: [Video]) async -> [VideoGroup] {
@@ -304,9 +311,11 @@ public final class BrowseViewModel {
     }
 
     /// One pass over a page of Featured rows: drops ids already in `existingIds` or earlier in
-    /// the page, watched videos when the setting is on, and a channel's videos past
-    /// `FeedTuning.maxVideosPerChannelPerPage`. Rows left empty are removed.
-    private func shapedFeaturedRows(_ rows: [VideoGroup], existingIds: Set<String> = []) async -> [VideoGroup] {
+    /// the page, watched videos when the setting is on, and (unless `capsChannels` is off) a
+    /// channel's videos past `FeedTuning.maxVideosPerChannelPerPage`. Rows left empty are removed.
+    private func shapedFeaturedRows(
+        _ rows: [VideoGroup], existingIds: Set<String> = [], capsChannels: Bool = true
+    ) async -> [VideoGroup] {
         let hideWatched = settingsProvider?.hideWatchedVideos ?? false
         let threshold = settingsProvider?.hideWatchedThreshold ?? 1
         var seen = existingIds
@@ -320,7 +329,7 @@ public final class BrowseViewModel {
                     let local = await videoStates.state(for: video.id)?.watchedFraction ?? 0
                     if video.isWatched(threshold: threshold) || local >= threshold { continue }
                 }
-                if let channelId = video.channelId {
+                if capsChannels, let channelId = video.channelId {
                     perChannel[channelId, default: 0] += 1
                     if perChannel[channelId, default: 0] > FeedTuning.maxVideosPerChannelPerPage { continue }
                 }
@@ -330,6 +339,27 @@ public final class BrowseViewModel {
             if !kept.isEmpty { shaped.append(row) }
         }
         return shaped
+    }
+
+    // MARK: - Signed-in Featured
+
+    private func makeHomeFeed() -> HomeFeed {
+        HomeFeed(api: api, embedTitles: embedTitles) { [weak self] videos, excluding in
+            guard let self else { return [] }
+            // HomeFeed spaces creators out itself, so no channel cap.
+            return await self.shapedFeaturedRows(
+                [VideoGroup(videos: videos)], existingIds: excluding, capsChannels: false
+            ).flatMap(\.videos)
+        }
+    }
+
+    /// The next page of the account's home. Videos already on screen never move.
+    private func appendHomePage(from feed: HomeFeed) async throws {
+        let page = try await retryWithBackoff(label: "BrowseVM[Featured]") { try await feed.nextPage() }
+        guard !Task.isCancelled else { return }
+        if !page.isEmpty { videoGroups.append(VideoGroup(videos: page)) }
+        hasReachedEnd = !feed.hasMore
+        browseLog.notice("featured home page: +\(page.count) videos, more=\(feed.hasMore)")
     }
 
     /// Waits for the current load or pagination task. Lets tests await instead of sleeping.
@@ -361,15 +391,17 @@ public final class BrowseViewModel {
     /// A continuation token, or an endless feed with a search still to start (the feed
     /// ends once its last search runs out).
     private var hasMorePages: Bool {
-        videoGroups.last?.nextPageToken != nil || loop.hasMore
+        if let homeFeed { return homeFeed.hasMore }
+        return videoGroups.last?.nextPageToken != nil || loop.hasMore
             || nextSearchIndex < currentSection.type.endlessSearchQueries.count
     }
 
     /// Refreshes the current section's feed if the last successful fetch was more than
-    /// `threshold` seconds ago (default 15 min). No-op while a fetch is already in flight.
+    /// `threshold` seconds ago (see `FeedTuning`). No-op while a fetch is already in flight.
     /// A feed that never loaded is left to its view's first load (cold launch ran it twice).
-    public func refreshIfStale(threshold: TimeInterval = 15 * 60) {
+    public func refreshIfStale(threshold: TimeInterval? = nil) {
         guard !isLoading, let loadedAt else { return }
+        let threshold = threshold ?? (homeFeed == nil ? FeedTuning.staleAfter : FeedTuning.homeStaleAfter)
         let age = Date().timeIntervalSince(loadedAt)
         guard age > threshold else { return }
         browseLog.notice(
@@ -471,18 +503,29 @@ public final class BrowseViewModel {
         searchQuery = nil
         nextSearchIndex = 0
         loop.reset()
+        if section.type != .home {
+            homeFeed = nil
+            hasReachedEnd = false
+        }
         switch section.type {
 
         case .home:
             // Signed out there is no home feed: skip the round trip that would come back empty.
-            let rows = hasAuthToken ? try await api.fetchHomeRows() : []
+            // The old feed is replaced only once the new one has loaded, so a failed refresh can
+            // still page through it.
+            let feed = makeHomeFeed()
+            let page = hasAuthToken ? try await feed.nextPage() : []
             if !Task.isCancelled {
-                if rows.flatMap({ $0.videos }).isEmpty {
+                if page.isEmpty {
+                    homeFeed = nil
+                    hasReachedEnd = false
                     isAuthRequired = true
                     videoGroups = try await signedOutFeatured()
                 } else {
+                    homeFeed = feed
+                    hasReachedEnd = !feed.hasMore
                     isAuthRequired = false
-                    videoGroups = await featuredFirstPage(rows.flatMap(\.videos))
+                    videoGroups = [VideoGroup(videos: page)]
                 }
             }
 
@@ -700,7 +743,9 @@ public final class BrowseViewModel {
             // pages through its recommendation loop while the seed pool still yields videos.
             let topicFeed: Set<BrowseSection.SectionType> = [.music, .gaming, .news, .live, .sports]
             let featuredLoop = section.type == .home && loop.hasMore
-            if searchQuery != nil || topicFeed.contains(section.type) || (token == nil && !featuredLoop) {
+            if let homeFeed {
+                try await appendHomePage(from: homeFeed)
+            } else if searchQuery != nil || topicFeed.contains(section.type) || (token == nil && !featuredLoop) {
                 try await appendSearchPage(for: section, token: searchQuery != nil ? token : nil)
             } else {
                 switch section.type {

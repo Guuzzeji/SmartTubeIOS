@@ -49,11 +49,11 @@ public struct BrowseSection {
 - **Endpoint**: `POST /youtubei/v1/browse`
 - **Browse ID**: `"FEwhat_to_watch"` (personal recommendations when authenticated)
 - **Authentication**: Uses TVHTML5 client on `youtubei.googleapis.com` when auth present, WEB client on `www.youtube.com` when unauthenticated
-- **Returns**: Multi-shelf layout via `fetchHomeRows()` → `[VideoGroup]` with `layout: .row`
+- **Returns**: signed in, `fetchHomeShelves()` → `HomeShelves` (titled shelves, each with its own token, plus a page token)
 
 ### Key Methods in InnerTubeAPI
 - `fetchHome(continuationToken)` - Single VideoGroup (flat parse)
-- `fetchHomeRows(continuationToken)` - **[VideoGroup]** - Multiple horizontal shelves
+- `fetchHomeShelves(continuationToken)` - **HomeShelves** - signed-in home; more of one shelf comes from `fetchHome` with its token
 - `fetchShorts()` - Browse ID: `"FEshorts"` 
 - `fetchSubscriptions()` - Browse ID: `"FEsubscriptions"`
 - `fetchHistory()` - Browse ID: `"FEhistory"`
@@ -98,7 +98,7 @@ public static let shelfSections: [BrowseSection] = [
 1. `load()` → clears state, sets `isRefreshing = true`
 2. Uses `withTaskGroup` to fetch both sections in parallel
 3. Calls `fetchVideos(type:api:)` for each section
-4. For `.home`: calls `api.fetchHomeRows()` → gets [VideoGroup] of shelves
+4. For `.home`: calls `api.fetchHomeShelves()` → gets [VideoGroup] of shelves
 5. For `.subscriptions`: calls `api.fetchSubscriptions()` → gets single VideoGroup
 
 **State**:
@@ -118,8 +118,9 @@ Full-page feed driver (mirrors Android BrowseFragment).
 **Load Flow for .home**:
 ```swift
 case .home:
-    let rows = try await api.fetchHomeRows()
-    videoGroups = rows  // List of shelves with layout: .row
+    // Signed in: HomeFeed loads the account's home shelf by shelf, FeedOrder spreads creators
+    // and similar titles. Signed out: followed channels' uploads, or a topic mix.
+    let page = hasAuthToken ? try await feed.nextPage() : []
 ```
 
 **For other sections** (subscriptions, history, etc.):
@@ -196,7 +197,7 @@ let gridVideos = vm.videoGroups
 ## Content Type Mixing
 
 ### Current Behavior
-1. **Home feed** (`fetchHomeRows`) returns mixed content: some shelves contain only regular videos, some might have shorts
+1. **Home feed** (`fetchHomeShelves`) returns mixed content: some shelves contain only regular videos, some might have shorts
    - Shorts appear as individual items mixed within regular video rows
    
 2. **Shorts section** (`fetchShorts` → browse ID `"FEshorts"`) returns dedicated shorts feed
@@ -220,13 +221,13 @@ let gridVideos = vm.videoGroups
 ## Continuation & Pagination
 - Each VideoGroup can have `nextPageToken` for pagination
 - HomeViewModel stores `nextPageToken` per section for infinite scroll
-- `loadMore()` fetches next page using `fetchHomeRows(continuationToken:)`
+- `loadMore()` fetches next page using `fetchHomeShelves(continuationToken:)`
 - Deduplicates based on video ID to avoid duplicates
 
 ## Architecture Summary
 ```
 API Layer (InnerTubeAPI)
-├─ fetchHomeRows() → [VideoGroup]     {rows with layout: .row}
+├─ fetchHomeShelves() → [VideoGroup]     {rows with layout: .row}
 ├─ fetchSubscriptions()
 ├─ fetchShorts()
 └─ parsing:
@@ -237,11 +238,11 @@ API Layer (InnerTubeAPI)
 ViewModel Layer
 ├─ HomeViewModel                       {loads 2 shelves: Recommended + Subscriptions}
 │  └─ fetchVideos(type:api:)
-│     ├─ home: api.fetchHomeRows()
+│     ├─ home: api.fetchHomeShelves()
 │     └─ subscriptions: api.fetchSubscriptions()
 └─ BrowseViewModel                     {loads full page for any section}
    └─ fetchSection()
-      ├─ home: api.fetchHomeRows()
+      ├─ home: api.fetchHomeShelves()
       ├─ subscriptions: api.fetchSubscriptions()
       └─ ... other sections
 

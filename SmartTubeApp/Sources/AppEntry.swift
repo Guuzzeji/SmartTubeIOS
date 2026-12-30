@@ -57,7 +57,8 @@ struct AppEntry: App {
         _api = State(initialValue: api)
         _authService = State(initialValue: authService)
         _searchViewModel = State(initialValue: SearchViewModel(api: api))
-        let browseViewModel = BrowseViewModel(api: api)
+        let browseViewModel = BrowseViewModel(
+            api: api, embedTitles: { await TitleEmbedder.shared.vectors(for: $0) })
         _browseViewModel = State(initialValue: browseViewModel)
         _settingsStore = State(initialValue: settingsStore)
         let playerStateStore = PlayerStateStore(api: api)

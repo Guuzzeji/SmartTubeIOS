@@ -29,7 +29,7 @@ extension InnerTubeAPI {
     /// Signed in: TVHTML5 on youtubei.googleapis.com. The TV OAuth token is bound to that
     /// client for browse: WEB, MWEB, ANDROID and iOS contexts all return 400 with it
     /// (probed 2026-12-25), whatever the headers. Signed out: the WEB client on www.youtube.com.
-    private func postHomeBrowse(continuationToken: String?) async throws -> [String: Any] {
+    func postHomeBrowse(continuationToken: String?) async throws -> [String: Any] {
         let isAuth = authToken != nil
         var body = makeBody(
             client: isAuth ? tvClientContext : webClientContext,
@@ -48,17 +48,6 @@ extension InnerTubeAPI {
         let data = try await postHomeBrowse(continuationToken: continuationToken)
         updateVisitorData(from: data)
         return try parseVideoGroup(from: data, title: BrowseSection.SectionType.home.defaultTitle)
-    }
-
-    /// Fetches the home feed as multiple named shelves (TYPE_ROW in Android).
-    /// Returns one VideoGroup per shelf; each has layout == .row.
-    /// Falls back to a single flat VideoGroup if no shelves are found.
-    public func fetchHomeRows(continuationToken: String? = nil) async throws -> [VideoGroup] {
-        let data = try await postHomeBrowse(continuationToken: continuationToken)
-        updateVisitorData(from: data)
-        let rows = parseVideoGroupRows(from: data)
-        tubeLog.notice("fetchHomeRows → \(rows.count, privacy: .public) shelves")
-        return rows
     }
 
     // MARK: - Subscriptions

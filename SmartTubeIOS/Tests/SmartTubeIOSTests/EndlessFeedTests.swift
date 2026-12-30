@@ -3,8 +3,8 @@ import Testing
 
 @testable import SmartTubeIOSCore
 
-// Endless feeds (Featured, Popular) go on through their search once their own pages
-// run out; finite feeds (Subscriptions) end.
+// Endless feeds (Popular, signed-out Featured) go on through their search once their own
+// pages run out; finite feeds (Subscriptions, signed-in Featured) end.
 
 @Suite("Endless feeds")
 @MainActor
@@ -56,23 +56,18 @@ struct EndlessFeedTests {
         #expect(searches(mock).filter { $0[1] == "nil" }.map(\.[0]) == queries)
     }
 
-    @Test func featuredPagesThroughRelatedVideosThenFallsBackToSearch() async {
+    @Test func signedInFeaturedEndsWithoutGenericSearches() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [
-            VideoGroup(
-                title: "Rec", videos: [Video(id: "home_000001", title: "", channelTitle: "")], nextPageToken: "h2")
-        ]
-        mock.nextInfoResults = ["home_000001": [Video(id: "rel_0000001", title: "", channelTitle: "")]]
+        mock.homeShelvesResult = HomeShelves(shelves: [
+            VideoGroup(title: "Recommended", videos: [Video(id: "home_000001", title: "", channelTitle: "")])
+        ])
         mock.searchResult = VideoGroup(title: "S", videos: [Video(id: "search_0001", title: "", channelTitle: "")])
         let vm = await load(.home, mock)
-        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["home_000001", "rel_0000001"])
 
-        // Every seed's related list is already shown, so the loop is spent and the home
-        // continuation token is never used: the feed moves on to "popular".
         await scrollToEnd(vm)
-        #expect(mock.calls.filter { $0.method == "fetchHomeRows" }.isEmpty)
-        #expect(searches(mock) == [["popular", "nil"]])
-        #expect(vm.videoGroups.flattenedUniqueVideos.last?.id == "search_0001")
+        #expect(vm.hasReachedEnd)
+        #expect(mock.calls.isEmpty)
+        #expect(vm.videoGroups.flattenedUniqueVideos.map(\.id) == ["home_000001"])
     }
 
     @Test func subscriptionsEnd() async {

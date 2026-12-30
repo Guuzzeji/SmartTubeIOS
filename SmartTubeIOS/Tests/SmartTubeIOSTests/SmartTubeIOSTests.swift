@@ -567,8 +567,6 @@ struct ShortsFilteringTests {
 
         let flat = try await api.parseVideoGroupForTesting(["contents": [shortsShelf()]], title: "Search")
         #expect(flat.videos.isEmpty)
-        let rows = await api.parseVideoGroupRowsForTesting(["contents": [shortsShelf()]])
-        #expect(rows.flatMap(\.videos).isEmpty)
 
         let mixed = try await api.parseVideoGroupForTesting(["contents": [shortsShelf(), tile]], title: "History")
         #expect(mixed.videos.map(\.id) == ["regular1"])

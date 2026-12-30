@@ -23,7 +23,13 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     // MARK: - Configurable return values
 
     var homeResult: VideoGroup = VideoGroup(title: "Home", videos: [])
-    var homeRowsResult: [VideoGroup] = []
+    /// The first page of home shelves; `homeShelfPages` holds the later ones by token.
+    var homeShelvesResult = HomeShelves()
+    var homeShelfPages: [String: HomeShelves] = [:]
+    /// More of one shelf, by token. Other tokens return `homeResult`.
+    var homeContinuations: [String: VideoGroup] = [:]
+    /// Tokens whose request fails.
+    var failingTokens: Set<String> = []
     var subscriptionsResult: VideoGroup = VideoGroup(title: "Subs", videos: [])
     var historyResult: VideoGroup = VideoGroup(title: "History", videos: [])
     var musicResult: VideoGroup = VideoGroup(title: "Music", videos: [])
@@ -58,13 +64,19 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     func fetchHome(continuationToken: String?) async throws -> VideoGroup {
         calls.append(Call(method: "fetchHome", args: [continuationToken ?? "nil"]))
         if let e = errorToThrow { throw e }
+        if let token = continuationToken {
+            if failingTokens.contains(token) { throw APIError.httpError(500) }
+            if let group = homeContinuations[token] { return group }
+        }
         return homeResult
     }
 
-    func fetchHomeRows(continuationToken: String?) async throws -> [VideoGroup] {
-        calls.append(Call(method: "fetchHomeRows", args: [continuationToken ?? "nil"]))
+    func fetchHomeShelves(continuationToken: String?) async throws -> HomeShelves {
+        calls.append(Call(method: "fetchHomeShelves", args: [continuationToken ?? "nil"]))
         if let e = errorToThrow { throw e }
-        return homeRowsResult
+        guard let token = continuationToken else { return homeShelvesResult }
+        if failingTokens.contains(token) { throw APIError.httpError(500) }
+        return homeShelfPages[token] ?? HomeShelves()
     }
 
     func fetchNextInfo(videoId: String) async throws -> NextInfo {
@@ -245,7 +257,7 @@ struct BrowseViewModelTests {
     @Test("Signed-out Featured mixes music, gaming and sports round-robin")
     func signedOutFeaturedMixesTopics() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = []
+        mock.homeShelvesResult = HomeShelves()
         mock.musicResult = VideoGroup(title: "Music", videos: [makeVideo("music_00001"), makeVideo("music_00002")])
         mock.gamingResult = VideoGroup(title: "Gaming", videos: [makeVideo("gaming_0001")])
         mock.sportsResult = VideoGroup(title: "Sports", videos: [makeVideo("sports_0001"), makeVideo("music_00001")])
