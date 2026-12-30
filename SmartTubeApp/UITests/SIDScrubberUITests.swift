@@ -29,7 +29,7 @@ final class SIDScrubberUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting", "--uitesting-slow-animations"]
         app.launchArguments += ["--uitesting-deeplink-video=\(Self.targetVideoID)"]
         app.launch()
     }

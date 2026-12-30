@@ -3,7 +3,7 @@ import XCTest
 final class ExplorerPlayerDriver: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    func openVideo(_ id: String, slow: Bool = false) -> XCUIApplication {
+    func openVideo(_ id: String, slow: Bool = qaSlow) -> XCUIApplication {
         let app = QA.launch(["--uitesting-deeplink-video=\(id)"], slow: slow, signOut: true)
         return app
     }

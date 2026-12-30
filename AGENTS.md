@@ -30,6 +30,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - The Simulator cannot decode VP9/AV1 and cannot run PiP; assert stream *selection* in tests, not decoding.
 - WKWebView `evaluateJavaScript` has no user activation: PiP/fullscreen cannot be triggered from Swift.
 - Authenticated InnerTube calls use the TVHTML5 client on youtubei.googleapis.com with a Bearer token and no API key; the WEB client rejects Bearer tokens. Never call `/oauth2/v3/userinfo` for account info (the TV OAuth client isn't Data-API-v3-enabled) — use `account/accounts` with the TVHTML5 context instead. The token is bound to the TVHTML5 *body context* for `/browse`: WEB, MWEB, ANDROID and iOS contexts all return 400 with it, whatever the headers (probed 2026-12-25), so the phone-style home feed is not reachable.
+- UI and UX tests run with quarter-speed animations (`--uitesting-slow-animations`, on by default in `scripts/qa/`; add it to `launchArguments` in new UI suites) to expose motion bugs and flicker; use `QA_SLOW=0` only to measure time. Live simulator control: `ios-simulator` MCP server (`.mcp.json`), usage in `.claude/skills/qa-drive/SKILL.md`.
 - The 16 GB build Mac stalls with > 3 parallel simulator clones; `just` hardcodes 3.
 - AVPlayer is the default player; the TOS embed is only a per-video fallback (ADR-0010). Do not add branches to `PlaybackViewModel+Fallback.swift`; add a `StreamSource`.
 - `swift test` cannot build the iOS-only package; use `just test-unit` (iOS simulator).

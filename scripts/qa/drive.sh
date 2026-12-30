@@ -5,7 +5,8 @@
 #
 #   scripts/qa/drive.sh <TestClass[/testMethod]> [sim-udid-or-name] [out-dir]
 #
-# Env: QA_SIM (default sim), QA_OUT (screenshot dir, default /tmp/qa-out/<class>).
+# Env: QA_SIM (default sim), QA_OUT (screenshot dir, default /tmp/qa-out/<class>),
+#      QA_SLOW=0 (normal-speed animations; the default is quarter speed, use 0 to measure time).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DRIVER="$ROOT/scripts/qa/driver"
@@ -30,7 +31,8 @@ rsync -a --delete --exclude QADriver.xcodeproj --exclude 'QAOut.generated.swift'
 # broken file from another agent cannot break this run.
 mkdir -p "$WORK/Tests"
 if [[ -f "$DRIVER/Tests/$CLASS.swift" ]]; then cp "$DRIVER/Tests/$CLASS.swift" "$WORK/Tests/"; else cp "$DRIVER"/Tests/*.swift "$WORK/Tests/"; fi
-printf 'let qaOutDir = "%s"\n' "$OUT" > "$WORK/Support/QAOut.generated.swift"
+if [[ "${QA_SLOW:-1}" == 0 ]]; then SLOW=false; else SLOW=true; fi
+printf 'let qaOutDir = "%s"\nlet qaSlow = %s\n' "$OUT" "$SLOW" > "$WORK/Support/QAOut.generated.swift"
 ( cd "$WORK" && xcodegen generate --quiet >/dev/null )
 set +e
 xcodebuild test -project "$WORK/QADriver.xcodeproj" -scheme QADriver \

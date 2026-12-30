@@ -16,7 +16,7 @@ final class ClassicShellSmokeUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments += ["--uitesting", "--uitesting-reset-settings"]
+        app.launchArguments += ["--uitesting", "--uitesting-slow-animations", "--uitesting-reset-settings"]
         app.launch()
     }
 

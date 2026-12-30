@@ -101,6 +101,7 @@ final class TOSPlayerIOSUITests: XCTestCase {
         app = XCUIApplication()
         var args = [
             "--uitesting",
+            "--uitesting-slow-animations",
             "--uitesting-disable-sponsorblock",
         ]
         if resetSettings { args.append("--uitesting-reset-settings") }

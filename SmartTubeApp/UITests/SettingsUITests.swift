@@ -14,7 +14,7 @@ final class SettingsUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments += ["--uitesting", "--uitesting-reset-settings"]
+        app.launchArguments += ["--uitesting", "--uitesting-slow-animations", "--uitesting-reset-settings"]
         app.launch()
     }
 
@@ -25,7 +25,9 @@ final class SettingsUITests: XCTestCase {
     func testSignInButtonVisibleWhenSignedOut() throws {
         app.terminate()
         app = XCUIApplication()
-        app.launchArguments = ["--uitesting", "--uitesting-reset-settings", "--uitesting-sign-out"]
+        app.launchArguments = [
+            "--uitesting", "--uitesting-slow-animations", "--uitesting-reset-settings", "--uitesting-sign-out",
+        ]
         app.launch()
         UITestHelpers.tapTab(named: "Settings", in: app)
         let signInPredicate = NSPredicate(

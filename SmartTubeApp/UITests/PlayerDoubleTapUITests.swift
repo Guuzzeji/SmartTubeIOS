@@ -28,6 +28,7 @@ final class PlayerDoubleTapUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments += [
             "--uitesting",
+            "--uitesting-slow-animations",
             "--uitesting-deeplink-video=dQw4w9WgXcQ",
             "--uitesting-disable-sponsorblock",
         ]

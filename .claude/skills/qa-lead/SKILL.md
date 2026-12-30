@@ -10,6 +10,8 @@ Roles live in `.claude/agents/`: `qa-explorer` (sonnet), `qa-auditor` (sonnet; o
 ## Resources (this Mac: 16 GB, 3 simulators max)
 - Sims and UDIDs: see `qa-drive`. One agent per sim at a time. Explorers and verifiers need a sim for the whole task; fixers need one only for the final repro, so start them sim-less and hand a sim over when an explorer finishes.
 - One derived-data dir per agent (`~/DevTemp/smarttube/derived-data/<agent>`), seeded by copying `…/xcode`. At most 2 concurrent app builds.
+- Explorers and verifiers use the `ios-simulator` MCP server (`.mcp.json`) for live exploring. It is shared by all agents, so every call needs the agent's own `udid`.
+- UX and e2e runs keep slow animations on; `QA_SLOW=0` is only for timing work.
 - Only the leader installs builds onto sims and only the leader commits.
 
 ## Wave loop
@@ -25,4 +27,4 @@ Small disk. Seed caches with `cp -Rc`, max 2 concurrent app builds, delete `deri
 ## Commit hygiene
 - One commit per bug group, Conventional Commits, QA IDs in the subject. Run format check + lint + unit tests before each commit (`justfile` recipes, run directly; `just` is missing).
 - Never commit explorer driver files that are broken; they live in `scripts/qa/driver/Tests/` and must compile for every agent's `drive.sh`. If one breaks the driver build, delete it.
-- Ship gate for the MVP: no open P0/P1, unit tests green, every tab + watch + sign-in flow re-run on a clean install.
+- Ship gate for the MVP: no open P0/P1, no unexplained flicker event on the main transitions, unit tests green, every tab + watch + sign-in flow re-run on a clean install.

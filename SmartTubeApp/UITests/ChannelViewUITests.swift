@@ -35,6 +35,7 @@ final class ChannelViewUITests: XCTestCase {
         sharedApp = XCUIApplication()
         sharedApp.launchArguments = [
             "--uitesting",
+            "--uitesting-slow-animations",
             "--uitesting-deeplink-channel=\(kTestChannelID)",
         ]
         sharedApp.launch()

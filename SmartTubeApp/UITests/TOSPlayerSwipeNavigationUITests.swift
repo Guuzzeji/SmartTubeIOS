@@ -73,6 +73,7 @@ final class TOSPlayerSwipeNavigationUITests: XCTestCase {
         app.launchArguments =
             [
                 "--uitesting",
+                "--uitesting-slow-animations",
                 "--uitesting-reset-settings",
                 "--uitesting-disable-sponsorblock",
             ] + extraArguments
