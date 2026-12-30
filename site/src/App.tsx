@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { Break, Phone } from './Break'
-import { ALTSTORE, asset, FAQ, FEATURES, MARQUEE, REPO, SIDESTORE, SOURCE, STEPS } from './content'
+import { ALTSTORE, asset, FAQ, FEATURES, MARQUEE, NIGHTLY, REPO, SIDESTORE, SOURCE, STEPS } from './content'
 import { Meme, type MemeName } from './memes'
 import * as S from './stickers'
 
@@ -302,6 +302,10 @@ function Install() {
               <a href="https://altstore.io" class="btn underline underline-offset-4 hover:bg-ink">Get AltStore first</a>
             </div>
             <CopySource />
+            <p class="mt-6">
+              Want every change first, bugs included? Get the{' '}
+              <a class="font-bold underline underline-offset-4 hover:text-ink" href={NIGHTLY}>nightly build</a>.
+            </p>
           </div>
           <div class="relative hidden rotate-2 bg-paper p-5 text-center text-ink md:block pointer-coarse:hidden">
             <span class="tape -top-3 left-1/2 -translate-x-1/2 -rotate-3" />
@@ -380,6 +384,7 @@ const STRUCTURED = JSON.stringify([
     applicationCategory: 'MultimediaApplication',
     operatingSystem: 'iOS 26 or later',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    downloadUrl: `${REPO}/releases/latest`,
     license: 'https://www.gnu.org/licenses/gpl-3.0.html',
     sameAs: REPO,
   },

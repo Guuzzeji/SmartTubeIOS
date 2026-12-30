@@ -32,15 +32,16 @@ def main(ipa: str, repo: str, tag: str) -> None:
             if re.fullmatch(r"Payload/[^/]+\.app/(PlugIns/[^/]+\.appex/)?Info\.plist", name)
         ]
     app = plists[0]
+    channel = " Nightly" if tag == "nightly" else ""
     raw = f"https://raw.githubusercontent.com/{repo}/{tag}"
     source = {
-        "name": "UncTube",
+        "name": f"UncTube{channel}",
         "subtitle": "A YouTube client for iPhone without Shorts.",
         "website": "https://guuzzeji.github.io/UncTube/",
         "tintColor": "#FF0000",
         "apps": [
             {
-                "name": app["CFBundleDisplayName"],
+                "name": app["CFBundleDisplayName"] + channel,
                 "bundleIdentifier": app["CFBundleIdentifier"],
                 "developerName": repo.split("/")[0],
                 "subtitle": "YouTube without Shorts.",

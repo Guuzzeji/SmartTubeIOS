@@ -12,7 +12,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - `just build` — iPhone simulator build, no signing needed.
 - `just test-unit` / `just test-unit-filter <Name>` — Swift Testing package tests, run on the iOS simulator.
 - `just test-smoke` — hermetic shell UI tests. `just test-ui` — all UI tests, live (needs signed-in simulator; 3 workers max, see docs/how-to/run-tests.md).
-- `just ipa` — ad-hoc signed Release IPA for AltStore in `build/`. Publishing from a `v*` tag is off for now (docs/how-to/release.md).
+- `just ipa` — ad-hoc signed Release IPA for AltStore in `build/`. Stable releases are a manual workflow run; nightlies follow each green merge to `master` (docs/how-to/release.md).
 - `just format` — swift-format in place. `just lint` — SwiftLint against the committed baseline.
 
 ## Rules that differ from defaults

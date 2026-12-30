@@ -20,7 +20,7 @@ body:
     id: device
     attributes:
       label: Device
-      description: The device this feature is primarily for. e.g. `iPhone 15 Pro`, `iPad Air 5`, `Apple TV 4K (3rd gen)`
+      description: The device this feature is for. e.g. `iPhone 15 Pro`
       placeholder: "iPhone 15 Pro"
     validations:
       required: true

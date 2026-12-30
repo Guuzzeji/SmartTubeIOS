@@ -6,7 +6,7 @@
 
 <p align="center"><em>What if MrBeast and YouTube Shorts didn't exist in 2027?</em></p>
 
-A native Swift/SwiftUI YouTube client for iPhone, modelled on the classic 2011 iPhone YouTube app. Five tabs, plain video lists, no Shorts, no ads.
+UncTube is a free, open-source YouTube app for iPhone with no Shorts and no ads. It is a native Swift/SwiftUI client modelled on the classic 2011 iPhone YouTube app: five tabs, plain video lists, background audio, Picture in Picture, SponsorBlock and DeArrow.
 
 **Website:** [guuzzeji.github.io/UncTube](https://guuzzeji.github.io/UncTube/)
 
@@ -47,6 +47,16 @@ https://github.com/Guuzzeji/UncTube/releases/latest/download/altstore.json
 
 Or download `UncTube.ipa` from the [latest release](https://github.com/Guuzzeji/UncTube/releases/latest) and open it in AltStore.
 
+### Nightly builds
+
+Each merge to `master` that passes the tests replaces the [nightly release](https://github.com/Guuzzeji/UncTube/releases/tag/nightly). It gets changes first, and it can be broken. Its source is:
+
+```
+https://github.com/Guuzzeji/UncTube/releases/download/nightly/altstore.json
+```
+
+Nightly and stable are the same app to iOS, so installing one replaces the other and keeps your data.
+
 ## Build
 
 Needs Xcode 26 or later and an iPhone or simulator on iOS 26 or later.
@@ -60,7 +70,7 @@ open SmartTube.xcworkspace
 1. To run on a device, choose your team under Signing & Capabilities for `SmartTube` and `SmartTubeShareExtension`. The simulator needs no team.
 2. Run the `SmartTube` scheme.
 
-The project was called SmartTubeIOS, and the code, targets and bundle ID still use that name.
+The project was called SmartTubeIOS, and the code and targets still use that name.
 
 | Path | Contents |
 |---|---|

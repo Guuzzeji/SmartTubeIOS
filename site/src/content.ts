@@ -2,6 +2,7 @@ import type { MemeName } from './memes'
 
 export const REPO = 'https://github.com/Guuzzeji/UncTube'
 export const SOURCE = `${REPO}/releases/latest/download/altstore.json`
+export const NIGHTLY = `${REPO}/releases/tag/nightly`
 export const ALTSTORE = `altstore://source?url=${encodeURIComponent(SOURCE)}`
 export const SIDESTORE = `sidestore://source?url=${encodeURIComponent(SOURCE)}`
 
