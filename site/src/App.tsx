@@ -193,13 +193,13 @@ function Showcase() {
           class={`sticky mx-auto mb-6 grid h-[82svh] max-h-[780px] min-h-[540px] max-w-[1400px] grid-rows-[auto_1fr] overflow-hidden shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.4)] md:grid-cols-[1.2fr_1fr] md:grid-rows-1 ${feature.tone}`}
           style={{ top: `calc(4.75rem + ${i * 0.75}rem)` }}
         >
-          <div class="flex flex-col justify-between gap-5 p-6 md:p-12">
+          <div class="flex flex-col gap-5 p-6 md:gap-8 md:p-12">
             <h3 class="display text-[13.5vw] md:text-[6.2vw]">
               {feature.title[0]}
               <br />
               <span class="thin">{feature.title[1]}</span>
             </h3>
-            <p class="max-w-[30rem] text-base md:text-xl">{feature.body}</p>
+            <p class="max-w-[34rem] text-lg md:text-2xl">{feature.body}</p>
           </div>
           <div class="relative">
             <div class="absolute top-2 left-1/2 w-[min(58%,17rem)] -translate-x-1/2 rotate-2 md:top-14 md:w-[min(74%,21rem)]">
