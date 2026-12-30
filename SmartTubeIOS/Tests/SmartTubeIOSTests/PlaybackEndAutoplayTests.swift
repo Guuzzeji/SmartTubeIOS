@@ -56,7 +56,7 @@ struct PlaybackEndAutoplayTests {
 
         // handlePlaybackEnd() spawns a Task that awaits CurrentQueueStore — poll for the result.
         var loadedRecommended = false
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if vm.currentVideo?.id == recommended.id {
                 loadedRecommended = true
                 break
@@ -91,7 +91,7 @@ struct PlaybackEndAutoplayTests {
         vm.handlePlaybackEnd()
 
         var ended = false
-        for _ in 0..<50 {
+        for _ in 0..<3000 {
             if vm.videoEnded {
                 ended = true
                 break

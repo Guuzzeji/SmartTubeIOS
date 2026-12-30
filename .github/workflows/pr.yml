@@ -2,23 +2,56 @@ name: PR
 on:
   pull_request:
   push: { branches: [master] }
+permissions:
+  contents: read
 concurrency: { group: "pr-${{ github.ref }}", cancel-in-progress: true }
+defaults:
+  run: { shell: bash } # turns on pipefail
+env:
+  JUST: https://github.com/casey/just/releases/download/1.60.0/just-1.60.0
+# The jobs together cover `just ci` and `just build`.
 jobs:
-  gate:
-    runs-on: xcode-27
-    timeout-minutes: 45
+  checks:
+    runs-on: ubuntu-26.04 # ships Swift, which includes swift-format
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode
-        # Pinned; the available versions are listed in the actions/runner-images xcode-27 readme.
-        run: sudo xcode-select -s /Applications/Xcode_27.3.app
-      - name: Install tools
-        run: brew install just swiftlint
+      - name: Install just
+        run: curl -fsSL "$JUST-x86_64-unknown-linux-musl.tar.gz" | sudo tar xz -C /usr/local/bin just
       - name: Docs sanity
         run: |
           test $(wc -l < AGENTS.md) -le 200
           head -1 CLAUDE.md | grep -q '^@AGENTS.md$'
-      - name: Gate
-        run: just ci
-      - name: Build app
-        run: just build
+      - name: Secrets, doc links, format
+        run: just secrets-check doc-links format-check
+      - name: Lint # same flags as `just lint`
+        run: >
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" ghcr.io/realm/swiftlint:0.65.1
+          swiftlint lint --quiet --strict --baseline .swiftlint.baseline --config .swiftlint.yml
+  mac:
+    name: ${{ matrix.recipe }}
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [test-unit, build]
+    # Intel on purpose: GitHub's arm64 Mac runners (macos-26, xcode-27) had no capacity and
+    # jobs were cancelled after 15 minutes in the queue.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      SMARTTUBE_DERIVED_DATA: ${{ github.workspace }}/build/derived-data
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        # Pinned; the available versions are listed in the actions/runner-images macos-26 readme.
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Install just
+        run: curl -fsSL "$JUST-x86_64-apple-darwin.tar.gz" | sudo tar xz -C /usr/local/bin just
+      - name: Wait for the simulators # a fresh runner can take minutes to list them
+        run: |
+          for _ in {1..60}; do
+            if xcrun simctl list devices available | grep 'iPhone 17 ('; then exit 0; fi
+            sleep 5
+          done
+          xcrun simctl list; exit 1
+      - run: just ${{ matrix.recipe }}

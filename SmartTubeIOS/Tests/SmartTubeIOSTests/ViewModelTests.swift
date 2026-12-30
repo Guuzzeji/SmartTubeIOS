@@ -185,7 +185,7 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
 /// fixed delay elapsed). Pass `until:` for any assertion that depends on a
 /// specific condition to poll for it directly instead of guessing a delay.
 @MainActor
-private func waitForTasks(timeout: TimeInterval = 2, until condition: (@MainActor () -> Bool)? = nil) async {
+private func waitForTasks(timeout: TimeInterval = 30, until condition: (@MainActor () -> Bool)? = nil) async {
     guard let condition else {
         for _ in 0..<3 { await Task.yield() }
         try? await Task.sleep(for: .milliseconds(50))
@@ -432,7 +432,7 @@ struct BrowseViewModelTests {
         let section = BrowseSection(id: "watchLater", title: "Watch Later", type: .watchLater)
         let vm = BrowseViewModel(api: mock, initialSection: section, watchLaterMembership: membership)
         await vm.updateAuthToken("fake-token")
-        await waitForTasks(timeout: 5, until: { vm.videoGroups.first?.videos.count == 2 })
+        await waitForTasks(until: { vm.videoGroups.first?.videos.count == 2 })
         #expect(vm.videoGroups.first?.videos.map(\.id) == ["justsaved_CCCC", "wlvid_AAAA"])
         #expect(vm.videoGroups.first?.videos.first?.playlistId == "WL")
     }
@@ -469,7 +469,7 @@ struct BrowseViewModelTests {
         await waitForTasks()  // updateAuthToken reloads the section; measure only the load below
         mock.calls.removeAll()
         vm.loadContent(for: section, refresh: true, source: "test")
-        await waitForTasks(timeout: 5, until: { mock.calls.filter { $0.method == "fetchPlaylistVideos" }.count == 2 })
+        await waitForTasks(until: { mock.calls.filter { $0.method == "fetchPlaylistVideos" }.count == 2 })
 
         #expect(mock.calls.filter { $0.method == "fetchPlaylistVideos" }.count == 2)
     }
