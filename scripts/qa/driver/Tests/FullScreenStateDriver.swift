@@ -1,6 +1,6 @@
 import XCTest
 
-/// Full screen state: the button, the minimize controls, and the swipe down.
+/// Full screen state: the button, the minimize controls, the swipe down and the options menu.
 final class FullScreenStateDriver: XCTestCase {
     override func setUp() { continueAfterFailure = true }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
@@ -56,5 +56,30 @@ final class FullScreenStateDriver: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)))
         expect(fullScreen: false, app, "swipe down")
         XCTAssertTrue(QA.element("watch.page", in: app).exists, "the watch page stays")
+    }
+
+    func testMenuStaysOpenAndFills() {
+        let app = open()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        expect(fullScreen: true, app, "turned sideways")
+        QA.tap("player.moreButton", in: app, timeout: 3)
+        let row = QA.element("player.moreMenu.fillScreenRow", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 3), "menu open")
+        // Longer than the 6 s auto-hide.
+        guard !QA.wait(row, "exists == false", timeout: 9) else { return XCTFail("the menu closed by itself") }
+        QA.shot("fs-3-menu")
+        row.tap()
+        XCTAssertTrue(QA.wait(row, "exists == false", timeout: 5), "the row reacts to a tap")
+        // Once it closes, the controls hide again by themselves.
+        XCTAssertTrue(
+            QA.wait(QA.element("player.playPauseButton", in: app), "exists == false", timeout: 9), "auto-hide resumes")
+        QA.shot("fs-4-filled")
+        showControls(app)
+        QA.tap("player.moreButton", in: app, timeout: 3)
+        XCTAssertTrue(row.waitForExistence(timeout: 3) && row.isSelected, "Fill screen is checked")
+        // Every opening counts, not only the first.
+        guard !QA.wait(row, "exists == false", timeout: 8) else { return XCTFail("the menu closed by itself (2)") }
+        QA.shot("fs-5-menu-filled")
+        row.tap()
     }
 }

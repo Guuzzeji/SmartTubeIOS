@@ -23,4 +23,6 @@ public enum PlaybackTuning {
     /// A live stream within this many seconds of the seekable end counts as live (no
     /// forward seek, red Live badge). AVPlayer holds a few segments back from the end.
     public static let liveEdgeTolerance: TimeInterval = 10
+    /// How long the player controls stay up after one of their menus opens.
+    public static let menuControlsHold: TimeInterval = 30
 }

@@ -21,7 +21,6 @@ struct PlayerControlsOverlay: View {
     @Environment(PlayerStateStore.self) private var playerState
     var vm: PlaybackViewModel { playerState.vm }
     @Environment(SettingsStore.self) var store
-    @Environment(AuthService.self) private var auth
 
     private var isFullScreen: Bool { OrientationManager.shared.isFullScreen }
 
@@ -80,9 +79,9 @@ struct PlayerControlsOverlay: View {
             if isFullScreen {
                 HStack(spacing: 0) {
                     if !vm.availableCaptions.isEmpty {
-                        captionsMenu
+                        PlayerCaptionsMenu(vm: vm)
                     }
-                    moreMenu
+                    PlayerOptionsMenu(vm: vm)
                 }
                 .glassEffect(Self.glass, in: .capsule)
             }
@@ -187,37 +186,45 @@ struct PlayerControlsOverlay: View {
         .accessibilityIdentifier(AccessibilityID.Player.liveButton)
     }
 
-    private var captionsMenu: some View {
-        Menu {
+    // MARK: - Helpers
+
+    private func glassIcon(_ symbol: String) -> some View {
+        PlayerControlIcon(symbol: symbol).glassEffect(Self.glass, in: .circle)
+    }
+}
+
+// MARK: - Full screen menus
+//
+// Each menu is its own view, not a property of the overlay: the overlay redraws on every
+// playback tick (the time label), and a redraw rebuilt the open menu under the finger, so
+// its rows did not react to taps.
+
+private struct PlayerCaptionsMenu: View {
+    let vm: PlaybackViewModel
+
+    var body: some View {
+        PlayerControlsMenu(vm: vm, symbol: AppSymbol.captions, choice: vm.selectedCaption?.id) {
             CaptionsMenuContent(vm: vm)
-        } label: {
-            icon(AppSymbol.captions)
         }
         .accessibilityLabel("Captions")
         .accessibilityIdentifier(AccessibilityID.Player.captionsMenu)
     }
+}
 
-    private var moreMenu: some View {
-        Menu {
+private struct PlayerOptionsMenu: View {
+    let vm: PlaybackViewModel
+    @Environment(SettingsStore.self) private var store
+    @Environment(AuthService.self) private var auth
+
+    var body: some View {
+        PlayerControlsMenu(vm: vm, symbol: AppSymbol.more, choice: choices) {
             if auth.isSignedIn {
-                Section {
-                    Button {
-                        vm.like()
-                    } label: {
-                        Label(vm.likeStatus == .like ? "Liked" : "Like", systemImage: AppSymbol.thumbsUp)
-                    }
-                    .accessibilityIdentifier("player.moreMenu.likeRow")
-                    Button {
-                        vm.dislike()
-                    } label: {
-                        Label(vm.likeStatus == .dislike ? "Disliked" : "Dislike", systemImage: AppSymbol.thumbsDown)
-                    }
-                    .accessibilityIdentifier("player.moreMenu.dislikeRow")
-                }
+                rating
             }
             PlaybackOptionsMenuContent(vm: vm)
-        } label: {
-            icon(AppSymbol.more)
+            if !vm.isAudioOnlyMode {
+                fillScreenRow
+            }
         }
         .accessibilityLabel("More")
         .accessibilityIdentifier("player.moreButton")
@@ -225,18 +232,78 @@ struct PlayerControlsOverlay: View {
         .simultaneousGesture(TapGesture().onEnded { Task { await vm.prefetchAllQualityTracks() } })
     }
 
-    // MARK: - Helpers
+    private var choices: [AnyHashable?] {
+        [
+            store.settings.playbackSpeed, store.settings.videoGravityMode, vm.isAudioOnlyMode,
+            vm.selectedFormat?.id, vm.selectedAudioTrack?.id, vm.sleepTimerMinutes, vm.likeStatus,
+        ]
+    }
 
-    /// A 40pt tap target for the glass capsule rows.
-    private func icon(_ symbol: String) -> some View {
+    private var rating: some View {
+        Section {
+            Button {
+                vm.like()
+            } label: {
+                Label(vm.likeStatus == .like ? "Liked" : "Like", systemImage: AppSymbol.thumbsUp)
+            }
+            .accessibilityIdentifier(AccessibilityID.Player.likeRow)
+            Button {
+                vm.dislike()
+            } label: {
+                Label(vm.likeStatus == .dislike ? "Disliked" : "Dislike", systemImage: AppSymbol.thumbsDown)
+            }
+            .accessibilityIdentifier(AccessibilityID.Player.dislikeRow)
+        }
+    }
+
+    /// Fill crops the video to the screen; off, it fits with black bars.
+    private var fillScreenRow: some View {
+        let isFill = store.settings.videoGravityMode == .fill
+        return Button {
+            store.settings.videoGravityMode = isFill ? .fit : .fill
+        } label: {
+            Label("Fill screen", systemImage: isFill ? AppSymbol.checkmark : AppSymbol.fillScreen)
+        }
+        .accessibilityAddTraits(isFill ? .isSelected : [])
+        .accessibilityIdentifier(AccessibilityID.Player.fillScreenRow)
+    }
+}
+
+/// A menu that keeps the controls up while it is open: hiding them removes its button,
+/// which closes the menu.
+private struct PlayerControlsMenu<Choice: Equatable, Content: View>: View {
+    let vm: PlaybackViewModel
+    let symbol: String
+    /// Everything the rows can change. A change means the menu has closed.
+    let choice: Choice
+    @ViewBuilder let content: Content
+    @State private var picks = 0
+
+    var body: some View {
+        Menu {
+            Group { content }
+                // SwiftUI sends this only the first time a menu opens, hence `.id(picks)`.
+                .onAppear { vm.holdControlsForMenu() }
+        } label: {
+            PlayerControlIcon(symbol: symbol)
+        }
+        .id(picks)
+        .onChange(of: choice) {
+            picks += 1
+            vm.showControls()
+        }
+    }
+}
+
+/// A 40pt tap target.
+private struct PlayerControlIcon: View {
+    let symbol: String
+
+    var body: some View {
         Image(systemName: symbol)
             .font(.body.weight(.medium))
             .frame(width: 40, height: 40)
             .contentShape(Rectangle())
-    }
-
-    private func glassIcon(_ symbol: String) -> some View {
-        icon(symbol).glassEffect(Self.glass, in: .circle)
     }
 }
 
