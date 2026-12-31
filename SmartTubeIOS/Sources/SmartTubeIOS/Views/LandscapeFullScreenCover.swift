@@ -24,8 +24,8 @@ extension TOSPlayerStateStore: FullScreenPlayerDismissible {}
 
 // MARK: - LandscapeAwareHostingController
 
-/// UIHostingController whose supportedInterfaceOrientations returns .allButUpsideDown
-/// while OrientationManager.shared.playerIsActive is true. This replaces SwiftUI's
+/// UIHostingController whose supportedInterfaceOrientations follow the player's full
+/// screen state (`OrientationManager`). This replaces SwiftUI's
 /// internal PresentationHostingController (which hard-locks to portrait) so that UIKit
 /// accepts requestGeometryUpdate(.landscape) and honours physical device rotations
 /// while the player is on screen.
@@ -33,7 +33,7 @@ final class LandscapeAwareHostingController: UIHostingController<AnyView> {
     var onDismiss: (() -> Void)?
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        OrientationManager.shared.playerIsActive ? .allButUpsideDown : .portrait
+        OrientationManager.shared.supportedOrientations
     }
 
     /// The watch page puts a black strip behind the status bar, so its text is white.

@@ -40,11 +40,11 @@ extension PlaybackViewModel {
         // Fix #125: in landscape (fullscreen), give the user 50% more time before controls
         // disappear. The default timeout (from AppSettings) is 4 s → 6 s in landscape.
         let timeout =
-            isLandscape
+            OrientationManager.shared.isFullScreen
             ? Double(settings.controlsHideTimeout) * 1.5
             : Double(settings.controlsHideTimeout)
         playerLog.debug(
-            "[controls] scheduleControlsHide — resetting \(timeout)s timer (landscape=\(self.isLandscape)), isScrubbing=\(self.isScrubbing)"
+            "[controls] scheduleControlsHide — resetting \(timeout)s timer (fullScreen=\(OrientationManager.shared.isFullScreen)), isScrubbing=\(self.isScrubbing)"
         )
         controlsTimer?.cancel()
         controlsTimer = Task {

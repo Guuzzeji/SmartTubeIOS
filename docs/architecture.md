@@ -63,6 +63,13 @@ Channels and playlists push onto the selected tab's stack (`.openChannel`). The 
 (`WatchView`) is a full-screen cover; minimizing it shows the mini player in
 `.tabViewBottomAccessory`. Settings lives behind the Account tab's gear.
 
+## Full screen
+
+`OrientationManager.shared.isFullScreen` is the only full screen state. The button, a swipe down and
+turning the phone change it; both players, the controls and UIKit's orientation mask read it. It is a
+singleton because UIKit asks for the mask outside SwiftUI; other state stays in stores injected from
+`AppEntry` (ADR-0004). `PlayerStateStore.presentation` only says whether the watch page is open.
+
 ## Playback
 
 AVPlayer plays every video; the TOS embed is a per-video last resort (ADR-0010). Resolution runs in this order:

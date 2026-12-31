@@ -347,7 +347,7 @@ Signed-in vs signed-out on this page:
 | Double tap, middle third | Toggle Fit / Fill. Toast "Fit" / "Fill". |
 | Horizontal swipe left (>40pt) | `playNext` with a slide transition. It snaps back if there is no next video. |
 | Horizontal swipe right | `playPrevious`, with the same behaviour. |
-| Swipe down (>40pt and vertical-dominant) | Minimize, or stop when `miniPlayerEnabled` is false. |
+| Swipe down (>40pt and vertical-dominant) | Full screen: leaves full screen. Watch page: minimize, or stop when `miniPlayerEnabled` is false. |
 | Long press (0.4 s) | Hold-to-speed (2x) with a badge. Releasing ends it. |
 | Swipe left, right or down while the controls are up (a `simultaneousGesture` drag, minimum 50pt) | Same results as above. |
 
@@ -359,10 +359,10 @@ There is no brightness or volume drag on the AVPlayer path. Those exist only on 
 
 | Control | AccessibilityID | Expected behaviour | Signed-in only? |
 |---|---|---|---|
-| Back / chevron-down, label "Done" | `player.backButton` (literal). A second invisible 60x60 hit area with the same ID sits top-left from `titleAndBackButtonOverlay`. | Minimizes if `miniPlayerEnabled`, otherwise stops. | No |
+| Back / chevron-down, label "Done" | `player.backButton` (literal). A second invisible 60x60 hit area with the same ID sits top-left from `titleAndBackButtonOverlay`. | Minimizes if `miniPlayerEnabled`, otherwise stops. Both are absent in full screen. | No |
 | Title (invisible, for automation) | `player.titleLabel` (literal) | Holds the current title. The video ID is the placeholder in `--uitesting` mode. | No |
 | AirPlay route picker | `player.airPlayButton` (literal), label "AirPlay" | System route picker. | No |
-| Full-screen toggle | `player.landscapeLockButton` (literal), labels "Full screen" / "Exit full screen" | Toggles `isLandscapeLocked` (forces landscape). | No |
+| Full-screen toggle | `player.landscapeLockButton` (literal), labels "Full screen" / "Exit full screen" | Toggles `OrientationManager.isFullScreen`, which also follows turning the phone. | No |
 | Captions menu (fullscreen top bar, only if captions exist) | `player.captionsMenu` | Same as the Watch-page chip. | No |
 | More menu (fullscreen top bar) | `player.moreButton`, label "More" | Like and Dislike rows (`player.moreMenu.likeRow` / `.dislikeRow`, literal) when signed in, then PlaybackOptionsMenuContent. | Partly (Like and Dislike) |
 | Previous video (hidden for live) | `player.previousVideoButton` (literal), label "Previous video" | `vm.playPrevious`. Disabled when `hasPrevious` is false. | No |
@@ -428,10 +428,10 @@ There is no on-screen close or play button on the AVPlayer mini player. Playback
 
 | Control | AccessibilityID | Expected behaviour | Signed-in only? |
 |---|---|---|---|
-| Back (chevron-left) | `tosPlayer.backButton` | `tosState.minimize()`. | No |
+| Back (chevron-left) | `tosPlayer.backButton` | `tosState.minimize()`. Absent in full screen. | No |
 | Speed menu | `tosPlayer.speedButton`, label "Playback speed" | Pick a speed. | No |
 | More menu | `tosPlayer.moreButton`, label "More" | Rows listed below. | Partly |
-| Landscape lock | `tosPlayer.landscapeLockButton` | Toggles `isLandscapeLocked`. | No |
+| Full screen | `tosPlayer.landscapeLockButton` | Toggles `OrientationManager.isFullScreen`. | No |
 | Seek back N s | `tosPlayer.seekBackButton` | Seeks back. | No |
 | Previous | `tosPlayer.previousButton` | Previous video. Disabled when none. | No |
 | Next | `tosPlayer.nextButton` | Next video. Disabled when none. | No |
@@ -452,10 +452,10 @@ Signed-in only: the Like and Dislike rows in the More menu.
 
 ## Full-screen presenter (`Views/LandscapeFullScreenCover.swift`)
 - `landscapePlayerCover` is a UIKit `UIViewControllerRepresentable` (`LandscapePresenter`, `:73`) that presents a `LandscapeAwareHostingController` from the window root.
-- Supported orientations are `.allButUpsideDown` while `OrientationManager.shared.playerIsActive`, and `.portrait` otherwise. The status bar is light.
+- Supported orientations are `.landscape` while `OrientationManager.shared.isFullScreen`, and `.portrait` otherwise. The status bar is light.
 - It re-injects the environment (settings, auth, player stores, router, API) into the hosted content.
 - It dedupes by item ID, and defers presentation while a transition is in flight.
-- `AppDelegate` always returns `.allButUpsideDown` (`SmartTubeApp/Sources/AppDelegate.swift`).
+- `AppDelegate` returns the same mask (`SmartTubeApp/Sources/AppDelegate.swift`).
 - Test points: rotate to landscape (fullscreen player), rotate back, dismiss (swipe down or Done), and the presenter not resurrecting the mini player after `stop()`.
 
 ## Settings
@@ -594,7 +594,7 @@ Negative cases: a wrong host, an ID that is not exactly 11 characters, or an uns
    - Turn the toggle off and check that nothing auto-plays.
 6. **Queue playback.** Play from a search or playlist (which replaces the queue). Use Next and Previous (buttons and swipes) to move through it. From a playlist, "Clear queue" empties it. Use `--uitesting-inject-queue-video-ids` for an offline version.
 7. **Account switching.** With two accounts, switch from the avatar sheet and check the app jumps to Featured and feeds reload with the new token. Add an account. Swipe-delete the non-active account. Sign out of the active one and check the UI falls back to signed-out.
-8. **Player controls.** Show the controls, seek on the progress bar and release, tap a chapter dot, and check speed, quality (including the toast), sleep timer, captions and audio-only. Toggle the full-screen lock and rotate. Test double-tap seek and fit/fill, and long-press 2x. Verify controls auto-hide (1.5x in landscape).
+8. **Player controls.** Show the controls, seek on the progress bar and release, tap a chapter dot, and check speed, quality (including the toast), sleep timer, captions and audio-only. Toggle full screen with the button and by rotating; the button must match each time. Test double-tap seek and fit/fill, and long-press 2x. Verify controls auto-hide (1.5x in landscape).
 9. **Live stream.** Open a live video: no previous button, the Live button shows behind-live time, and "Go to live" returns to the edge.
 10. **Comments.** Open the sheet from the Watch page, scroll to paginate, expand and collapse replies, "Show more replies", and tap a timestamp, which seeks (`smarttube://seek`).
 11. **SponsorBlock.** Use `--uitesting-inject-sponsor-segments` on the TOS path, or real segments. Check Skip, "Show button" and Nothing per category, plus the channel exclusion from the channel More menu and the Settings list.

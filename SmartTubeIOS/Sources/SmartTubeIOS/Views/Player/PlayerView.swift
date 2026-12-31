@@ -16,7 +16,8 @@ public struct PlayerView: View {
     @Environment(PlayerStateStore.self) var playerState
     var vm: PlaybackViewModel { playerState.vm }
     @Environment(\.scenePhase) var scenePhase
-    /// `.compact` in landscape full screen; portrait is the inline watch-page player.
+    /// `.compact` once the window is landscape. For layout only, so it follows the rotation;
+    /// everything else asks `isFullScreen`.
     @Environment(\.verticalSizeClass) var verticalSizeClass
 
     /// Full screen (landscape) draws edge to edge; the inline watch-page player keeps
@@ -28,7 +29,7 @@ public struct PlayerView: View {
     @State var isTransitioning = false
     var pipController: AVPictureInPictureController? { playerState.pipController }
     var isPiPActive: Bool { playerState.isPiPActive }
-    @State var isLandscapeLocked = false
+    var isFullScreen: Bool { OrientationManager.shared.isFullScreen }
     var playerLayer: AVPlayerLayer { playerState.playerHostView.playerLayer }
     /// True while the app is backgrounded. Prevents `onDisappear` from calling
     /// `suspend()` when iOS fires it as a side-effect of backgrounding rather

@@ -18,17 +18,20 @@ extension PlayerView {
     @ViewBuilder
     private var titleAndBackButtonOverlay: some View {
         HStack(spacing: 0) {
-            Button {
-                swipeLog.notice(
-                    "[PlayerView] backButton tapped — miniPlayerEnabled=\(store.settings.miniPlayerEnabled) presentation=\(String(describing: playerState.presentation))"
-                )
-                if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
-                swipeLog.notice(
-                    "[PlayerView] backButton — done, presentation=\(String(describing: playerState.presentation))")
-            } label: {
-                Color.clear.frame(width: 60, height: 60)
+            // Full screen has no way straight to the feed: leave full screen first.
+            if !isFullScreen {
+                Button {
+                    swipeLog.notice(
+                        "[PlayerView] backButton tapped — miniPlayerEnabled=\(store.settings.miniPlayerEnabled) presentation=\(String(describing: playerState.presentation))"
+                    )
+                    if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
+                    swipeLog.notice(
+                        "[PlayerView] backButton — done, presentation=\(String(describing: playerState.presentation))")
+                } label: {
+                    Color.clear.frame(width: 60, height: 60)
+                }
+                .accessibilityIdentifier(AccessibilityID.Player.backButton)
             }
-            .accessibilityIdentifier("player.backButton")
             Text(vm.playerInfo?.video.title ?? video.title)
                 .font(.caption)
                 .opacity(0)  // visually invisible (including emoji), accessible
@@ -130,7 +133,7 @@ extension PlayerView {
                     },
                     onLongPressStart: { vm.beginHoldSpeed() },
                     onLongPressEnd: { vm.endHoldSpeed() },
-                    onSwipeDown: { store.settings.miniPlayerEnabled ? playerState.minimize() : playerState.stop() },
+                    onSwipeDown: handleSwipeDown,
                     // Disabled during scrubbing so the Slider can claim touches uncontested.
                     // Also disabled when controls are visible so SwiftUI buttons (Menu, etc.)
                     // receive touches directly without UIKit gesture interference.
@@ -166,13 +169,14 @@ extension PlayerView {
                         .animation(AppMotion.standard, value: vm.isHoldingToSpeed)
                 }
 
-                // Custom overlay controls
+                // Custom overlay controls. Inline (portrait) they stay inside the 16:9 frame;
+                // only full screen spreads them to the safe-area edges. WatchView ignores the
+                // safe area, so `geo.safeAreaInsets` is zero here; the window's are real.
                 if vm.controlsVisible {
-                    // Inline (portrait) the controls stay inside the 16:9 frame; only full
-                    // screen spreads them to the safe-area edges. WatchView ignores the safe
-                    // area, so `geo.safeAreaInsets` is zero here; the window's are real.
-                    makeControlsOverlay(
-                        size: geo.size, safeAreaInsets: fullScreenEdges.isEmpty ? EdgeInsets() : EdgeInsets.window
+                    PlayerControlsOverlay(
+                        size: geo.size,
+                        safeAreaInsets: fullScreenEdges.isEmpty ? EdgeInsets() : EdgeInsets.window,
+                        onDoubleTap: handleDoubleTap
                     )
                     .ignoresSafeArea(edges: fullScreenEdges)
                     .transition(.opacity)
@@ -187,9 +191,8 @@ extension PlayerView {
                                 let dx = value.translation.width
                                 let dy = value.translation.height
                                 guard !isTransitioning, !vm.isScrubbing else { return }
-                                // Swipe-down → minimize to mini-player (or stop if disabled)
                                 if dy > 50, abs(dy) > abs(dx) {
-                                    store.settings.miniPlayerEnabled ? playerState.minimize() : playerState.stop()
+                                    handleSwipeDown()
                                     return
                                 }
                                 guard abs(dx) > abs(dy) else { return }
@@ -298,38 +301,10 @@ extension PlayerView {
             // even when it is already in the tree. With this notification, XCTest wakes and
             // finds the element in the next snapshot (~0.1-0.2s). Harmless in production.
             UIAccessibility.post(notification: .screenChanged, argument: nil)
-            swipeLog.notice("[orientation] onAppear — calling beginGeneratingDeviceOrientationNotifications")
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-            let rawOrientation = UIDevice.current.orientation
-            let physicallyLandscape: Bool
-            if rawOrientation.isLandscape || rawOrientation.isPortrait {
-                // OS has delivered a definitive device orientation.
-                physicallyLandscape = rawOrientation.isLandscape
-            } else {
-                // rawOrientation is .unknown, .faceUp, or .faceDown — OS has not yet
-                // delivered the first orientation notification. Fall back to the window
-                // scene's interface orientation, which is always valid (it reflects the
-                // status-bar orientation rather than the physical device sensor).
-                let windowScene = UIApplication.shared.connectedScenes
-                    .compactMap { $0 as? UIWindowScene }
-                    .first
-                physicallyLandscape = windowScene?.interfaceOrientation.isLandscape ?? false
-                swipeLog.notice(
-                    "[orientation] onAppear — rawOrientation=\(rawOrientation.rawValue) is ambiguous; using windowScene interfaceOrientation=\(windowScene?.interfaceOrientation.rawValue ?? -1)"
-                )
-            }
-            let alwaysPlayOnAppear = store.settings.landscapeAlwaysPlay
-            let isLandscapeOnAppear = alwaysPlayOnAppear || physicallyLandscape
-            vm.isLandscape = isLandscapeOnAppear
-            swipeLog.notice(
-                "[orientation] onAppear — rawOrientation=\(rawOrientation.rawValue) physicallyLandscape=\(physicallyLandscape) landscapeAlwaysPlay=\(alwaysPlayOnAppear) → isLandscape=\(isLandscapeOnAppear)"
-            )
-            if alwaysPlayOnAppear {
-                swipeLog.notice("[orientation] onAppear — landscapeAlwaysPlay=true, setting playerIsActive=true")
-                OrientationManager.shared.playerIsActive = true
-            } else {
-                swipeLog.notice("[orientation] onAppear — landscapeAlwaysPlay=false, playerIsActive remains false")
-            }
+            OrientationManager.shared.playerAppeared(
+                deviceIsLandscape: OrientationManager.currentDeviceIsLandscape,
+                startFullScreen: store.settings.landscapeAlwaysPlay)
             // On iOS, PlayerStateStore.play(video:) already called vm.load() before
             // presenting. Only sync current user preferences; the video is already loading.
             vm.setPlaybackSpeed(store.settings.playbackSpeed)
@@ -351,21 +326,13 @@ extension PlayerView {
             swipeLog.notice("[PlayerView] onDisappear id=\(video.id) isInBackground=\(isInBackground)")
             isVisible = false
             guard !isInBackground else { return }
-            let rawOrientationOnDisappear = UIDevice.current.orientation
-            swipeLog.notice(
-                "[orientation] onDisappear — rawOrientation=\(rawOrientationOnDisappear.rawValue) isLandscape was \(vm.isLandscape), playerIsActive was \(OrientationManager.shared.playerIsActive)"
-            )
-            OrientationManager.shared.playerIsActive = false
-            vm.isLandscape = false
-            swipeLog.notice(
-                "[orientation] onDisappear — playerIsActive=false isLandscape=false, calling endGeneratingDeviceOrientationNotifications"
-            )
+            OrientationManager.shared.playerDisappeared()
             UIDevice.current.endGeneratingDeviceOrientationNotifications()
             // Skip suspend when minimizing to mini-player — playback should continue.
             guard playerState.presentation != .miniPlayer else { return }
             // play(video:) while full screen re-presents the cover for the new video, so this
             // outgoing page disappears; suspending would cancel the new video's load (QA-037).
-            guard playerState.presentation != .fullScreen || playerState.currentVideo?.id == video.id else { return }
+            guard playerState.presentation != .watchPage || playerState.currentVideo?.id == video.id else { return }
             vm.suspend()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -394,56 +361,8 @@ extension PlayerView {
             else { return }
             playerState.setUpPiPIfNeeded()
         }
-        // Update isLandscape when the device physically rotates.
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            let orientation = UIDevice.current.orientation
-            swipeLog.notice(
-                "[orientation] orientationDidChange — rawValue=\(orientation.rawValue) isValidInterfaceOrientation=\(orientation.isValidInterfaceOrientation) isLandscape=\(orientation.isLandscape) isPortrait=\(orientation.isPortrait)"
-            )
-            guard orientation.isValidInterfaceOrientation else {
-                swipeLog.notice(
-                    "[orientation] orientationDidChange — skipped (not a valid interface orientation, e.g. face-up/face-down/unknown)"
-                )
-                return
-            }
-            let alwaysLandscape = store.settings.landscapeAlwaysPlay
-            let physicalLandscape = orientation.isLandscape
-            let newIsLandscape = isLandscapeLocked || alwaysLandscape || physicalLandscape
-            let prevIsLandscape = vm.isLandscape
-            let prevPlayerIsActive = OrientationManager.shared.playerIsActive
-            vm.isLandscape = newIsLandscape
-            OrientationManager.shared.playerIsActive = newIsLandscape
-            swipeLog.notice(
-                "[orientation] orientationDidChange — landscapeLocked=\(isLandscapeLocked) landscapeAlwaysPlay=\(alwaysLandscape) physicalLandscape=\(physicalLandscape) isLandscape: \(prevIsLandscape) → \(newIsLandscape) playerIsActive: \(prevPlayerIsActive) → \(newIsLandscape)"
-            )
-        }
-        // Keep isLandscape in sync when the user toggles "Landscape Always Play" while
-        // the player is on screen.
-        .onChange(of: store.settings.landscapeAlwaysPlay) { oldValue, alwaysLandscape in
-            let rawOrientation = UIDevice.current.orientation
-            let physicallyLandscape = rawOrientation.isLandscape
-            let newIsLandscape = isLandscapeLocked || alwaysLandscape || physicallyLandscape
-            let prevIsLandscape = vm.isLandscape
-            let prevPlayerIsActive = OrientationManager.shared.playerIsActive
-            vm.isLandscape = newIsLandscape
-            OrientationManager.shared.playerIsActive = isLandscapeLocked || alwaysLandscape
-            swipeLog.notice(
-                "[orientation] landscapeAlwaysPlay: \(oldValue) → \(alwaysLandscape) landscapeLocked=\(isLandscapeLocked) rawOrientation=\(rawOrientation.rawValue) physicallyLandscape=\(physicallyLandscape) isLandscape: \(prevIsLandscape) → \(newIsLandscape) playerIsActive: \(prevPlayerIsActive) → \(isLandscapeLocked || alwaysLandscape)"
-            )
-        }
-        // Apply orientation immediately when the lock button is tapped.
-        .onChange(of: isLandscapeLocked) { oldValue, isLocked in
-            let rawOrientation = UIDevice.current.orientation
-            let physicallyLandscape = rawOrientation.isLandscape
-            let alwaysLandscape = store.settings.landscapeAlwaysPlay
-            let newIsLandscape = isLocked || alwaysLandscape || physicallyLandscape
-            let prevIsLandscape = vm.isLandscape
-            let prevPlayerIsActive = OrientationManager.shared.playerIsActive
-            vm.isLandscape = newIsLandscape
-            OrientationManager.shared.playerIsActive = isLocked || alwaysLandscape
-            swipeLog.notice(
-                "[orientation] landscapeLocked: \(oldValue) → \(isLocked) alwaysLandscape=\(alwaysLandscape) physicallyLandscape=\(physicallyLandscape) isLandscape: \(prevIsLandscape) → \(newIsLandscape) playerIsActive: \(prevPlayerIsActive) → \(isLocked || alwaysLandscape)"
-            )
+            OrientationManager.shared.deviceOrientationDidChange()
         }
         // Intercept smarttube://seek/<seconds> links emitted by timestamp spans in
         // descriptions and comments, and forward them to the player seek function.
@@ -460,17 +379,18 @@ extension PlayerView {
             })
     }
 
-    // MARK: - Controls overlay
+    // MARK: - Gestures
 
-    /// Constructs the platform-appropriate `PlayerControlsOverlay` for this view.
-    @ViewBuilder
-    private func makeControlsOverlay(size: CGSize, safeAreaInsets: EdgeInsets) -> some View {
-        PlayerControlsOverlay(
-            size: size,
-            safeAreaInsets: safeAreaInsets,
-            isLandscapeLocked: $isLandscapeLocked,
-            onDoubleTap: handleDoubleTap
-        )
+    /// Swipe down leaves full screen first; on the watch page it minimizes the player
+    /// (or stops it when the mini player is off).
+    private func handleSwipeDown() {
+        if isFullScreen {
+            OrientationManager.shared.toggleFullScreen()
+        } else if store.settings.miniPlayerEnabled {
+            playerState.minimize()
+        } else {
+            playerState.stop()
+        }
     }
 
     /// Double-tap on the player, with or without the controls up: the left third seeks
