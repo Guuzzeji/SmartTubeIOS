@@ -235,9 +235,10 @@ public final class PlaybackViewModel {
     @ObservationIgnored nonisolated(unsafe) var timeObserver: Any?
     @ObservationIgnored nonisolated(unsafe) var audioSessionObserver: Any?
     @ObservationIgnored nonisolated(unsafe) var rateObserver: (any NSObjectProtocol)?
-    /// True while the video is being routed to an external display via AirPlay.
+    /// True while the video or its sound plays on an AirPlay device (or an external display).
     public internal(set) var isAirPlaying: Bool = false
     @ObservationIgnored nonisolated(unsafe) var airPlayObserver: NSKeyValueObservation?
+    @ObservationIgnored var audioRouteTask: Task<Void, Never>?
     /// Counts exhaustive retry cycles (0 = no retry yet). Set by exhaustiveRetry(video:originalError:).
     var retryAttempts: Int = 0
     /// The stream type that produced the current AVPlayerItem, set by each successful load path.
@@ -437,6 +438,7 @@ public final class PlaybackViewModel {
         if let obs = timeObserver { player.removeTimeObserver(obs) }
         if let obs = rateObserver { NotificationCenter.default.removeObserver(obs) }
         airPlayObserver?.invalidate()
+        audioRouteTask?.cancel()
         if let obs = audioSessionObserver { NotificationCenter.default.removeObserver(obs) }
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.removeTarget(nil)
