@@ -17,7 +17,7 @@ public protocol InnerTubeAPIProtocol: AnyObject, Sendable {
 
     // MARK: Home / browse
     func fetchHome(continuationToken: String?) async throws -> VideoGroup
-    func fetchHomeRows(continuationToken: String?) async throws -> [VideoGroup]
+    func fetchHomeShelves(continuationToken: String?) async throws -> HomeShelves
     func fetchSubscriptions(continuationToken: String?) async throws -> VideoGroup
     func fetchHistory(continuationToken: String?) async throws -> VideoGroup
     func fetchMusic() async throws -> VideoGroup
@@ -53,11 +53,6 @@ public extension InnerTubeAPIProtocol {
     /// Fetches the flat recommended home feed from the first page.
     func fetchHome() async throws -> VideoGroup {
         try await fetchHome(continuationToken: nil)
-    }
-
-    /// Fetches the home-feed row shelves from the first page.
-    func fetchHomeRows() async throws -> [VideoGroup] {
-        try await fetchHomeRows(continuationToken: nil)
     }
 
     /// Fetches the subscriptions feed from the first page.

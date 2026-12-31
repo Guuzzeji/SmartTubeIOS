@@ -72,7 +72,7 @@ struct TileRendererSetVideoIdTests {
     }
 
     @Test("does not mark three tile shelf videos as most relevant")
-    func marksThreeTileShelfVideosAsMostRelevant() async {
+    func marksThreeTileShelfVideosAsMostRelevant() async throws {
         let tiles: [[String: Any]] = (1...3).map { index in
             [
                 "tileRenderer": [
@@ -101,8 +101,7 @@ struct TileRendererSetVideoIdTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(videos.count == 3)
         let relevanceFlags = videos.map(\.isMostRelevant)
@@ -110,7 +109,7 @@ struct TileRendererSetVideoIdTests {
     }
 
     @Test("ignores unknown gridRenderer content alongside a shelf")
-    func ignoresUnknownGridRendererAlongsideShelf() async {
+    func ignoresUnknownGridRendererAlongsideShelf() async throws {
         let response: [String: Any] = [
             "contents": [
                 "sectionListRenderer": [
@@ -150,8 +149,7 @@ struct TileRendererSetVideoIdTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(videos.map(\.id) == ["shelf-video"])
         #expect(videos.first?.isMostRelevant == true)

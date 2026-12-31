@@ -23,6 +23,7 @@ enum AccessibilityID {
         static let emptyState = "feed.emptyState"
         static let emptySearchButton = "feed.emptyState.searchButton"
         static let retryButton = "feed.retryButton"
+        static let endRefreshButton = "feed.end.refreshButton"
     }
 
     enum Search {

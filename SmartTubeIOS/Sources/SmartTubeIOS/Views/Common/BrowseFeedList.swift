@@ -48,6 +48,8 @@ struct BrowseFeedList: View {
                             VideoCardSkeleton().shimmer()
                         } else if vm.error != nil, let last = videos.last {
                             LoadMoreRetryFooter { vm.loadMoreIfNeeded(lastVideo: last) }
+                        } else if vm.hasReachedEnd {
+                            FeedEndFooter { vm.loadContent(refresh: true, source: "endRefresh") }
                         }
                     }
                     // Cards and playlist rows pad themselves.
@@ -184,6 +186,27 @@ struct FeedEmptyState: View {
             .containerRelativeFrame(.vertical)
         }
         .accessibilityIdentifier(AccessibilityID.Feed.emptyState)
+    }
+}
+
+// MARK: - FeedEndFooter
+
+/// End of signed-in Featured: the account's YouTube home has nothing more to show.
+struct FeedEndFooter: View {
+    let refresh: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("You're all caught up")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button("Refresh", action: refresh)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .accessibilityIdentifier(AccessibilityID.Feed.endRefreshButton)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(16)
     }
 }
 

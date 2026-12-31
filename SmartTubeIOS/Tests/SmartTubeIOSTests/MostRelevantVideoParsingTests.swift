@@ -6,7 +6,7 @@ import Testing
 @Suite("Most relevant video parsing")
 struct MostRelevantVideoParsingTests {
     @Test("does not mark videos from a three tile shelf as most relevant")
-    func doesNotMarkThreeTileShelfVideos() async {
+    func doesNotMarkThreeTileShelfVideos() async throws {
         let tiles: [[String: Any]] = (1...3).map { index in
             [
                 "tileRenderer": [
@@ -35,8 +35,7 @@ struct MostRelevantVideoParsingTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(videos.count == 3)
         let relevanceFlags = videos.map(\.isMostRelevant)
@@ -44,7 +43,7 @@ struct MostRelevantVideoParsingTests {
     }
 
     @Test("marks videos from a shelf whose tile count is not three as most relevant")
-    func marksNonThreeTileShelfVideos() async {
+    func marksNonThreeTileShelfVideos() async throws {
         let tiles: [[String: Any]] = (1...2).map { index in
             [
                 "tileRenderer": [
@@ -73,15 +72,14 @@ struct MostRelevantVideoParsingTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(videos.count == 2)
         #expect(videos.map(\.isMostRelevant) == [true, true])
     }
 
     @Test("marks videos from a shelf whose tile count is not three as most relevant")
-    func marksNonThreeTileShelfVideosIsMostRelevant() async {
+    func marksNonThreeTileShelfVideosIsMostRelevant() async throws {
         let tiles: [[String: Any]] = (1...4).map { index in
             [
                 "tileRenderer": [
@@ -110,15 +108,14 @@ struct MostRelevantVideoParsingTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(videos.count == 4)
         #expect(videos.map(\.isMostRelevant) == [true, true, true, true])
     }
 
     @Test("marks videos from a multiple shelfs")
-    func marksIsMostRelevantFromMutltipleShelfs() async {
+    func marksIsMostRelevantFromMutltipleShelfs() async throws {
         let mostRelevantTiles: [[String: Any]] = (1...4).map { index in
             [
                 "tileRenderer": [
@@ -166,15 +163,14 @@ struct MostRelevantVideoParsingTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(videos.count == 7)
         #expect(videos.map(\.isMostRelevant) == [true, true, true, true, false, false, false])
     }
 
     @Test("keeps a duplicated video if present in most relevant shelf")
-    func keepsDuplicatedVideoPresentInFirstRelevantAndLaterThreeTileShelf() async {
+    func keepsDuplicatedVideoPresentInFirstRelevantAndLaterThreeTileShelf() async throws {
         func tile(_ id: String) -> [String: Any] {
             [
                 "tileRenderer": [
@@ -213,8 +209,7 @@ struct MostRelevantVideoParsingTests {
             ]
         ]
 
-        let rows = await InnerTubeAPI().parseVideoGroupRowsForTesting(response)
-        let videos = rows.flatMap(\.videos)
+        let videos = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil).videos
 
         #expect(
             videos.map(\.id) == [

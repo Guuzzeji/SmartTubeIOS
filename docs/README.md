@@ -31,6 +31,8 @@ undiscoverable until it is. Keep this under 100 lines; anything that doesn't fit
 | [research/yt-dlp.md](research/yt-dlp.md) | yt-dlp knowledge reference | research reference | 2026-09-11 |
 | [research/freetube-analysis.md](research/freetube-analysis.md) | FreeTube reference analysis | research reference | 2026-09-11 |
 | [research/android-repos.md](research/android-repos.md) | Original Android repo references | research reference | 2026-09-11 |
+| [research/smarttube-home-feed.md](research/smarttube-home-feed.md) | How SmartTube pages YouTube's home feed; feed tests | research reference | 2026-12-29 |
+| [research/personal-feed-brief.md](research/personal-feed-brief.md) | Design of the personal Featured feed; step 1 built | current | 2026-12-29 |
 | [research/AetherEngine.md](research/AetherEngine.md) | AetherEngine proposal — considered, not adopted | research reference | 2026-09-11 |
 | `docs/modernization/README.md` (private repo, not linkable from here) | Architecture audit + modernization plan | current | 2026-09-10 — still in the private repo, deliberately deferred (see WS2-T2.6 Outcome) |
 
