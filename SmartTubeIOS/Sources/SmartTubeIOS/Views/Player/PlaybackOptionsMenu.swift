@@ -90,7 +90,7 @@ struct PlaybackOptionsMenuContent: View {
         } label: {
             // An icon like its siblings, so the titles share one column (QA-048).
             Label(
-                "Audio only", systemImage: store.settings.audioOnlyMode ? AppSymbol.checkmark : AppSymbol.audioOnly)
+                "Audio only", systemImage: vm.isAudioOnlyMode ? AppSymbol.checkmark : AppSymbol.audioOnly)
         }
         .accessibilityIdentifier("player.moreMenu.audioOnlyRow")
     }
