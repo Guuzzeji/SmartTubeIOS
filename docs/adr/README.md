@@ -3,6 +3,9 @@
 Before proposing an architecture change, read this folder; a rejected idea is re-proposed only
 with new evidence. Each ADR is ≤ 40 lines and uses `template.md`'s MADR-minimal format.
 
+ADRs are history: they are not edited when the code moves on, only superseded. Older ones cite
+`docs/modernization/`, the upstream project's private plan, which is not in this repo.
+
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-maintainability-baseline.md) | Maintainability baseline | accepted |

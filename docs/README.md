@@ -1,51 +1,51 @@
-# Docs index
+# Docs
 
-One line per doc. `Status` is `current` (trust it) or `archived` (history only, don't follow it).
-This table is the source of truth for what exists — if a doc isn't listed here, treat it as
-undiscoverable until it is. Keep this under 100 lines; anything that doesn't fit gets archived.
+The index of every doc, and the standard for writing them. `just doc-links` fails when a link is broken or a doc is
+missing from this index.
 
-| Doc | What it is | Status | Last verified |
-|---|---|---|---|
-| [../AGENTS.md](../AGENTS.md) | Agent entry point: commands, rules, gotchas | current | 2026-09-10 |
-| [../CLAUDE.md](../CLAUDE.md) | Claude Code specifics, imports AGENTS.md | current | 2026-09-10 |
-| [../CONTEXT.md](../CONTEXT.md) | Domain glossary + architecture vocabulary | current | 2026-09-11 |
-| [architecture.md](architecture.md) | C4 container diagram, module map, playback pipeline, deep links | current | 2026-09-10 |
-| [design/tos-player.md](design/tos-player.md) | TOS player (macOS) development worklog | current | 2026-06 |
-| [design/tos-player-ios-plan.md](design/tos-player-ios-plan.md) | TOS player iOS port plan | current | 2026-06 |
-| [adr/README.md](adr/README.md) | Architecture Decision Records index (0001-0009) | current | 2026-09-10 |
-| [explanation/swift-style.md](explanation/swift-style.md) | Swift style guide (moved from private repo) | current | 2026-09-11 |
-| [explanation/solid.md](explanation/solid.md) | SOLID principles reference (moved from private repo) | current | 2026-09-11 |
-| [explanation/home-feed-architecture.md](explanation/home-feed-architecture.md) | Home feed / Shorts detection notes | unverified | 2026-09-11 |
-| [explanation/hls-n-descrambler.md](explanation/hls-n-descrambler.md) | HLS n-parameter descrambling notes | unverified | 2026-09-11 |
-| [explanation/dash-quality-switch-tests.md](explanation/dash-quality-switch-tests.md) | DASH quality-switch test notes | unverified | 2026-09-11 |
-| [explanation/no-botguard.md](explanation/no-botguard.md) | Notes on avoiding BotGuard | unverified | 2026-09-11 |
-| [explanation/reviewer-notes.md](explanation/reviewer-notes.md) | Code reviewer notes | unverified | 2026-09-11 |
-| [explanation/changelog-unreleased.md](explanation/changelog-unreleased.md) | Unreleased-changes draft notes | unverified | 2026-09-11 |
-| [explanation/task-89-short-detection-issue.md](explanation/task-89-short-detection-issue.md) | Shorts-detection issue investigation | unverified | 2026-09-11 |
-| [how-to/localization.md](how-to/localization.md) | Localization how-to | current | 2026-09-11 |
-| [how-to/run-tests.md](how-to/run-tests.md) | How to run tests, target simulator, one-time setup | current | 2026-09-11 |
-| [how-to/device-logs.md](how-to/device-logs.md) | How to capture device/app logs (simulator + physical device) | current | 2026-09-11 |
-| [how-to/release.md](how-to/release.md) | How to cut a release | partial | 2026-09-11 |
-| [research/playing-methods.md](research/playing-methods.md) | All known video-ID→AVPlayer paths | research reference | 2026-09-11 |
-| [research/BotGuard.md](research/BotGuard.md) | BotGuard/PoToken state and migration notes | research reference | 2026-09-11 |
-| [research/yt-dlp.md](research/yt-dlp.md) | yt-dlp knowledge reference | research reference | 2026-09-11 |
-| [research/freetube-analysis.md](research/freetube-analysis.md) | FreeTube reference analysis | research reference | 2026-09-11 |
-| [research/android-repos.md](research/android-repos.md) | Original Android repo references | research reference | 2026-09-11 |
-| [research/smarttube-home-feed.md](research/smarttube-home-feed.md) | How SmartTube pages YouTube's home feed; feed tests | research reference | 2026-12-29 |
-| [research/personal-feed-brief.md](research/personal-feed-brief.md) | Design of the personal Featured feed; step 1 built | current | 2026-12-29 |
-| [research/AetherEngine.md](research/AetherEngine.md) | AetherEngine proposal — considered, not adopted | research reference | 2026-09-11 |
-| `docs/modernization/README.md` (private repo, not linkable from here) | Architecture audit + modernization plan | current | 2026-09-10 — still in the private repo, deliberately deferred (see WS2-T2.6 Outcome) |
+## Index
 
-## Not yet written
+| Doc | Read it when |
+|---|---|
+| [architecture.md](architecture.md) | You change code: where things are, how each area works, known traps |
+| [CONTEXT.md](CONTEXT.md) | You need the right word, or the type behind a word |
+| [adr/README.md](adr/README.md) | You want to change a decision, or know why it was made |
+| [adr/template.md](adr/template.md) | You write a new decision record |
+| [how-to/run-tests.md](how-to/run-tests.md) | You run tests or set up a simulator |
+| [how-to/device-logs.md](how-to/device-logs.md) | You need the app's logs from a test run or an iPhone |
+| [how-to/release.md](how-to/release.md) | You release a version or touch the nightly build |
+| [how-to/localization.md](how-to/localization.md) | You add or translate text in the app |
+| [research/playing-methods.md](research/playing-methods.md) | A stream does not play: clients, errors, probe results, limits set by YouTube |
+| [research/smarttube-home-feed.md](research/smarttube-home-feed.md) | You work on the signed-in home feed: how YouTube pages it |
+| [research/personal-feed-brief.md](research/personal-feed-brief.md) | You work on Featured: the design and its next steps |
+| [qa/BUGS.md](qa/BUGS.md) | You log, fix or look up a `QA-###` bug |
+| [qa/TEST-MATRIX.md](qa/TEST-MATRIX.md) | You test a screen: every control and its expected result |
+| [qa/PERF-AUDIT.md](qa/PERF-AUDIT.md) | You work on speed: findings from 2026-12-23 |
+| [superpowers/plans/2026-12-22-iphone-classic-fork.md](superpowers/plans/2026-12-22-iphone-classic-fork.md) | You want the plan behind the iPhone fork (done) |
+| [superpowers/plans/2026-12-29-personal-home-feed.md](superpowers/plans/2026-12-29-personal-home-feed.md) | You want the plan for step 1 of the home feed (done) |
 
-These are named in the modernization plan but don't exist yet — don't link to them until their task lands:
-`docs/how-to/add-a-stream-source.md` (WS4-T4.7).
+## Where a note goes
 
-## Deliberately not moved from the private repo (WS2-T2.6)
+| You learned | Write it in |
+|---|---|
+| Something broke for a reason the code does not show | **Traps** of that area in `architecture.md` |
+| How an area works, or which files it uses | That area in `architecture.md` |
+| A choice between real alternatives, and why | A new ADR |
+| A rule for every change | `CLAUDE.md` |
+| Steps someone will repeat | `how-to/`, or a `just` recipe if it can be a command |
+| Facts about YouTube or another system | `research/`, with the date you checked |
+| A bug that is not fixed yet | `qa/BUGS.md` |
+| A new word for a screen or concept | `CONTEXT.md` |
+| Something true only on one Mac | Claude's memory, not this repo |
 
-`docs/modernization/**` (this session's own live execution record — moving it mid-task was too
-risky), `docs/RULES.md`, `docs/project.md`, `docs/running-tests.md`, `docs/tasks-log.md`,
-`docs/planning.md`, `.github/skills/*` (skill-invocation path risk, and `run-tasks` is now
-private-repo-`tasks/`-specific), and ~20 undifferentiated docs (benchmark worklogs, per-feature
-plans) that need individual triage, not a bulk mechanical move. See
-`docs/modernization/workstreams/WS2-docs-and-tasks.md` T2.6 Outcome for the full list and reasoning.
+If the code, its tests or git history already say it, do not write it down.
+
+## How to write it
+
+1. **One fact, one place.** Search first (`rg -i <word> docs CLAUDE.md`). Extend what is there, and link instead of repeating.
+2. **Use words people search for:** the type name, the exact error text, the name from `CONTEXT.md`.
+3. **A trap is one line:** the date, what goes wrong, what to do instead, and the commit or `QA-###`.
+   `- 2026-12-28: a pause from the PiP window looked like a stall, so playback restarted. Check the rate-change reason (5a84a5c).`
+4. **Describe today.** No plans, progress logs or "fixed!" notes. Plans go in `superpowers/plans/`.
+5. **Fix or delete a wrong doc in the same commit** as the code that made it wrong. Do not archive: git keeps the old text.
+6. **Keep it short.** `CLAUDE.md` at most 200 lines (CI checks). When `architecture.md` passes about 200, move its largest area to its own file.

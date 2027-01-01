@@ -18,7 +18,7 @@ Tracker: `docs/qa/BUGS.md`. Test matrix: `docs/qa/TEST-MATRIX.md`. Read the trac
 
 ## Fixing (fixers)
 1. Row status is set to `fixing:<you>` by the leader; only work on rows assigned to you.
-2. Root cause, not symptom: grep every caller; the fix goes where all paths route through. No refactors, no renames, no new abstractions, no concept changes. Follow `.claude/rules/swift.md`.
+2. Root cause, not symptom: grep every caller; the fix goes where all paths route through. No refactors, no renames, no new abstractions, no concept changes. Follow the code rules in `CLAUDE.md`.
 3. Stay inside your assigned area's files. If the fix needs a file another fixer owns, stop and report.
 4. Prove it: a failing unit test first when the logic is testable without network (Swift Testing, fakes at protocol seams), else a driver test in `scripts/qa/driver/Tests/` that fails before and passes after.
 5. Build with your own derived-data dir, install on your assigned sim, re-run the repro from the row with slow animations on. Run the related unit test suite. Keep the tree compiling at all times.

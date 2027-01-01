@@ -5,9 +5,10 @@ root      := justfile_directory()
 workspace := root + "/SmartTube.xcworkspace"
 package   := root + "/SmartTubeIOS"
 derived   := env_var_or_default("SMARTTUBE_DERIVED_DATA", env_var("HOME") + "/DevTemp/smarttube/derived-data/xcode")
-# Single source of truth for the target simulator. Override: `just sim="iPhone 17" test-ui`.
-sim       := env_var_or_default("SMARTTUBE_SIM", "iPhone 17")
-workers   := "3"   # 16 GB Mac Mini ceiling; 5 stalls clone boot (docs/running-tests.md)
+# The target simulator; scripts/qa/drive.sh has the same default and pr.yml sets its own.
+# Override: `just sim="iPhone 17e" run`.
+sim       := env_var_or_default("SMARTTUBE_SIM", "iPhone 17 Pro")
+workers   := "3"   # 16 GB Mac Mini ceiling; 5 stalls clone boot
 
 default:
     @just --list
@@ -34,6 +35,15 @@ doc-links:
 # --- build & test ------------------------------------------------------------
 build:
     xcodebuild build -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -destination-timeout 300 -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -quiet
+
+# Ad-hoc signed, so the keychain (sign-in) survives a relaunch.
+# build, install and open the app; extra words are launch arguments: `just run --uitesting-tab=search`
+run *args:
+    xcrun simctl bootstatus "{{sim}}" -b >/dev/null
+    xcodebuild build -workspace {{workspace}} -scheme SmartTube -destination "platform=iOS Simulator,name={{sim}}" -destination-timeout 300 -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" -quiet
+    xcrun simctl install "{{sim}}" "{{derived}}/Build/Products/Debug-iphonesimulator/SmartTube.app"
+    xcrun simctl launch --terminate-running-process "{{sim}}" com.void.unctube.app {{args}}
+    open "$(xcode-select -p)/../Applications/DeviceHub.app"
 
 # package tests run on the iOS simulator (the package is iOS-only, so `swift test` on macOS can't build it)
 test-unit:
@@ -75,7 +85,7 @@ ci: secrets-check doc-links format-check lint test-unit
 # --- metrics (ratchet, see docs/adr/0001) -------------------------------------
 metrics:
     @echo "largest files:"; find {{package}}/Sources -name '*.swift' -exec wc -l {} + | sort -rn | head -11
-    @echo "AGENTS.md bytes/lines:"; wc -c -l {{root}}/AGENTS.md
+    @echo "CLAUDE.md bytes/lines:"; wc -c -l {{root}}/CLAUDE.md
     @echo "a11y literals:"; grep -rho 'accessibilityIdentifier("' --include='*.swift' {{package}}/Sources {{root}}/SmartTubeApp/Sources | wc -l
     @echo "sleep( in UITests:"; grep -rhoE '\bsleep\(' {{root}}/SmartTubeApp/UITests | wc -l
     @echo "XCTSkip:"; grep -rho 'XCTSkip' {{root}}/SmartTubeApp/UITests | wc -l

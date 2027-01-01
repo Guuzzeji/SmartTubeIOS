@@ -1,6 +1,6 @@
 import Foundation
 
-/// Playback timeouts and thresholds. The one place they are defined (AGENTS.md).
+/// Playback timeouts and thresholds. The one place they are defined (CLAUDE.md).
 public enum PlaybackTuning {
     /// Default total time `ResolutionPipeline` may spend across all `StreamSource`s before
     /// `loadAsync` falls through to the legacy IOS-client path. `ClientConfig.budgetSeconds`

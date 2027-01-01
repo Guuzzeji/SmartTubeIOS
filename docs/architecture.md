@@ -1,99 +1,130 @@
-# Architecture overview
+# Architecture
 
-> **Fork status (ADR-0010):** iPhone-only (iOS 26), no Shorts, AVPlayer as the default player, a
-> five-tab shell modelled on the 2011 iPhone YouTube app. Plan:
-> `docs/superpowers/plans/2026-12-22-iphone-classic-fork.md`.
+What the code does today, by area. Each area lists its files, how it works, and its traps: things that broke
+once and are not obvious from the code. Terms are in [CONTEXT.md](CONTEXT.md), decisions in [adr/](adr/README.md).
+Paths without a folder are under `SmartTubeIOS/Sources/SmartTubeIOS/`; "Core" is `SmartTubeIOS/Sources/SmartTubeIOSCore/`.
 
-> How to update this doc: regenerate the module table's line counts with `just metrics`;
-> update the target list whenever WS8 changes `Package.swift` targets. This doc describes
-> the system as it is, not the target state — see `docs/modernization/PLAN.md` for that.
-
-## Containers
+## Map
 
 ```mermaid
 graph TD
-    subgraph Apps["App targets (SmartTubeApp/)"]
-        iOS["iPhone app (iOS 26)"]
-        Share["Share Extension"]
-    end
-    subgraph Pkg["SmartTubeIOS/ (Swift Package)"]
-        UI["SmartTubeIOS<br/>Views, ViewModels, Services"]
-        Core["SmartTubeIOSCore<br/>Models, InnerTube API, Stores, Decision engines"]
-    end
-    subgraph Ext["External systems"]
-        InnerTube["InnerTube endpoints<br/>(youtubei.googleapis.com, www.youtube.com)"]
-        SponsorBlock["SponsorBlock / DeArrow APIs"]
-        WebPlayer["WKWebView-hosted YouTube pages<br/>(TOS player, BotGuard, N-descrambling)"]
-        RemoteConfig["Remote ClientConfig<br/>(config/client-config.json)"]
-    end
-
-    iOS --> UI
-    Share --> Core
+    App["iPhone app<br/>SmartTubeApp/Sources"] --> UI["SmartTubeIOS<br/>views, view models, services"]
+    Share["Share extension"] --> Core["SmartTubeIOSCore<br/>models, InnerTube API, stores"]
     UI --> Core
-    Core --> RemoteConfig
-    Core --> InnerTube
-    Core --> SponsorBlock
-    UI --> WebPlayer
-    WebPlayer --> InnerTube
+    Core --> InnerTube["InnerTube<br/>youtubei.googleapis.com, www.youtube.com"]
+    Core --> Sponsor["SponsorBlock, DeArrow"]
+    Core --> Config["Remote ClientConfig<br/>config/client-config.json"]
+    UI --> Web["WKWebView YouTube pages<br/>TOS player, BotGuard, HLS extraction"]
 ```
 
-Dependency direction: `SmartTubeIOSCore` must never import `SmartTubeIOS`, SwiftUI, UIKit, AVFoundation, or WebKit (declared in `Package.swift`, **not currently enforced** — see `docs/modernization/AUDIT.md` §2.1). App targets depend on the package; the package never depends on an app target.
+The app and the extension depend on the package, never the other way round. Core must not import `SmartTubeIOS`
+or a UI framework; nothing enforces this.
 
-## Modules
-
-| Module / area | Directory | Owner workstream | Notes |
-|---|---|---|---|
-| `SmartTubeIOSCore` | `SmartTubeIOS/Sources/SmartTubeIOSCore/` | WS6 (core hardening), WS3 (tests) | Should be Foundation-only; currently imports SwiftUI/AVFoundation/JavaScriptCore/ActivityKit/Network too |
-| `SmartTubeIOS` (views/view models/services) | `SmartTubeIOS/Sources/SmartTubeIOS/` | WS7 (UI/composition), WS4/WS5 (player) | |
-| Playback (`PlaybackViewModel` + AVPlayer path) | `SmartTubeIOS/Sources/SmartTubeIOS/ViewModels/PlaybackViewModel*.swift` | WS4 (seams/pipeline), WS5 (session) | The critical path — see below |
-| TOS player (WKWebView embed) | `SmartTubeIOS/Sources/SmartTubeIOS/Views/Player/TOSPlayer*.swift` | WS5 | Per-video last resort (ADR-0010) |
-| Stream resolution (JS extractors, descramblers) | `SmartTubeIOS/Sources/SmartTubeIOS/Services/YouTube*.swift`, `BotGuardWebViewRunner.swift` | WS4 | New `StreamResolver` target planned (WS8) |
-| App targets, composition roots | `SmartTubeApp/Sources/` | WS7, WS1 | |
-| Tests | `SmartTubeIOS/Tests/`, `SmartTubeApp/UITests/` | WS3 | |
-| Tooling / CI | repo root, `.github/`, `scripts/`, `justfile` | WS1 | |
-| Docs / tasks | `docs/**`, `tasks/**` | WS2 | |
-
-Full file-ownership-during-parallel-work table: `docs/modernization/PLAN.md` §4 (private repo, pending WS2-T2.6).
+| Looking for | Start at |
+|---|---|
+| Launch, dependency wiring, deep links | `SmartTubeApp/Sources/AppEntry.swift` |
+| Tabs, navigation, the docked player bar | `Views/RootView.swift` |
+| A video in any list | `Views/Common/VideoRow.swift` |
+| Spacing, buttons and empty states shared by screens | `Views/ViewHelpers.swift` |
+| InnerTube requests, by topic | Core `InnerTubeAPI+*.swift`; clients and versions in `InnerTubeClients.swift` |
+| Turning JSON into videos | Core `InnerTubeAPI+VideoRenderers.swift` |
+| Settings | Core `AppSettings.swift`, `Services/SettingsStore.swift`, `Views/Settings/SettingsView.swift` |
+| Sign-in and accounts | `Services/AuthService*.swift` |
+| Tests | `SmartTubeIOS/Tests/`, `SmartTubeApp/UITests/`, `scripts/qa/driver/` |
 
 ## Navigation
 
-`RootView` is a `TabView` with five tabs (Featured, Popular, Subscriptions, Account, Search), each
-with its own `NavigationStack`. Every list uses `VideoRow`; tapping one goes through `PlayerRouter`.
-Channels and playlists push onto the selected tab's stack (`.openChannel`). The watch page
-(`WatchView`) is a full-screen cover. Pulling its player down shrinks it, under the finger, into the
-floating `MiniPlayerView`; `MiniPlayerLayout` holds the bottom corner both share and the rule for what
-a release does (`PlayerStateStore.miniPlayerOrigin` is where the user put the window). The window
-hides the cover as it takes the shared player view: UIKit removes the cover a commit later. Audio only
-and the TOS fallback dock to `.tabViewBottomAccessory` instead (`MiniPlayerBar`), and audio only never uses Picture in Picture. Settings lives behind the Account tab's gear.
+`RootView` is a `TabView` with five tabs, each with its own `NavigationStack`. Every list uses `VideoRow`, and a tap
+goes through `PlayerRouter`. Channels and playlists push onto the selected tab's stack (`.openChannel`). The watch
+page (`WatchView`) is a full-screen cover. Settings is behind the Account tab's gear.
 
-## Full screen
+**Deep links:** the `smarttube://` scheme and the Share extension (through the App Group) set
+`browseViewModel.deepLinkedVideo`, which `RootView` opens through `PlayerRouter`. There are no Siri Shortcuts.
 
-`OrientationManager.shared.isFullScreen` is the only full screen state. The button, a swipe down and
-turning the phone change it; both players, the controls and UIKit's orientation mask read it. It is a
-singleton because UIKit asks for the mask outside SwiftUI; other state stays in stores injected from
-`AppEntry` (ADR-0004). `PlayerStateStore.presentation` only says whether the watch page is open.
+**Traps**
+- 2026-10-08: while the watch page is up, UIKit pauses the main view's updates, so `onChange(of: deepLinkedVideo)` does not run. `AppEntry.openVideo` calls `PlayerRouter` directly in that case.
+- 2026-12-24: opening a second video over an open watch page used to suspend the new one, because the old cover's `onDisappear` ran after the new load began (QA-037).
 
 ## Playback
 
-AVPlayer plays every video; the TOS embed is a per-video last resort (ADR-0010). Resolution runs in this order:
+Files: `PlayerRouter.swift`, `ViewModels/PlaybackViewModel*.swift`, Core `StreamSource.swift`, `Services/YouTubeWebViewHLSExtractor.swift`, `Services/BotGuardWebViewRunner.swift`. Stream facts: [research/playing-methods.md](research/playing-methods.md).
 
-1. A tap reaches `PlayerRouter.open` (`PlayerRouter.swift`), the one routing seam. It opens AVPlayer (`PlayerStateStore` → `PlaybackViewModel.load` → `loadAsync`) unless `PlayerStateStore.fallbackVideoId` marks the video as exhausted.
-2. **Pipeline (ADR-0005):** `loadAsync` first runs a `ResolutionPipeline` (`SmartTubeIOSCore/StreamSource.swift`) over an ordered `[any StreamSource]` (visionos, mweb, websafari, tvembedded, webview-hls) within the budget. `ClientConfig` (remote, validated, bundled fallback) sets the order, disabled sources, client versions and budget; the last winning source goes first. `StreamSourceStats` feeds Settings → Playback diagnostics. A resolved `PlayerInfo` plays through `tryAllStreams`.
-3. **Legacy path:** if the pipeline fails, `loadAsync` continues unchanged: the primary iOS-client HLS attempt, then `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`), a hand-written cascade of ~20 branches across 13 named stream methods (`StreamMethodProbeSupport.knownMethods`) plus 6 unnamed ones. New sources go into `StreamSource` adapters, not new branches there.
-4. **TOS fallback:** when `exhaustiveRetry` gives up, `PlaybackViewModel.onStreamsExhausted` fires. `PlayerRouter` records `fallbackVideoId`, stops AVPlayer and opens the video in `TOSPlayerViewModel` (WKWebView-hosted IFrame player). TOS fatal errors show an error state and never bounce back.
+1. A tap reaches `PlayerRouter.open`. It opens AVPlayer (`PlayerStateStore`, then `PlaybackViewModel.load`) unless `PlayerStateStore.fallbackVideoId` marks the video as out of streams.
+2. **Pipeline (ADR-0005):** `loadAsync` runs `ResolutionPipeline` over an ordered list of `StreamSource`s (visionos, mweb, websafari, tvembedded, webview-hls) within a time budget. `ClientConfig` sets the order, versions and budget; the last winner goes first. `StreamSourceStats` feeds Settings → Playback diagnostics.
+3. **Legacy tail:** if the pipeline fails, `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`) tries a long hand-written cascade. Do not add to it.
+4. **TOS fallback:** when that gives up too, `onStreamsExhausted` makes `PlayerRouter` open the video in `TOSPlayerViewModel`, YouTube's embed in a WKWebView. Its fatal errors show an error and never bounce back.
 
-Quality follows the network: `NetworkCostMonitor` (created in `AppEntry`) pushes `isCostly` into `PlaybackViewModel.updateNetworkCost`, and `PlaybackQualityManager.effectiveQuality` caps `preferredQuality` at `cellularQuality` on costly networks. HLS hints are re-applied to the live item; direct MP4/composition picks apply the cap from the next load. Background audio and PiP stay on AVPlayer (`audiovisualBackgroundPlaybackPolicy = .continuesIfPossible`; the PiP controller lives in `PlayerStateStore`, bound to the persistent host layer, so it also starts from the mini player).
+**Quality:** `NetworkCostMonitor` tells `PlaybackViewModel` when the network is costly, and `PlaybackQualityManager` caps quality at the cellular setting. HLS follows at once; direct MP4 and composition streams follow from the next load.
 
-The two players — AVPlayer and TOS — each wire SponsorBlock, watch history and Now Playing on their own; WS5's `PlaybackSession` would unify them.
+**PoToken:** `AppEntry` passes `BotGuardClient` to the API, or `ServerPoTokenProvider` when a service address is set. `BotGuardWebViewRunner` mints tokens in a web view for `websafari` and the legacy tail.
 
-Full evidence and line numbers: `docs/modernization/AUDIT.md` §2.2.
+**End of a video** (`handlePlaybackEnd`): loop, else an optional countdown, else `advanceAfterEnd`. That picks the next queue item, then a shuffled or the first related video, or shows the ended state.
 
-## Deep links
+**Two players:** AVPlayer and TOS each wire SponsorBlock, watch history and Now Playing on their own. A change to one usually needs the other.
 
-Three entry adapters converge on one point:
+**Traps**
+- 2026-12-28: a pause from the PiP window or lock screen looked like a stall, so playback restarted. Stall recovery checks AVPlayer's rate-change reason (`5a84a5c`).
+- 2026-05: adaptive URLs with `rqh=1` return 403 on media segments, even when the playlist returns 200, unless they carry a PoToken. Skip them.
 
-- Share Extension → `YouTubeLinkHandler.videoID`
-- Siri Shortcuts
-- Custom URL scheme
+## Full screen
 
-All three set `browseViewModel.deepLinkedVideo`, which `RootView` observes to open the video through `PlayerRouter`.
+Files: `OrientationManager.swift`, `Views/LandscapeFullScreenCover.swift`, `Views/Player/PlayerView+Lifecycle.swift`.
+
+`OrientationManager.shared.isFullScreen` is the only full screen state. The button, a swipe down and turning the phone
+change it; both players, the controls and UIKit's orientation mask read it. It is a singleton because UIKit asks for the
+mask outside SwiftUI; other state stays in stores injected from `AppEntry` (ADR-0004). `PlayerStateStore.presentation`
+only says whether the watch page is open.
+
+**Traps**
+- 2026-12-31: the state once lived in four places, so turning the phone left the button wrong. Do not add a second copy (`4574ddd`).
+- 2026-12-31: full screen follows *turns* of the phone, not its position. Otherwise the button fights the sensor.
+- 2026-12-31: hiding the controls removes the options button, which closes its open menu. An open menu holds the controls, and menus are their own views so playback ticks do not rebuild them (`c2914a3`).
+- 2026-05-15: iOS 26 calls the `requestGeometryUpdate` error handler on a background queue. It must live outside any `@MainActor` type, or the app crashes.
+
+## Mini player
+
+Files: `Views/Player/MiniPlayerView.swift`, `MiniPlayerLayout.swift`, `MiniPlayerBar.swift`, `TOSMiniPlayerView.swift`, `PlayerStateStore.swift`.
+
+Pulling the watch page's player down shrinks it, under the finger, into the floating `MiniPlayerView`. `MiniPlayerLayout`
+holds the bottom corner both share and decides what a release does: stay, close or count as a tap.
+`PlayerStateStore.miniPlayerOrigin` is where the user put the window. Audio only and the TOS fallback dock to the tab bar
+instead (`MiniPlayerBar` in `.tabViewBottomAccessory`).
+
+Background audio and PiP belong to AVPlayer. The PiP controller lives in `PlayerStateStore`, bound to a layer that
+outlives the watch page, so PiP also starts from the mini player. Audio only never uses PiP.
+
+**Traps**
+- 2026-12-31: the window stays where it is dropped. Reopening the watch page must start from `miniPlayerOrigin`, not from the corner (`d21d389`).
+- 2026-12-31: minimizing flashed black for a frame, because UIKit removes the watch page's cover a commit after the window takes the shared player view. `MiniPlayerView` hides the cover as it takes the view (`3d38132`).
+
+## Feeds
+
+Files: Core `BrowseViewModel.swift`, `HomeFeed.swift`, `FeedOrder.swift`, `RecommendationLoop.swift`, `FeedTuning.swift`, `InnerTubeAPI+Browse.swift`, `InnerTubeAPI+HomeShelves.swift`; `Views/Common/BrowseFeedList.swift`, `SectionFeedView.swift`. Design: [research/personal-feed-brief.md](research/personal-feed-brief.md).
+
+`BrowseViewModel` loads and pages every feed; `BrowseFeedList` shows it.
+
+- **Featured, signed in:** `HomeFeed` loads the account's YouTube home: the "Recommended" shelf to its end, then the other shelves. `FeedOrder` spreads creators and similar titles. The feed ends with "You're all caught up".
+- **Featured, signed out:** new uploads of followed channels start `RecommendationLoop`, which adds related videos. With no followed channels it shows a topic mix.
+- **Popular:** topic channels for Music, Gaming, Live and Sports.
+- **Subscriptions, signed out:** `LocalSubscriptionFeedService` builds it from the channels followed on the phone.
+
+**Traps**
+- 2026-12-28: four parsers build videos (`parseVideoRenderer`, `parseTileRenderer`, `parseLockupViewModel`, `parsePlaylistVideoRenderer`). A filter added to one leaks through the others, so put it in the shared check: `InnerTubeAPI+Unwatchable.swift` (`3a00192`).
+- 2026-12-24: some Shorts carry no Shorts marker, only a portrait size inside the thumbnail URL's `sqp` value (QA-028, QA-062).
+- 2026-12-22: keep the depth limit of 16 in `parseVideoGroup`. Subscriptions need 13, and a higher limit overflows the stack of a background thread.
+- 2026-12-29: a shelf's token and the page's token are different. Mixing them repeats or skips videos.
+- 2026-12-24: tokens refresh every hour. Reload feeds only when the user signs in or out, not on every new token (`dcc3bc9`).
+- 2026-12-24: saving to Watch later returns no entry token. It is looked up in the playlist when the user removes the video (`6d7aff3`).
+
+## Channel page
+
+Files: `Views/Channel/ChannelView.swift` (page and `SubscribeButton`), `ChannelListView.swift`; Core `InnerTubeAPI+Channel.swift`, `SearchViewModel.swift` (holds `ChannelViewModel`), `AccountSubscriptionStore.swift`, `LocalSubscriptionStore.swift`.
+
+Banner, name and Subscribe, then a Videos / Playlists switch. After scrolling, the switch becomes two floating buttons.
+Subscribe acts on the account when signed in and on the phone's own list when signed out.
+
+**Traps**
+- 2026-12-23: the real subscribe state comes from the subscribe button in the TV `/next` reply for one of the channel's videos. The subscriptions list is only a fallback (`58bfa6c`).
+- 2026-12-24: show a spinner until that reply arrives. Guessing makes the button flip (QA-025).
+- 2026-12-22: the floating buttons need `.contentShape(Circle())`, or taps fall through to the video underneath.
+- 2026-12-25: show the page only once the channel has loaded. A page without its header makes everything slide down when it appears.

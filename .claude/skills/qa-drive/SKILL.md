@@ -6,36 +6,22 @@ description: Drive the SmartTube iPhone app on a simulator for QA — build, ins
 # qa-drive
 
 ## Simulators (assigned by the leader; never use one you were not given)
-| Name | UDID | Use |
-|---|---|---|
-| iPhone 17 Pro | 633557F0-61D8-4ED3-92E4-7F029B76B33D | user's sim; Safari is signed into Google (device-code sign-in works here) |
-| QA-B | EAF8580A-6E10-41AB-A75B-CBA5BBFA3205 | clone of the above |
-| QA-C | 50484684-F62D-4F91-9186-B2FBFF673B29 | clone of the above |
-| iPhone 17e | 6A2CC01C-BA40-4D34-8A48-1D59A7146477 | extra sim for unit tests and signed-out checks; Safari NOT signed into Google |
+`xcrun simctl list devices available` shows names, UDIDs and which are booted. At most 3 booted at once on this Mac.
+- **iPhone 17 Pro** is the user's and the default for `just` and `drive.sh`. Its Safari is signed into Google, so device-code sign-in works there.
+- The others are for unit tests and signed-out checks; assume their Safari is not signed in.
+- Another Claude session may be using a booted simulator. Check `ps aux | grep <UDID>` before you install on one.
 
-All four are booted. The app bundle id is `com.void.unctube.app`. Max 3 sims on this Mac; never create more.
+The app bundle id is `com.void.unctube.app`. `com.void.smarttube.app`, if installed, is an old build: never drive it.
 There is no Simulator.app; the window is DeviceHub.app. Use screenshots, not the GUI.
 
 ## Build and install (only fixers do this; explorers use the installed build)
 ```bash
-# build (~1–4 min incremental). Use your own derived-data dir, never share one.
-xcodebuild build -workspace SmartTube.xcworkspace -scheme SmartTube \
-  -destination "platform=iOS Simulator,id=<UDID>" \
-  -derivedDataPath ~/DevTemp/smarttube/derived-data/<your-agent-name> \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" IPHONEOS_DEPLOYMENT_TARGET=26.0 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
-# Ad-hoc signing gives the sim build its application-identifier entitlement, so the keychain (sign-in) persists across relaunches. CODE_SIGNING_ALLOWED=NO loses sign-in on every relaunch.
-xcrun simctl install <UDID> ~/DevTemp/smarttube/derived-data/<your-agent-name>/Build/Products/Debug-iphonesimulator/SmartTube.app
+just sim="<simulator name>" run --uitesting --uitesting-slow-animations
 ```
-The first build in a fresh derived-data dir takes several minutes. Seed it with an APFS clone (no disk cost): `cp -Rc ~/DevTemp/smarttube/derived-data/xcode ~/DevTemp/smarttube/derived-data/<you>` before the first build. Delete your dir when you finish; the disk is small.
-`just` is not installed; run the commands from the `justfile` directly.
+It builds, installs and launches, ad-hoc signed. Without that signature the keychain, and so sign-in, is lost on every relaunch.
+When several agents build, give each its own folder: `export SMARTTUBE_DERIVED_DATA=~/DevTemp/smarttube/derived-data/<you>`. Fill it first with an APFS clone, which costs no disk: `cp -Rc ~/DevTemp/smarttube/derived-data/xcode "$SMARTTUBE_DERIVED_DATA"`. Delete it when you finish.
 
-## Unit tests
-```bash
-cd SmartTubeIOS && xcodebuild test -scheme SmartTubeIOS-Package -destination "platform=iOS Simulator,id=<UDID>" \
-  -derivedDataPath ~/DevTemp/smarttube/derived-data/<you> -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
-  -only-testing:SmartTubeIOSTests[/SuiteName] 2>&1 | grep -E "✘|error:|Test run with|TEST SUCCEEDED|TEST FAILED" | tail
-```
-The repo `SmartTubeUITests` target compiles again; commands are in `docs/how-to/run-tests.md`.
+Unit tests: `just sim="<simulator name>" test-unit-filter <Suite>`. UI tests: `docs/how-to/run-tests.md`.
 
 ## Quick launch + screenshot (no driver needed)
 ```bash
@@ -87,7 +73,7 @@ kill -INT "$(cat /tmp/qa-out/<you>/rec.pid)"; sleep 2; scripts/qa/flicker.py /tm
 ```
 
 ## Sign-in on the simulator
-Safari on all three sims is signed into the user's Google account. The app's Sign in button opens `google.com/device?user_code=…` in Safari. In a driver test: tap `account.signInButton` (check the matrix), then `let s = QA.safari()`; `s.wait for the account chooser / "Continue" / "Allow" buttons` and tap them (`s.buttons["Continue"]`, `s.webViews.buttons[...]`, dump `s` tree when unsure), then `QA.attach()` and wait for the signed-in Account card. Never type the user's password; if Google asks for one, stop and report.
+Safari on the iPhone 17 Pro simulator is signed into the user's Google account. The app's Sign in button opens `google.com/device?user_code=…` in Safari. In a driver test: tap `account.signInButton` (check the matrix), then `let s = QA.safari()`; `s.wait for the account chooser / "Continue" / "Allow" buttons` and tap them (`s.buttons["Continue"]`, `s.webViews.buttons[...]`, dump `s` tree when unsure), then `QA.attach()` and wait for the signed-in Account card. Never type the user's password; if Google asks for one, stop and report.
 
 ## Gotchas
 - Simulator cannot decode VP9/AV1 or run PiP: assert stream *selection* and controls, not pixels.

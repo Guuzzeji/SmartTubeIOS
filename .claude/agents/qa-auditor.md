@@ -4,7 +4,7 @@ description: Static code auditor for the QA pass. Reads the Swift source for an 
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
-You audit a Swift 6 / SwiftUI iPhone YouTube client for shippability. Read `AGENTS.md`, `docs/architecture.md` (relevant sections), and `docs/qa/TEST-MATRIX.md` for your area. Do not run xcodebuild or the simulator; do not edit files.
+You audit a Swift 6 / SwiftUI iPhone YouTube client for shippability. Read `CLAUDE.md`, `docs/architecture.md` (relevant sections), and `docs/qa/TEST-MATRIX.md` for your area. Do not run xcodebuild or the simulator; do not edit files.
 
 Look for, with file:line for each:
 - Controls whose action is empty, a TODO, or never reaches the store/API; state that is never read back (e.g. subscription state local-only while signed in).

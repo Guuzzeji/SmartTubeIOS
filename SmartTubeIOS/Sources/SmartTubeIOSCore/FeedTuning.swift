@@ -1,6 +1,6 @@
 import Foundation
 
-/// Featured-feed loop sizes and thresholds. The one place they are defined (AGENTS.md).
+/// Featured-feed loop sizes and thresholds. The one place they are defined (CLAUDE.md).
 public enum FeedTuning {
     /// Most videos one channel may contribute per shaped page of Featured.
     public static let maxVideosPerChannelPerPage = 2

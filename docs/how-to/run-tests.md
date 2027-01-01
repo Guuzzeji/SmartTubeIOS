@@ -1,35 +1,19 @@
-> status: current (2026-09-11)
-
 # How to run tests
 
 **When to use:** running unit or UI tests locally, or setting up a fresh simulator.
 
-All commands are `just` recipes (run `just` from the repo root to list them). Don't use
-`mcp_xcode_RunAllTests`/`mcp_xcode_RunSomeTests` or any other `mcp_xcode_*` tool to run tests.
+All commands are `just` recipes; `just` lists them.
 
-## Target simulator
+## Simulator
 
-Single source of truth for the iOS/Catalyst target simulator — don't copy this UDID into other
-docs, link here instead.
+The default is iPhone 17 Pro, set in `justfile` and `scripts/qa/drive.sh`. CI sets `SMARTTUBE_SIM` in
+`.github/workflows/pr.yml`. Use another one with `just sim="iPhone 17e" test-unit`.
 
-| Property | Value |
-|---|---|
-| Name | iPhone 17 |
-| UDID | `6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6` |
-| OS | iOS 26.4.1 |
-
-### One-time simulator setup
-
-Disable the crash dialog so a mid-test crash doesn't block subsequent tests (persists across
-reboots, reset if the simulator is erased):
+Turn off the crash dialog once per simulator, so a crash in one test does not block the next ones:
 
 ```bash
-xcrun simctl boot 6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6 2>/dev/null; sleep 3
-xcrun simctl spawn 6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6 \
-  defaults write com.apple.CrashReporter DialogType none
+xcrun simctl spawn "iPhone 17 Pro" defaults write com.apple.CrashReporter DialogType none
 ```
-
-Verify: `xcrun simctl spawn 6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6 defaults read com.apple.CrashReporter DialogType` should print `none`.
 
 ## Slow animations
 
@@ -41,7 +25,7 @@ has it on by default; `QA_SLOW=0` turns it off for time measurements.
 
 ## Memory ceiling
 
-16 GB Mac Mini. Each simulator clone adds ~500–750 MB RAM (copy-on-write). **3 workers is the
+16 GB Mac. Each simulator clone adds ~500–750 MB RAM (copy-on-write). **3 workers is the
 ceiling** — 5 stalls clone boot indefinitely with no output. `justfile` hardcodes 3; don't raise
 it without more RAM.
 

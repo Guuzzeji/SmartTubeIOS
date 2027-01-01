@@ -1,5 +1,3 @@
-> status: current (2026-09-11)
-
 # How to capture device/app logs
 
 **When to use:** debugging a test failure/skip, or investigating runtime behavior (quality
@@ -15,7 +13,7 @@ logged, not just whether an assertion passed.
 RESULT=/tmp/smarttube-test-$(date +%s).xcresult
 xcodebuild test \
   -workspace SmartTube.xcworkspace -scheme SmartTube \
-  -destination "id=<SIMULATOR_UDID>" \  # see docs/how-to/run-tests.md#target-simulator
+  -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
   -only-testing:SmartTubeUITests/<SuiteClass>/<testMethod> \
   -resultBundlePath "$RESULT" 2>&1 | tee /tmp/smarttube-test-xcodebuild.log
 
@@ -27,9 +25,6 @@ wc -l "$APP_LOG"
 
 **Do NOT use `log stream`** for this — it's unreliable (the simulator can be shut down before the
 stream starts, timing races cause truncation). `-resultBundlePath` is atomic and reliable.
-
-Full grep patterns for quality-switch events, network/playback events, and skip classification:
-`.github/skills/ui-tests-with-logs/SKILL.md` (private repo).
 
 ## From a physical device (live, manual reproduction)
 
@@ -54,5 +49,4 @@ physical device.
 
 Tests that require log inspection after every run carry a structured comment block at the top of
 their file (`// AGENT-POST-RUN-CHECK: ui-tests-with-logs`). When running such a test, always
-extract the device log and classify every skip before considering the task done — see
-`.github/skills/ui-tests-with-logs/SKILL.md` (private repo) for the marker standard.
+extract the device log and say why each test was skipped before considering the task done.

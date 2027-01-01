@@ -1,9 +1,7 @@
-> status: research reference, not re-verified against current code (2026-09-11)
-
 # Video Stream Playing Methods
 
-> SmartTubeIOS — all known paths from video ID to AVPlayer playback.
-> Last updated: 2026-06-05
+> Every known way from a video ID to playback. "2026-12 source order" is current; the method tables and
+> probe results are from 2026-06 and were not re-checked since. YouTube changes this often: probe before you rely on it.
 
 ## Overview
 
@@ -119,27 +117,9 @@ Video IDs in the probe matrix:
 
 ### How to run
 
-```bash
-# Run the full probe matrix (iOS simulator) — MUST use -parallel-testing-enabled NO
-# Parallel workers cause simulator clone crashes and 90s timeouts.
-xcodebuild test \
-  -workspace SmartTube.xcworkspace \
-  -scheme "SmartTube" \
-  -destination "id=6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6" \
-  -only-testing:SmartTubeUITests/StreamMethodProbeUITests \
-  -parallel-testing-enabled NO \
-  -resultBundlePath /tmp/probe-full.xcresult \
-  2>&1 | tee /tmp/probe-full.log
-
-# Run a single (method, video) probe
-xcodebuild test \
-  -workspace SmartTube.xcworkspace \
-  -scheme "SmartTube" \
-  -destination "id=6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6" \
-  -only-testing:SmartTubeUITests/StreamMethodProbeUITests/testProbe_tvembedded__Wu8xNx4njoM \
-  -parallel-testing-enabled NO \
-  -resultBundlePath /tmp/probe-single.xcresult
-```
+`just probe` runs the whole matrix. One cell:
+`just test-ui-one SmartTubeUITests/StreamMethodProbeUITests/testProbe_tvembedded__Wu8xNx4njoM`.
+Never run it in parallel: simulator clones crash and time out.
 
 ### Results — Run 1 (2026-06-05, authenticated simulator, sequential)
 
@@ -193,14 +173,27 @@ Notes:
 
 Cell format: `✅ PASS (resolution)` / `❌ FAIL` / `⏱ TIMEOUT`
 
-To re-run and extract resolutions with the timing fix applied:
-```bash
-# Run
-xcodebuild test -workspace SmartTube.xcworkspace -scheme "SmartTube" \
-  -destination "id=6CEE2FAC-7D50-4BD0-95E2-1361EDD7FAF6" \
-  -only-testing:SmartTubeUITests/StreamMethodProbeUITests \
-  -parallel-testing-enabled NO -resultBundlePath /tmp/probe-full.xcresult
+---
 
-# Extract resolutions via Python script
-python3 SmartTubeIOSPrivate/.github/scripts/extract_probe_resolutions.py /tmp/probe-full.xcresult
-```
+## Limits set by YouTube
+
+Kept from older notes (yt-dlp, BotGuard and simulator research, May 2026). Not re-checked since.
+
+- **`rqh=1` in a stream URL:** the playlist returns 200 but the media segments return 403 without a PoToken (`pot=`).
+- **Segment URLs hold the caller's IP address** (`ip/x.x.x.x/`). On the simulator, API and segment requests can leave by different addresses (IPv4 or IPv6), which also gives 403. That is not an app bug.
+- **`n` in a web-client URL** is scrambled. If it is not solved, segments are throttled or return 403.
+- **`android_vr`:** stay at client version 1.65 or lower. Higher versions return only SABR streams, which AVPlayer cannot play.
+- **`WEB_CREATOR`** belongs on `www.youtube.com` and wants cookie sign-in (SAPISID). The TV Bearer token gives 400.
+- **PoToken from the web player:** in the probe of 2026-05-26 the web player sent none, so YouTube does not always ask for one. Whether a token minted in a web view works for iOS-client URLs was never tested.
+- **The BotGuard challenge format changes.** When `BotGuardClient` stops parsing it, compare with [BgUtils](https://github.com/LuanRT/BgUtils).
+- **Translated captions:** add `&tlang=<code>` to a caption track's `baseUrl`; `&fmt=vtt` or `&fmt=json3` picks the format.
+
+Best outside reference for clients, versions and token rules: yt-dlp's
+[`_base.py`](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/youtube/_base.py) and its
+[PO Token guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide).
+
+## Ideas that were rejected
+
+- **AetherEngine** (FFmpeg behind a local HLS server, to send our own headers to the CDN). Proposed 2026-05-23, never built.
+- **A server that mints tokens for everyone:** it would see every video a user opens.
+- **Shipping a copy of the BotGuard script:** it changes every few days.
