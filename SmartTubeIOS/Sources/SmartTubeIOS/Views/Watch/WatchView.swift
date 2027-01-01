@@ -94,7 +94,7 @@ struct WatchView: View {
         .background(Color(.systemBackground).opacity(1 - pull))
         // The cover itself is clear, to show the app while pulling. This keeps the corners
         // black while the window rotates.
-        .background(RestingBackdrop(pull: pull).fill(.black))
+        .background(RestingBackdrop(pull: pull, isAtRest: playerState.isWatchPageAtRest).fill(.black))
         .onAppear {
             playerState.didExpand()
             withAnimation(AppMotion.settle) { self.pull = 0 }
@@ -175,10 +175,11 @@ private struct PulledCorners: Shape {
     }
 }
 
-/// Covers more than the screen while the page is at rest, and nothing while it moves: faded
-/// instead, it would darken the app behind the page.
+/// Covers more than the screen while the page is at rest. While the cover slides in or out it
+/// covers only the page, and while the page is pulled nothing: the app shows around it.
 private struct RestingBackdrop: Shape {
     var pull: CGFloat
+    let isAtRest: Bool
 
     var animatableData: CGFloat {
         get { pull }
@@ -186,7 +187,7 @@ private struct RestingBackdrop: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        pull > 0.001 ? Path() : Path(rect.insetBy(dx: -1000, dy: -1000))
+        pull > 0.001 ? Path() : Path(isAtRest ? rect.insetBy(dx: -1000, dy: -1000) : rect)
     }
 }
 

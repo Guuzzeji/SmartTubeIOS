@@ -19,7 +19,7 @@ off-screen positioning, explicitly deactivating stale Auto Layout constraints) a
 
 (Separately and unrelated: the iOS Simulator cannot decode VP9/AV1 at all — Shorts are served
 VP9/AV1-only. That's an accepted, permanent Simulator/WebKit limitation, not part of this
-decision; see the Gotchas in `AGENTS.md`.)
+decision; see the Gotchas in `CLAUDE.md`.)
 
 ## Decision
 

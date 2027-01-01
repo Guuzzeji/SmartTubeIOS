@@ -147,7 +147,7 @@ extension PlaybackViewModel {
         isScrubbing = false
         chapters = []
         captionsManager.reset()
-        audioManager.reset()
+        resetAudio()
         endCards = []
 
         // Push the currently playing video onto the history stack before switching

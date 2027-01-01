@@ -168,10 +168,12 @@ extension AppSettings.VideoGravityMode {
 
 /// Wraps `AVRoutePickerView` (the iOS AirPlay button) in a SwiftUI-compatible view.
 struct AirPlayRoutePickerView: UIViewRepresentable {
+    /// Blue only while this player is on AirPlay. The picker decides by itself when to use
+    /// `activeTintColor`, and it also did so for AirPods, so both tints get the same color.
+    let isActive: Bool
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
-        picker.tintColor = .white
-        picker.activeTintColor = UIColor.systemBlue
         // Set the identifier directly on the UIKit view so XCUITest can find it.
         // The SwiftUI `.accessibilityIdentifier()` modifier applies to the hosting
         // wrapper view, not to AVRoutePickerView itself.
@@ -180,5 +182,9 @@ struct AirPlayRoutePickerView: UIViewRepresentable {
         picker.accessibilityTraits = [.button]
         return picker
     }
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        let color: UIColor = isActive ? .systemBlue : .white
+        uiView.tintColor = color
+        uiView.activeTintColor = color
+    }
 }

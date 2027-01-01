@@ -95,6 +95,7 @@ outlives the watch page, so PiP also starts from the mini player. Audio only nev
 
 **Traps**
 - 2026-12-31: the window stays where it is dropped. Reopening the watch page must start from `miniPlayerOrigin`, not from the corner (`d21d389`).
+- 2026-12-31: minimizing flashed black for a frame, because UIKit removes the watch page's cover a commit after the window takes the shared player view. `MiniPlayerView` hides the cover as it takes the view (`3d38132`).
 
 ## Feeds
 

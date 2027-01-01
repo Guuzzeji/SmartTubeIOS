@@ -8,6 +8,13 @@ private let audioOnlyLog = AppLogger(category: "AudioOnly")
 
 extension PlaybackViewModel {
 
+    /// Called for every new video. The previous one may have fallen back to video; this one
+    /// starts from the setting again.
+    func resetAudio() {
+        audioManager.reset()
+        isAudioOnlyMode = settings.audioOnlyMode
+    }
+
     /// Toggles audio-only mode on the **currently playing video** immediately.
     /// - Turning ON: overlay appears immediately; attempts to swap to an audio-only
     ///   stream in the background. If the swap fails, the overlay stays visible with

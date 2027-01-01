@@ -163,11 +163,25 @@ extension PlaybackViewModel {
     }
 
     func setupAirPlayObserver() {
-        airPlayObserver = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, change in
-            guard let self, let active = change.newValue else { return }
-            Task { @MainActor [weak self] in
-                self?.isAirPlaying = active
-            }
+        airPlayObserver = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.updateAirPlayState() }
         }
+        // Sound-only AirPlay (HomePod) is not external playback; it shows in the audio route.
+        audioRouteTask = Task { [weak self] in
+            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification)
+            for await _ in changes.map({ _ in () }) { self?.updateAirPlayState() }
+        }
+        updateAirPlayState()
+    }
+
+    private func updateAirPlayState() {
+        isAirPlaying = Self.isAirPlay(
+            externalPlayback: player.isExternalPlaybackActive,
+            outputs: AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType))
+    }
+
+    /// AirPods and other Bluetooth outputs are not AirPlay.
+    nonisolated static func isAirPlay(externalPlayback: Bool, outputs: [AVAudioSession.Port]) -> Bool {
+        externalPlayback || outputs.contains(.airPlay)
     }
 }

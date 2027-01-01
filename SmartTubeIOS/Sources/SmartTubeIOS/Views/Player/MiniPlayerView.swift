@@ -170,6 +170,11 @@ private struct MiniPlayerLayerView: UIViewRepresentable {
         // As on the watch page, so the picture does not jump when the window takes over.
         hostView.videoGravity = .resizeAspect
         hostView.translatesAutoresizingMaskIntoConstraints = false
+        // UIKit removes the dismissed cover in a later commit than this move. Until then the
+        // black behind its player covered this window, for a frame.
+        let cover = sequence(first: hostView as UIResponder, next: \.next)
+            .first { $0 is LandscapeAwareHostingController }
+        (cover as? UIViewController)?.view.isHidden = true
         container.addSubview(hostView)
         NSLayoutConstraint.activate([
             hostView.topAnchor.constraint(equalTo: container.topAnchor),

@@ -4,7 +4,34 @@ All notable changes to UncTube (formerly SmartTube) are documented here.
 
 ---
 
-## Unreleased — iPhone classic fork
+## [Unreleased]
+
+### Added
+- **Minimize by gesture** — pull the video down to shrink it into a floating player. Drop it anywhere above the tab bar and it stays there. It replaces the minimize buttons.
+- **Audio only** — minimizing docks it to the tab bar with artwork and play/pause. It never opens Picture in Picture.
+- **Fill screen** — a row in the full screen menu, instead of double-tapping the middle of the video.
+
+### Changed
+- The full screen options menu stays open until you pick a row or tap outside it.
+- Turning the phone sideways and upright again now leaves full screen, also when you entered it with the button.
+
+### Fixed
+- The full screen button now follows the phone when you turn it.
+- The Audio only checkmark shows what the player is doing, not only the saved setting.
+- The AirPlay icon is blue only while playing over AirPlay, not with headphones connected.
+- A reopened video could stay stuck in the corner of a blank page.
+- Opening a video no longer turns the screen black for a moment before the page slides up.
+
+---
+
+## [5.7.1] – 2026-12-31
+
+### Changed
+- **Featured** — when signed in, it shows only your own YouTube home.
+
+---
+
+## [5.7] – 2026-12-31 — iPhone classic fork
 
 A hard fork for iPhone only (iOS 26), modelled on the 2011 iPhone YouTube app (ADR-0010).
 

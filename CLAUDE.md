@@ -18,7 +18,7 @@ Code, targets and the `smarttube://` scheme keep the SmartTube name. User-facing
 - `just test-smoke`: hermetic UI tests. `just test-ui`: all UI tests, live; needs a signed-in simulator (`docs/how-to/run-tests.md`).
 - `just ci`: secrets, doc links, format, lint and unit tests. Run it before every commit.
 - `just format`, `just lint`: swift-format in place; SwiftLint against the committed baseline.
-- `just ipa`: IPA for AltStore. Releases: `docs/how-to/release.md`.
+- `just ipa`: IPA for AltStore. Nightlies publish daily at 11:00 Pacific; a stable release is a manual workflow run that chooses its own version (`docs/how-to/release.md`).
 - Another simulator: `just sim="iPhone 17e" run`. Another build folder: set `SMARTTUBE_DERIVED_DATA`.
 
 ## Before you say it is done
@@ -36,6 +36,7 @@ Code, targets and the `smarttube://` scheme keep the SmartTube name. User-facing
 - Unit tests use Swift Testing with fakes at protocol seams: no `Task.sleep`, no live network. UI tests use `AccessibilityID` and `waitForExistence`, never `sleep`, and pass `--uitesting-slow-animations`.
 - Never edit `project.pbxproj`, by any tool. A hook blocks Edit and Write, but not shell commands. New package files are picked up on their own; new files under `SmartTubeApp/` must be added in Xcode by the user.
 - Commits: Conventional Commits, with the `QA-###` or `#issue` when there is one.
+- Pull requests: fill in `.github/PULL_REQUEST_TEMPLATE.md`, tick exactly one Release box and, unless it is `none`, add an entry under `## [Unreleased]` in `CHANGELOG.md`. CI checks both. Never add a version section or a `v*` tag by hand.
 
 ## Gotchas
 - The Simulator cannot decode VP9/AV1 or run PiP. Test which stream is *selected*, not decoding.
