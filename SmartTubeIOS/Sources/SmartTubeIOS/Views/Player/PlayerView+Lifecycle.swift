@@ -72,7 +72,8 @@ extension PlayerView {
                 // survives PlayerView dismiss/re-present cycles (mini-player feature).
                 FullScreenPlayerLayerView(
                     hostView: playerState.playerHostView,
-                    videoGravity: store.settings.videoGravityMode.avGravity
+                    // Fit / Fill is a full screen option; the 16:9 inline player always fits.
+                    videoGravity: isFullScreen ? store.settings.videoGravityMode.avGravity : .resizeAspect
                 )
                 .ignoresSafeArea(edges: fullScreenEdges)
                 .accessibilityHidden(true)
@@ -266,7 +267,6 @@ extension PlayerView {
             .offset(x: slideOffset)
         }
         .background(Color.black.ignoresSafeArea(edges: fullScreenEdges))
-        .toast(message: $scaleToast)
         .toast(message: $seekToastMessage)
         .toast(message: Binding(get: { vm.toastMessage }, set: { vm.toastMessage = $0 }))
     }
@@ -394,7 +394,7 @@ extension PlayerView {
     }
 
     /// Double-tap on the player, with or without the controls up: the left third seeks
-    /// back, the right third forward, the middle toggles Fit / Fill.
+    /// back, the right third forward.
     private func handleDoubleTap(normalizedX: CGFloat) {
         if normalizedX < 1.0 / 3.0 {
             vm.seekRelative(seconds: -Double(store.settings.seekBackSeconds))
@@ -402,11 +402,6 @@ extension PlayerView {
         } else if normalizedX > 2.0 / 3.0 {
             vm.seekRelative(seconds: Double(store.settings.seekForwardSeconds))
             seekToastMessage = "\(store.settings.seekForwardSeconds)s →"
-        } else {
-            let newMode: AppSettings.VideoGravityMode = store.settings.videoGravityMode == .fit ? .fill : .fit
-            store.settings.videoGravityMode = newMode
-            scaleToast = newMode == .fill ? "Fill" : "Fit"
-            seekToastMessage = newMode == .fill ? "Fill" : "Fit"  // diagnostic: also set seekToast
         }
     }
 

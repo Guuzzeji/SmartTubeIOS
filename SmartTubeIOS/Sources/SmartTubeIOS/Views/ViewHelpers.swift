@@ -71,6 +71,7 @@ enum AppSymbol {
     static let audioTrack = "waveform"
     static let sleepTimer = "moon.zzz"
     static let audioOnly = "headphones"
+    static let fillScreen = "rectangle.arrowtriangle.2.outward"
 
     // MARK: - Actions
     static let checkmark = "checkmark"
