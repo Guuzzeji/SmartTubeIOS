@@ -20,8 +20,7 @@ jobs:
         run: curl -fsSL "$JUST-x86_64-unknown-linux-musl.tar.gz" | sudo tar xz -C /usr/local/bin just
       - name: Docs sanity
         run: |
-          test $(wc -l < AGENTS.md) -le 200
-          head -1 CLAUDE.md | grep -q '^@AGENTS.md$'
+          test $(wc -l < CLAUDE.md) -le 200
       - name: Secrets, doc links, format
         run: just secrets-check doc-links format-check
       - name: Lint # same flags as `just lint`
@@ -40,6 +39,7 @@ jobs:
     timeout-minutes: 45
     env:
       SMARTTUBE_DERIVED_DATA: ${{ github.workspace }}/build/derived-data
+      SMARTTUBE_SIM: iPhone 17
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
