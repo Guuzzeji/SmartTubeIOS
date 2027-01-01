@@ -9,8 +9,37 @@ defaults:
   run: { shell: bash } # turns on pipefail
 env:
   JUST: https://github.com/casey/just/releases/download/1.60.0/just-1.60.0
-# The jobs together cover `just ci` and `just build`.
+# The jobs together cover `just ci` and `just build`. The Mac jobs run only when a file they read changed.
+# No `paths:` filter on the workflow: release.yml needs a passed run for every commit on master.
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, actions: read }
+    outputs:
+      app: ${{ steps.app.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Did the app, its tests or this workflow change?
+        id: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=HEAD^1 # HEAD is the pull request merged into its base branch
+          else
+            # Not the commit before: its run may have failed, or been cancelled by this push.
+            base=$(gh run list --workflow pr.yml --branch master --event push --status success --limit 1 --json headSha --jq '.[].headSha')
+            git fetch -q --depth=1 origin "$base" || true
+          fi
+          # An error, such as an unknown base, also counts as changed.
+          if git diff --quiet "$base" HEAD -- SmartTubeIOS SmartTubeApp SmartTube.xcworkspace justfile .github/workflows/pr.yml; then
+            app=false
+          else
+            app=true
+          fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
   checks:
     runs-on: ubuntu-26.04 # ships Swift, which includes swift-format
     timeout-minutes: 10
@@ -28,6 +57,8 @@ jobs:
           docker run --rm -v "$PWD:$PWD" -w "$PWD" ghcr.io/realm/swiftlint:0.65.1
           swiftlint lint --quiet --strict --baseline .swiftlint.baseline --config .swiftlint.yml
   mac:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     name: ${{ matrix.recipe }}
     strategy:
       fail-fast: false
