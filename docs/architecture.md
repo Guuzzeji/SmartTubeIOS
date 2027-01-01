@@ -62,8 +62,9 @@ with its own `NavigationStack`. Every list uses `VideoRow`; tapping one goes thr
 Channels and playlists push onto the selected tab's stack (`.openChannel`). The watch page
 (`WatchView`) is a full-screen cover. Pulling its player down shrinks it, under the finger, into the
 floating `MiniPlayerView`; `MiniPlayerLayout` holds the bottom corner both share and the rule for what
-a release does (`PlayerStateStore.miniPlayerOrigin` is where the user put the window). Audio only and the TOS fallback dock to `.tabViewBottomAccessory` instead
-(`MiniPlayerBar`), and audio only never uses Picture in Picture. Settings lives behind the Account tab's gear.
+a release does (`PlayerStateStore.miniPlayerOrigin` is where the user put the window). The window
+hides the cover as it takes the shared player view: UIKit removes the cover a commit later. Audio only
+and the TOS fallback dock to `.tabViewBottomAccessory` instead (`MiniPlayerBar`), and audio only never uses Picture in Picture. Settings lives behind the Account tab's gear.
 
 ## Full screen
 
