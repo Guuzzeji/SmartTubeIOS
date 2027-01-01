@@ -76,7 +76,7 @@ struct PlayerControlsOverlay: View {
                 }
                 .glassEffect(Self.glass, in: .capsule)
             }
-            AirPlayRoutePickerView()
+            AirPlayRoutePickerView(isActive: vm.isAirPlaying)
                 .frame(width: 40, height: 40)
                 .glassEffect(Self.glass, in: .circle)
                 .accessibilityLabel("AirPlay")
