@@ -72,30 +72,22 @@ final class VideoPlaybackRegressionUITests: XCTestCase {
         // Give the stream time to start buffering.
         Thread.sleep(forTimeInterval: 5)
 
-        // 3. Tap back button — minimises to mini-player.
-        let backButton = homeApp.buttons["player.backButton"].firstMatch
-        if !backButton.exists {
-            homeApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 1.0)
-        }
-        XCTAssertTrue(backButton.waitForExistence(timeout: 3), "player.backButton not found")
-        backButton.tap()
+        // 3. Pull the player down — minimises to mini-player.
+        UITestHelpers.minimizePlayer(in: homeApp)
 
-        let miniPlayerBar = homeApp.otherElements["miniPlayer.bar"].firstMatch
+        let miniPlayerBar = homeApp.descendants(matching: .any)["miniPlayer.bar"].firstMatch
         guard miniPlayerBar.waitForExistence(timeout: 5) else {
             try captureAndSkip("miniPlayer.bar did not appear — mini-player may be disabled on this build", in: app)
         }
 
-        // 4. Tap X on the mini-player — calls stop().
-        let miniPlayerClose = homeApp.buttons["miniPlayer.closeButton"].firstMatch
-        XCTAssertTrue(miniPlayerClose.waitForExistence(timeout: 5), "miniPlayer.closeButton not found")
-        miniPlayerClose.tap()
+        // 4. Drag the mini-player off the screen — calls stop().
+        UITestHelpers.closeMiniPlayer(in: homeApp)
 
         // Confirm the mini-player disappears before proceeding.
         let miniGone = NSPredicate(format: "exists == false")
         let disappear = XCTNSPredicateExpectation(predicate: miniGone, object: miniPlayerBar)
         XCTWaiter().wait(for: [disappear], timeout: 5)
-        XCTAssertFalse(miniPlayerBar.exists, "miniPlayer.bar should be gone after tapping close")
+        XCTAssertFalse(miniPlayerBar.exists, "miniPlayer.bar should be gone after dragging it off the screen")
 
         // 5. Find the same video card in the Home feed and open it again.
         let sameCard = homeApp.descendants(matching: .any).matching(identifier: cardID).firstMatch
@@ -154,20 +146,16 @@ final class VideoPlaybackRegressionUITests: XCTestCase {
         // 2. Let the video start buffering.
         Thread.sleep(forTimeInterval: 5)
 
-        // 3. Tap the back button — with miniPlayerEnabled=true (the default) this
+        // 3. Pull the player down — with miniPlayerEnabled=true (the default) this
         //    minimizes the player rather than stopping it outright.
-        let backButton = app.buttons["player.backButton"].firstMatch
-        XCTAssertTrue(backButton.exists, "player.backButton not found — cannot dismiss player")
-        backButton.tap()
+        UITestHelpers.minimizePlayer(in: app)
 
-        // 4. Wait for the mini-player bar to appear, then tap its close button to stop.
-        let miniPlayerBar = app.otherElements["miniPlayer.bar"].firstMatch
+        // 4. Wait for the mini-player bar to appear, then drag it off the screen to stop.
+        let miniPlayerBar = app.descendants(matching: .any)["miniPlayer.bar"].firstMatch
         guard miniPlayerBar.waitForExistence(timeout: 5) else {
             try captureAndSkip("miniPlayer.bar did not appear — mini-player may be disabled on this build", in: app)
         }
-        let miniPlayerClose = app.buttons["miniPlayer.closeButton"].firstMatch
-        XCTAssertTrue(miniPlayerClose.waitForExistence(timeout: 5), "miniPlayer.closeButton not found after minimizing")
-        miniPlayerClose.tap()
+        UITestHelpers.closeMiniPlayer(in: app)
 
         // 5. Wait for the mini-player to disappear — confirms stop() was called.
         let miniBarGone = NSPredicate(format: "exists == false")

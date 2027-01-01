@@ -150,7 +150,7 @@ struct MainTabView: View {
             paths[selectedTab, default: NavigationPath()].append(ChannelDestination(channelId: channelId))
         }
         .landscapePlayerCover(item: fullScreenBinding, dismissStore: playerState) { video in
-            WatchView(video: video)
+            WatchView(video: video, startsMinimized: playerState.isExpanding, opensFrom: playerState.miniPlayerOrigin)
         }
         // TOS player full-screen cover. TOSPlayerView reads tosState from the environment
         // so the WKWebView created by TOSPlayerStateStore.play(video:api:) is reused here.

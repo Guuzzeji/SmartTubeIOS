@@ -61,19 +61,10 @@ struct PlayerControlsOverlay: View {
         .foregroundStyle(.white)
     }
 
-    // MARK: - Top: Done (inline only); captions, More (full screen only); AirPlay, full screen
+    // MARK: - Top: captions, More (full screen only); AirPlay, full screen
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            if !isFullScreen {
-                Button {
-                    if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
-                } label: {
-                    glassIcon(AppSymbol.chevronDown)
-                }
-                .accessibilityLabel("Done")
-                .accessibilityIdentifier(AccessibilityID.Player.backButton)
-            }
             Spacer()
             // Inline, captions and the options live on the watch page below the player.
             if isFullScreen {

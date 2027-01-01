@@ -63,12 +63,9 @@ final class ShareExtensionUITests: XCTestCase {
         app.staticTexts["player.titleLabel"].firstMatch.waitForExistence(timeout: timeout)
     }
 
-    /// Dismisses the player by tapping the back button.
+    /// Minimizes the player.
     private func dismissPlayer() {
-        let backButton = app.buttons["player.backButton"].firstMatch
-        if backButton.waitForExistence(timeout: 5) {
-            backButton.tap()
-        }
+        UITestHelpers.minimizePlayer(in: app, timeout: 5)
     }
 
     // MARK: - Tests

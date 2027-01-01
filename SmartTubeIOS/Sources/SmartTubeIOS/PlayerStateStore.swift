@@ -66,6 +66,18 @@ public final class PlayerStateStore {
     /// Minimized without one: the bar on the tab bar.
     var isAudioDocked: Bool { presentation == .miniPlayer && vm.isAudioOnlyMode }
 
+    /// The watch page is about to grow out of the minimized player instead of sliding up.
+    private(set) var isExpanding = false
+
+    /// Where the user put the floating player, in the tab shell's safe area. Nil until it is
+    /// moved: every time the watch page minimizes, it starts in a bottom corner again.
+    var miniPlayerOrigin: CGPoint?
+
+    func didExpand() {
+        isExpanding = false
+        miniPlayerOrigin = nil
+    }
+
     /// The video that is currently loaded or playing. Non-nil when presentation != .hidden.
     private(set) var currentVideo: Video? = nil
 
@@ -92,7 +104,7 @@ public final class PlayerStateStore {
     /// Set by LandscapePresenter's coordinator when a full-screen player is presented.
     /// Fired imperatively by minimize() / stop() so the cover goes away in the same
     /// run loop turn as the state change. The argument is `animated`: minimize passes
-    /// false (the mini player morphs out of the player's rect instead), stop slides down.
+    /// false (the page has already shrunk into the mini player), stop slides down.
     var dismissPlayerAction: ((Bool) -> Void)?
 
     // MARK: - Owned objects
@@ -194,6 +206,7 @@ public final class PlayerStateStore {
     /// Expand the mini-player back to full-screen.
     func expand() {
         storeLog.notice("[PlayerStateStore] expand — currentPresentation=\(String(describing: self.presentation))")
+        isExpanding = true
         presentation = .watchPage
         storeLog.notice("[PlayerStateStore] expand — presentation set to .watchPage")
     }

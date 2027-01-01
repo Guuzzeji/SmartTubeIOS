@@ -17,9 +17,8 @@ private let tosViewLog = Logger(subsystem: "com.void.unctube.app", category: "TO
 //            attempt collided with macOS's OS-level titlebar chrome (traffic
 //            lights, sidebar-toggle) which floats above the content view's
 //            z-order — SwiftUI layout cannot steer clear of it from inside.
-//   iOS   — Back button (top-left). Safe on iOS: full-screen modal has no
-//            OS chrome above it. Back → TOSPlayerStateStore.minimize() so
-//            audio continues in TOSMiniPlayerView.
+//   iOS   — Swipe down in the middle of the screen → TOSPlayerStateStore.minimize()
+//            so audio continues in TOSMiniPlayerView. No button, as on the watch page.
 //
 // Entry path (macOS):
 //   MainSidebarView (RootView.swift)
@@ -136,7 +135,7 @@ public struct TOSPlayerView: View {
     public var body: some View {
         // IMPORTANT: `.ignoresSafeArea()` must NOT be applied to this GeometryReader
         // (or anywhere in its modifier chain) — doing so makes `geo.safeAreaInsets`
-        // report all-zero insets, which previously caused tosPlayer.backButton to
+        // report all-zero insets, which previously caused the top controls to
         // render under the status bar / Dynamic Island where XCUITest taps (and
         // real touches) never reach the SwiftUI view hierarchy. Instead, the
         // full-bleed black background and the WKWebView layer each call
@@ -183,10 +182,10 @@ public struct TOSPlayerView: View {
                     // NOT to the GeometryReader itself — so `geo.safeAreaInsets`
                     // continues to report the real device insets (status bar /
                     // Dynamic Island / home indicator), and non-ignoring children
-                    // below (topRightControls, backButton, sponsorToast) are laid
+                    // below (topControls, sponsorToast) are laid
                     // out with their origin already past that inset. topRightControls
                     // additionally adds `geo.safeAreaInsets.top` to clear macOS's
-                    // titlebar chrome (see backButton's doc comment for why iOS must
+                    // titlebar chrome (see topControls' doc comment for why iOS must
                     // NOT do the same). (Mirrors the working pattern in
                     // PlayerView+Lifecycle.swift's playerContentView.)
                     Color.black.ignoresSafeArea()
@@ -245,11 +244,12 @@ public struct TOSPlayerView: View {
                             endVerticalDrag()
                         },
                         onEdgeSwipeExit: {
-                            // #328: distinct from the back button's minimize() — this
+                            // #328: distinct from the swipe down's minimize() — this
                             // matches the mini-player's ✕ (tosState.stop()), fully
                             // ending playback rather than continuing it in the background.
                             tosState.stop()
-                        }
+                        },
+                        onSwipeDown: leaveOrMinimize
                     )
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
@@ -267,13 +267,9 @@ public struct TOSPlayerView: View {
                         .frame(width: 0, height: 0)
                         .accessibilityHidden(true)
 
-                    // MARK: Back button (iOS only)
-                    // Safe here — full-screen modal has no OS chrome above it. Tapping
-                    // minimizes to the mini-player so audio continues (unlike macOS where
-                    // Esc fully dismisses). A small fixed padding is enough to clear the
-                    // status bar — see backButton's doc comment for why `topInset` must
-                    // NOT be added here too.
-                    backButton(vm: vm)
+                    // MARK: Top controls
+                    // `topInset` must NOT be added here — see topControls' doc comment.
+                    topControls(vm: vm)
                         .opacity(controlsVisible ? 1 : 0)
                         .allowsHitTesting(controlsVisible)
 
@@ -403,6 +399,8 @@ public struct TOSPlayerView: View {
             // (tosState.vm is replaced by TOSPlayerStateStore.play). Without this the
             // controls stay hidden if the user swiped while they were already hidden.
             .onChange(of: vm.videoId) { _, _ in showControls() }
+            // VoiceOver's two-finger scrub.
+            .accessibilityAction(.escape, leaveOrMinimize)
             .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
                 OrientationManager.shared.deviceOrientationDidChange()
             }
@@ -423,10 +421,15 @@ public struct TOSPlayerView: View {
         )
     }
 
-    // MARK: - Back button (iOS only)
-    //
-    // Calls tosState.minimize() so audio continues in TOSMiniPlayerView —
-    // unlike macOS's Esc which fully stops.
+    // MARK: - Leaving the player
+
+    /// As on the AVPlayer watch page: a swipe down leaves full screen first, then minimizes.
+    /// Audio continues in TOSMiniPlayerView.
+    private func leaveOrMinimize() {
+        if isFullScreen { OrientationManager.shared.toggleFullScreen() } else { tosState.minimize() }
+    }
+
+    // MARK: - Top controls
     //
     // Positioning: this view is placed inside the GeometryReader/ZStack in
     // `body`, which does NOT call `.ignoresSafeArea()` on itself — only the
@@ -440,29 +443,15 @@ public struct TOSPlayerView: View {
     // and pushes the button ~60pt further down than intended, into the row
     // where the IFrame player's own channel-info overlay sits — which is the
     // "back button is too low and doesn't work" regression reported on-device.
-    private func backButton(vm: TOSPlayerViewModel) -> some View {
+    private func topControls(vm: TOSPlayerViewModel) -> some View {
         VStack {
             // Tighter spacing/padding than usual (4pt gaps, 9pt circle padding) —
-            // with 4 items in this row (back, speed, more, lock) the wider defaults
+            // with 3 items in this row (speed, more, full screen) the wider defaults
             // pushed far enough right to crowd into the IFrame's own native
             // top-right icons (volume/CC/settings gear), especially on narrower
             // screens. This keeps the whole cluster more compact so there's a
             // visible gap before YouTube's own controls start.
             HStack(spacing: 4) {
-                if !isFullScreen {
-                    Button {
-                        tosState.minimize()
-                    } label: {
-                        Image(systemName: AppSymbol.chevronLeft)
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                            .padding(9)
-                            .background(.black.opacity(0.4))
-                            .clipShape(Circle())
-                    }
-                    .accessibilityIdentifier(AccessibilityID.TOSPlayer.backButton)
-                }
-
                 // Playback speed pill + more menu — placed here (rather than top-right)
                 // so they don't overlap the IFrame's own video-title/channel row, which
                 // sits just below the top-right corner.

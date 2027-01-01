@@ -114,6 +114,23 @@ enum QA {
         return wait(grabber, "exists == false", timeout: 5)
     }
 
+    /// Pulls the watch page's player down until it minimizes. There is no button for it.
+    static func minimize(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.15))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)))
+        _ = element("miniPlayer.bar", in: app).waitForExistence(timeout: 5)
+    }
+
+    /// Drags the floating player off the nearer side of the screen, which stops it.
+    static func closeMini(_ app: XCUIApplication) {
+        let frame = element("miniPlayer.bar", in: app).frame
+        let width = app.windows.firstMatch.frame.width
+        let isRight = frame.midX > width / 2
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: isRight ? frame.minX + 20 : frame.maxX - 20, dy: frame.midY))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: isRight ? width - 5 : 5, dy: frame.midY)))
+    }
+
     /// Waits until `predicate` holds for `element` or `timeout` passes. Never sleeps.
     @discardableResult
     static func wait(_ element: XCUIElement, _ format: String, timeout: TimeInterval = 10) -> Bool {

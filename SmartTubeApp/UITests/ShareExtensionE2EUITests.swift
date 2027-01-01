@@ -65,16 +65,10 @@ final class ShareExtensionE2EUITests: XCTestCase {
         return app.staticTexts.matching(predicate).firstMatch.waitForExistence(timeout: timeout)
     }
 
-    /// The back/dismiss button for whichever player backend is active.
-    private func playerBackButton(in app: XCUIApplication) -> XCUIElement {
-        let predicate = NSPredicate(format: "identifier == 'player.backButton' OR identifier == 'tosPlayer.backButton'")
-        return app.buttons.matching(predicate).firstMatch
-    }
-
     /// The mini-player container for whichever player backend is active.
     private func miniPlayerBar(in app: XCUIApplication) -> XCUIElement {
         let predicate = NSPredicate(format: "identifier == 'miniPlayer.bar' OR identifier == 'tosPlayer.miniPlayerBar'")
-        return app.otherElements.matching(predicate).firstMatch
+        return app.descendants(matching: .any).matching(predicate).firstMatch
     }
 
     // MARK: - Tests
@@ -149,16 +143,12 @@ final class ShareExtensionE2EUITests: XCTestCase {
         }
 
         // Dismiss the player.
-        let backButton = playerBackButton(in: smartTube)
-        if backButton.waitForExistence(timeout: 5) {
-            backButton.tap()
-            // Wait for the player to minimize; if it doesn't, the precondition for this
-            // test (player dismissed before backgrounding) is not met.
-            let miniBar = miniPlayerBar(in: smartTube)
-            guard miniBar.waitForExistence(timeout: 5) else {
-                try captureAndSkip(
-                    "Player did not minimize after back tap — cannot verify pending ID consumption", in: smartTube)
-            }
+        UITestHelpers.minimizePlayer(in: smartTube, timeout: 5)
+        // If it doesn't minimize, the precondition for this test (player dismissed before
+        // backgrounding) is not met.
+        guard miniPlayerBar(in: smartTube).waitForExistence(timeout: 5) else {
+            try captureAndSkip(
+                "Player did not minimize after the pull down — cannot verify pending ID consumption", in: smartTube)
         }
 
         // Background then re-foreground SmartTube.

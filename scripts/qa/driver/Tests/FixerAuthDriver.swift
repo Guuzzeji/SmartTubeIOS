@@ -203,10 +203,6 @@ final class FixerAuthDriver: XCTestCase {
             sub, wasSubscribed ? "NOT label CONTAINS 'Subscribed'" : "label CONTAINS 'Subscribed'", timeout: 10)
         QA.log("sub after='\(sub.label)'")
         QA.shot("g01-watch-sub-toggled")
-        let back = QA.element("player.backButton", in: app)
-        if !back.waitForExistence(timeout: 3) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-        }
-        if back.waitForExistence(timeout: 5) { back.tap() }
+        QA.minimize(app)
     }
 }

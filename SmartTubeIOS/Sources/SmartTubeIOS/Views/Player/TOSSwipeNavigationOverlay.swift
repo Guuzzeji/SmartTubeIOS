@@ -37,6 +37,8 @@ struct TOSSwipeNavigationOverlay: UIViewRepresentable {
     /// direction) is what lets this coexist with the existing swipe-right = playPrevious
     /// gesture instead of replacing it everywhere.
     var onEdgeSwipeExit: (() -> Void)? = nil
+    /// A downward drag in the middle of the screen, between the brightness and volume strips.
+    var onSwipeDown: (() -> Void)?
     var isEnabled: Bool = true
     /// Touches below this fraction of the screen height are ignored, leaving
     /// YouTube's bottom scrubber/control-bar free to handle horizontal drags.
@@ -127,7 +129,7 @@ struct TOSSwipeNavigationOverlay: UIViewRepresentable {
                         let startX = gestureStartX ?? (gr.location(in: view).x - t.x)
                         // #148: only the outer edge strips adjust brightness/volume; a
                         // vertical drag starting mid-screen commits to "vertical" (so it can't
-                        // become a swipe-nav) but leaves verticalDragIsLeftHalf nil → no-op.
+                        // become a swipe-nav) but leaves verticalDragIsLeftHalf nil → onSwipeDown.
                         switch GestureEdgeZone.zone(forStartX: startX, viewWidth: view.bounds.width) {
                         case .left: verticalDragIsLeftHalf = true
                         case .right: verticalDragIsLeftHalf = false
@@ -148,6 +150,7 @@ struct TOSSwipeNavigationOverlay: UIViewRepresentable {
             }
             guard gr.state == .ended || gr.state == .cancelled else { return }
             if isVerticalDrag {
+                if gr.state == .ended, verticalDragIsLeftHalf == nil, t.y > minDistance { parent.onSwipeDown?() }
                 parent.onVerticalDragEnded?()
                 return
             }

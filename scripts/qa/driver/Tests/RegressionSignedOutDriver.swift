@@ -63,7 +63,7 @@ final class RegressionSignedOutDriver: XCTestCase {
         return p.reduce(0) { $0 * 60 + $1 }
     }
     func title(_ app: XCUIApplication) -> String { QA.element("player.titleLabel", in: app).label }
-    func tapBackFromWatch(_ app: XCUIApplication) { tapPlayer(app, "player.backButton") }
+    func tapBackFromWatch(_ app: XCUIApplication) { QA.minimize(app) }
     func dismissMenu(_ app: XCUIApplication) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).tap() }
 
     func testProbe() {
@@ -71,7 +71,7 @@ final class RegressionSignedOutDriver: XCTestCase {
         _ = QA.wait(QA.element("player.titleLabel", in: app), "label != '' AND label != 'kJQP7kiw5Fk'", timeout: 40)
         showControls(app)
         QA.shot("probe-controls"); QA.dumpTree(app, "probe-controls")
-        for id in ["player.moreButton", "player.backButton", "player.playPauseButton", "player.captionsMenu"] {
+        for id in ["player.moreButton", "player.playPauseButton", "player.captionsMenu"] {
             let e = QA.element(id, in: app); QA.log("\(id) exists=\(e.exists) frame=\(e.frame) win=\(app.windows.firstMatch.frame)")
         }
     }
@@ -106,7 +106,7 @@ final class RegressionSignedOutDriver: XCTestCase {
 
     func toRoot(_ app: XCUIApplication) {
         let mini = QA.element("miniPlayer.bar", in: app)
-        if mini.exists { mini.swipeLeft(); _ = QA.wait(mini, "exists == false", timeout: 6) }
+        if mini.exists { QA.closeMini(app); _ = QA.wait(mini, "exists == false", timeout: 6) }
         for _ in 0..<5 where !(app.tabBars.buttons["Account"].exists && app.tabBars.buttons["Account"].isHittable) {
             if QA.element("channel.followButton", in: app).exists || QA.element("playlist.header", in: app).exists {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.07)).tap(); pause(1.2)
@@ -445,7 +445,7 @@ final class RegressionSignedOutDriver: XCTestCase {
         let m2 = mini.waitForExistence(timeout: 8)
         let fm = mini.frame
         QA.shot("6-mini2")
-        mini.swipeLeft()
+        QA.closeMini(app)
         let dismissed = QA.wait(mini, "exists == false", timeout: 6)
         QA.shot("6-dismissed")
         rec("6 mini: show/drag/restore/rotate/minimize/swipe-left dismiss", m1 && moved && restored && landOK && m2 && dismissed, "mini=\(m1) moved=\(moved) (\(f0.origin) -> \(f1.origin)) restored=\(restored) landscape=\(landOK) mini2=\(m2) dismissed=\(dismissed) frame2=\(fm)")
@@ -509,7 +509,7 @@ final class RegressionSignedOutDriver: XCTestCase {
                 QA.shot("7-playlist-video")
                 tapBackFromWatch(app)
                 _ = mini.waitForExistence(timeout: 5)
-                mini.swipeLeft(); _ = QA.wait(mini, "exists == false", timeout: 6)
+                QA.closeMini(app); _ = QA.wait(mini, "exists == false", timeout: 6)
             }
         }
         for _ in 0..<6 where !app.tabBars.buttons["Subscriptions"].exists || !app.tabBars.buttons["Subscriptions"].isHittable {

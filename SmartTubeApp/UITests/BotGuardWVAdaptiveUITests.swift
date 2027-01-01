@@ -93,8 +93,7 @@ final class BotGuardWVAdaptiveUITests: XCTestCase {
 
         // Navigate back to Home and wait for cards.
         UITestHelpers.tapTab(named: "Home", in: app)
-        let backBtn = app.buttons["player.backButton"].firstMatch
-        if backBtn.waitForExistence(timeout: 2) { backBtn.tap() }
+        UITestHelpers.minimizePlayer(in: app)
         UITestHelpers.tapTab(named: "Home", in: app)
 
         let predicate = NSPredicate(format: "identifier BEGINSWITH 'video.card.'")
@@ -117,8 +116,7 @@ final class BotGuardWVAdaptiveUITests: XCTestCase {
             "[\(id)] App crashed during BotGuard pipeline")
 
         // Navigate back for next test.
-        let back = app.buttons["player.backButton"].firstMatch
-        if back.waitForExistence(timeout: 5) { back.tap() }
+        UITestHelpers.minimizePlayer(in: app, timeout: 5)
     }
 
     // MARK: - Tests (one per injected video, in inject order)

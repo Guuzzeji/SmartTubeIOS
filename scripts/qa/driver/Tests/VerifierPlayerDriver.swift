@@ -54,8 +54,7 @@ final class VerifierPlayerDriver: XCTestCase {
         // minimize
         func showControls() { if !play.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap() }; _ = play.waitForExistence(timeout: 5) }
         let miniBar = QA.element("miniPlayer.bar", in: app)
-        showControls()
-        app.buttons["player.backButton"].firstMatch.tap()
+        QA.minimize(app)
         QA.log("mini bar appeared=\(miniBar.waitForExistence(timeout: 8))")
         QA.shot("n-4-mini")
         QA.dumpTree(app, "n-mini")
@@ -65,13 +64,12 @@ final class VerifierPlayerDriver: XCTestCase {
         QA.shot("n-5-restored")
         QA.log("restored title=\(title.exists ? title.label : "-") ok=\(back) miniGone=\(!miniBar.exists)")
         // minimize again then swipe dismiss
-        showControls()
-        app.buttons["player.backButton"].firstMatch.tap()
+        QA.minimize(app)
         QA.log("mini2 appeared=\(miniBar.waitForExistence(timeout: 8))")
         miniBar.swipeDown()
         QA.log("after swipeDown gone=\(QA.wait(miniBar, "exists == false", timeout: 5))")
         QA.shot("n-6-after-swipedown")
-        if miniBar.exists { miniBar.swipeLeft(); QA.log("after swipeLeft gone=\(QA.wait(miniBar, "exists == false", timeout: 5))"); QA.shot("n-7-after-swipeleft") }
+        if miniBar.exists { QA.closeMini(app); QA.log("after swipeLeft gone=\(QA.wait(miniBar, "exists == false", timeout: 5))"); QA.shot("n-7-after-swipeleft") }
     }
 
     func testUpNext() {
@@ -148,7 +146,7 @@ final class VerifierPlayerDriver: XCTestCase {
         let title = QA.element("player.titleLabel", in: app)
         XCTAssertTrue(QA.wait(title, "label != 'dQw4w9WgXcQ' AND label != ''", timeout: 40))
         QA.log("MARK first loaded \(Date())")
-        app.buttons["player.backButton"].firstMatch.tap()
+        QA.minimize(app)
         _ = QA.element("miniPlayer.bar", in: app).waitForExistence(timeout: 5)
         app.open(URL(string: "smarttube://video/dQw4w9WgXcQ")!)
         XCTAssertTrue(QA.element("player.titleLabel", in: app).waitForExistence(timeout: 20))

@@ -212,22 +212,11 @@ final class WKHLSReplayRegressionUITests: XCTestCase {
                 "Cycle \(cycle): player.errorBanner appeared after 3 s of playback"
             )
 
-            // 7. Tap back → minimize to mini-player.
-            var backButton = app.buttons["player.backButton"].firstMatch
-            if !backButton.waitForExistence(timeout: 3) {
-                // Controls may be hidden — tap to reveal.
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                Thread.sleep(forTimeInterval: 0.5)
-                backButton = app.buttons["player.backButton"].firstMatch
-            }
-            XCTAssertTrue(
-                backButton.waitForExistence(timeout: 5),
-                "Cycle \(cycle): player.backButton not found"
-            )
-            backButton.tap()
+            // 7. Pull the player down → minimize to mini-player.
+            UITestHelpers.minimizePlayer(in: app, timeout: 5)
 
             // 8. Wait for mini-player and close it (calls stop()).
-            let miniPlayerBar = app.otherElements["miniPlayer.bar"].firstMatch
+            let miniPlayerBar = app.descendants(matching: .any)["miniPlayer.bar"].firstMatch
             guard miniPlayerBar.waitForExistence(timeout: 8) else {
                 // Mini-player did not appear — might have already dismissed or
                 // the build doesn't show a mini-player. Skip close step.
@@ -236,12 +225,7 @@ final class WKHLSReplayRegressionUITests: XCTestCase {
                 continue
             }
 
-            let miniClose = app.buttons["miniPlayer.closeButton"].firstMatch
-            XCTAssertTrue(
-                miniClose.waitForExistence(timeout: 5),
-                "Cycle \(cycle): miniPlayer.closeButton not found"
-            )
-            miniClose.tap()
+            UITestHelpers.closeMiniPlayer(in: app)
 
             // 9. Confirm mini-player is gone (stop() has been called).
             let miniGone = NSPredicate(format: "exists == false")
@@ -249,7 +233,7 @@ final class WKHLSReplayRegressionUITests: XCTestCase {
             XCTWaiter().wait(for: [gone], timeout: 5)
             XCTAssertFalse(
                 miniPlayerBar.exists,
-                "Cycle \(cycle): miniPlayer.bar still visible after tapping close"
+                "Cycle \(cycle): miniPlayer.bar still visible after dragging it off the screen"
             )
 
             // Brief pause so stop()'s invalidateWKHLSURL Task has time to run before the

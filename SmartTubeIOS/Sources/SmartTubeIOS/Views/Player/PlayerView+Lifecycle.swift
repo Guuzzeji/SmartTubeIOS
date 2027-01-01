@@ -10,28 +10,14 @@ private let swipeLog = AppLogger(category: "Player")
 // MARK: - PlayerView Lifecycle
 extension PlayerView {
 
-    // MARK: - Title and back-button overlay
+    // MARK: - Title overlay
     //
     // Extracted from bodyWithLifecycleModifiers to keep the Swift type-checker from
     // timing out on the cumulative modifier chain in that var (compiler error:
     // "unable to type-check this expression in reasonable time").
     @ViewBuilder
-    private var titleAndBackButtonOverlay: some View {
+    private var titleOverlay: some View {
         HStack(spacing: 0) {
-            // Full screen has no way straight to the feed: leave full screen first.
-            if !isFullScreen {
-                Button {
-                    swipeLog.notice(
-                        "[PlayerView] backButton tapped — miniPlayerEnabled=\(store.settings.miniPlayerEnabled) presentation=\(String(describing: playerState.presentation))"
-                    )
-                    if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
-                    swipeLog.notice(
-                        "[PlayerView] backButton — done, presentation=\(String(describing: playerState.presentation))")
-                } label: {
-                    Color.clear.frame(width: 60, height: 60)
-                }
-                .accessibilityIdentifier(AccessibilityID.Player.backButton)
-            }
             Text(vm.playerInfo?.video.title ?? video.title)
                 .font(.caption)
                 .opacity(0)  // visually invisible (including emoji), accessible
@@ -134,7 +120,6 @@ extension PlayerView {
                     },
                     onLongPressStart: { vm.beginHoldSpeed() },
                     onLongPressEnd: { vm.endHoldSpeed() },
-                    onSwipeDown: handleSwipeDown,
                     // Disabled during scrubbing so the Slider can claim touches uncontested.
                     // Also disabled when controls are visible so SwiftUI buttons (Menu, etc.)
                     // receive touches directly without UIKit gesture interference.
@@ -192,10 +177,6 @@ extension PlayerView {
                                 let dx = value.translation.width
                                 let dy = value.translation.height
                                 guard !isTransitioning, !vm.isScrubbing else { return }
-                                if dy > 50, abs(dy) > abs(dx) {
-                                    handleSwipeDown()
-                                    return
-                                }
                                 guard abs(dx) > abs(dy) else { return }
                                 if dx < 0, vm.hasNext {
                                     performHorizontalTransition(direction: -1, screenWidth: geo.size.width) {
@@ -288,9 +269,8 @@ extension PlayerView {
         }
         // Always-visible title badge so XCUITest can read the current video title
         // without waiting for the controls overlay to be shown.
-        // Also provides an always-accessible back button for UI automation.
         .overlay(alignment: .topLeading) {
-            titleAndBackButtonOverlay
+            titleOverlay
         }
         .onAppear {
             swipeLog.notice("[PlayerView] onAppear id=\(video.id)")
@@ -380,18 +360,6 @@ extension PlayerView {
     }
 
     // MARK: - Gestures
-
-    /// Swipe down leaves full screen first; on the watch page it minimizes the player
-    /// (or stops it when the mini player is off).
-    private func handleSwipeDown() {
-        if isFullScreen {
-            OrientationManager.shared.toggleFullScreen()
-        } else if store.settings.miniPlayerEnabled {
-            playerState.minimize()
-        } else {
-            playerState.stop()
-        }
-    }
 
     /// Double-tap on the player, with or without the controls up: the left third seeks
     /// back, the right third forward.
