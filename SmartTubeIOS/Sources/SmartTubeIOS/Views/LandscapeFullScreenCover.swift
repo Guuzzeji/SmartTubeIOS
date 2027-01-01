@@ -242,9 +242,7 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                         else { return }
                         landscapeLog.notice("[LandscapePresenter] dismissPlayerAction fired — dismissing")
                         self?.isTransitioning = true
-                        hc.dismiss(animated: animated) { [weak self] in
-                            self?.isTransitioning = false
-                        }
+                        hc.dismiss(animated: animated) { self?.isTransitioning = false }
                     }
                     landscapeLog.notice(
                         "[LandscapePresenter] presenting LandscapeAwareHostingController from \(type(of: top))")
@@ -252,6 +250,7 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                         // The watch page draws its own background and fades it while it is
                         // pulled down, to show the app behind it.
                         if watchPage != nil { hc?.view.backgroundColor = .clear }
+                        watchPage?.didPresentWatchPage()
                         self?.isTransitioning = false
                     }
                 }

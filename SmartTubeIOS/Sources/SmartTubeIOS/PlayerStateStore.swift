@@ -59,7 +59,15 @@ public final class PlayerStateStore {
         case watchPage
     }
 
-    public private(set) var presentation: Presentation = .hidden
+    public private(set) var presentation: Presentation = .hidden {
+        didSet { if presentation != .watchPage { isWatchPageAtRest = false } }
+    }
+
+    /// The watch page's cover has finished opening and is not closing.
+    private(set) var isWatchPageAtRest = false
+
+    /// Called by the cover's presenter when its animation ends.
+    func didPresentWatchPage() { isWatchPageAtRest = presentation == .watchPage }
 
     /// Minimized with a picture: the window that floats over the app.
     var isVideoFloating: Bool { presentation == .miniPlayer && !vm.isAudioOnlyMode }
