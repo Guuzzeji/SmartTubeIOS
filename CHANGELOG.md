@@ -20,6 +20,7 @@ All notable changes to UncTube (formerly SmartTube) are documented here.
 - The Audio only checkmark shows what the player is doing, not only the saved setting.
 - The AirPlay icon is blue only while playing over AirPlay, not with headphones connected.
 - A reopened video could stay stuck in the corner of a blank page.
+- Opening a video no longer turns the screen black for a moment before the page slides up.
 
 ---
 
