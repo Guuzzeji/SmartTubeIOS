@@ -455,8 +455,10 @@ public final class PlaybackViewModel {
     public var currentVideoId: String? { currentVideo?.id }
 
     public func updateSettings(_ newSettings: AppSettings) {
+        // Only a real change: this runs for every setting, and a video whose audio-only
+        // stream failed must keep showing video.
+        if newSettings.audioOnlyMode != settings.audioOnlyMode { isAudioOnlyMode = newSettings.audioOnlyMode }
         settings = newSettings
-        isAudioOnlyMode = newSettings.audioOnlyMode
     }
 }
 
