@@ -20,8 +20,8 @@ final class PortraitLockDriver: XCTestCase {
 
         // Watch page: rotating the device rotates the interface.
         QA.launch(["--uitesting-deeplink-video=dQw4w9WgXcQ"])
-        let back = QA.element("player.backButton", in: app)
-        XCTAssertTrue(back.waitForExistence(timeout: 30), "player.backButton")
+        let title = QA.element("player.titleLabel", in: app)
+        XCTAssertTrue(title.waitForExistence(timeout: 30), "player.titleLabel")
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(waitRotated(app, landscape: true, timeout: 10), "watch page did not rotate")
         QA.shot("watch-landscape")

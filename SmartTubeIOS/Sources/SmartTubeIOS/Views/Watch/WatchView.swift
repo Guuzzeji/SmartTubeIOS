@@ -6,26 +6,54 @@ import SwiftUI
 // The watch page, presented in the full-screen player cover (PlayerStateStore
 // .watchPage + landscapePlayerCover). Portrait: the 16:9 PlayerView pinned at the top
 // and the video's info below it. Landscape (rotating, or the full screen button):
-// the same PlayerView instance fills the screen. Done or a swipe down on the player
-// minimizes to the tab bar accessory.
+// the same PlayerView instance fills the screen.
+//
+// There is no minimize button: pulling the player down shrinks it, under the finger, into
+// a floating player in a bottom corner (or the audio bar on the tab bar) while the page fades and
+// shows the app behind it. Opening it from the floating player plays that backwards.
 
 struct WatchView: View {
     let video: Video
 
     @Environment(PlayerStateStore.self) private var playerState
+    @Environment(SettingsStore.self) private var store
     @Environment(\.innerTubeAPI) private var api
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @AppStorage("miniPlayer.width") private var miniWidth = MiniPlayerLayout.defaultWidth
+    @AppStorage("miniPlayer.corner") private var miniCorner: MiniPlayerLayout.Corner = .bottomTrailing
+    /// 0: the full page. 1: the player sits exactly where the minimized one appears.
+    @State private var pull: CGFloat
+    @State private var isMinimizing = false
+    /// Where the user had put the floating player this page opened from. Dropped as soon as the
+    /// page is pulled: minimizing goes to the bottom corner.
+    @State private var opensFrom: CGPoint?
+    /// Read once in `init`, which the cover's presenter calls outside any SwiftUI update.
+    /// UIKit lays the page out to answer; asked from `body`, that is a dependency cycle, after
+    /// which SwiftUI stops updating the page. Only the portrait insets are used.
+    private let windowInsets = EdgeInsets.window
+
+    init(video: Video, startsMinimized: Bool = false, opensFrom: CGPoint? = nil) {
+        self.video = video
+        _pull = State(initialValue: startsMinimized ? 1 : 0)
+        _opensFrom = State(initialValue: opensFrom)
+    }
 
     var body: some View {
+        // The size class flips with the rotation; comparing geo.size lagged behind
+        // it and left the portrait status strip above the full screen player.
+        let isLandscape = verticalSizeClass == .compact
+        let pull = isLandscape ? 0 : self.pull
         // The whole page ignores the safe area and places things itself. Switching
         // ignoresSafeArea edges on rotation kept the portrait top inset in landscape,
         // which pushed the full screen player down 62pt.
         GeometryReader { geo in
-            // The size class flips with the rotation; comparing geo.size lagged behind
-            // it and left the portrait status strip above the full screen player.
-            let isLandscape = verticalSizeClass == .compact
             // The hosting controller can report a zero top inset; the window's is reliable.
-            let topInset = max(geo.safeAreaInsets.top, EdgeInsets.window.top)
+            let topInset = max(geo.safeAreaInsets.top, windowInsets.top)
+            let player = CGRect(x: 0, y: topInset, width: geo.size.width, height: geo.size.width * 9 / 16)
+            let corner = minimizedFrame(in: geo.size, topInset: topInset, bottomInset: windowInsets.bottom)
+            let target =
+                opensFrom.map { corner.offsetBy(dx: $0.x - corner.minX, dy: $0.y + topInset - corner.minY) } ?? corner
+            let scale = 1 + (target.width / player.width - 1) * pull
             // One VStack in both orientations keeps PlayerView's identity (and its
             // state, such as the full screen lock) across rotation.
             // Nothing is inserted or removed on rotation, only resized: a view removed
@@ -34,24 +62,173 @@ struct WatchView: View {
             VStack(spacing: 0) {
                 // Black status bar strip (white status text); the player starts below it.
                 Color.black.frame(height: isLandscape ? 0 : topInset)
+                    .opacity(1 - pull)
                 PlayerView(video: video, api: api)
-                    .frame(height: isLandscape ? geo.size.height : geo.size.width * 9 / 16)
+                    .frame(height: isLandscape ? geo.size.height : player.height)
+                    .clipShape(PulledCorners(pull: pull, radius: MiniPlayerLayout.cornerRadius / scale))
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .offset(x: (target.minX - player.minX) * pull, y: (target.minY - player.minY) * pull)
+                    // The audio bar has its own artwork; the player dissolves into it.
+                    .opacity(playerState.vm.isAudioOnlyMode ? min(1, (1 - pull) * 4) : 1)
+                    .gesture(
+                        PullDownGesture(
+                            isEnabled: !playerState.vm.isScrubbing && !isMinimizing,
+                            onChanged: { follow($0 / (corner.midY - player.midY)) },
+                            onEnded: { release(translation: $0, velocity: $1) })
+                    )
+                    .zIndex(1)
                 // Up next loads in place, so the page follows the view model, not the cover's video.
-                WatchInfoView(video: playerState.vm.playerInfo?.video ?? playerState.vm.currentVideo ?? video)
-                    .safeAreaPadding(.bottom, geo.safeAreaInsets.bottom)
-                    .frame(height: isLandscape ? 0 : nil)
-                    .opacity(isLandscape ? 0 : 1)
-                    .accessibilityHidden(isLandscape)
+                WatchInfoView(
+                    video: playerState.vm.playerInfo?.video ?? playerState.vm.currentVideo ?? video,
+                    onMinimize: minimize
+                )
+                .safeAreaPadding(.bottom, geo.safeAreaInsets.bottom)
+                .frame(height: isLandscape ? 0 : nil)
+                .opacity(isLandscape ? 0 : max(0, 1 - pull * 1.5))
+                .offset(y: pull * geo.size.height / 4)
+                .allowsHitTesting(pull == 0)
+                .accessibilityHidden(isLandscape)
             }
         }
         .ignoresSafeArea()
-        .background(Color(.systemBackground))
+        .background(Color(.systemBackground).opacity(1 - pull))
+        // The cover itself is clear, to show the app while pulling. This keeps the corners
+        // black while the window rotates.
+        .background(RestingBackdrop(pull: pull).fill(.black))
+        .onAppear {
+            playerState.didExpand()
+            withAnimation(AppMotion.settle) { self.pull = 0 }
+        }
+        // VoiceOver's two-finger scrub.
+        .accessibilityAction(.escape, minimize)
         // Visible on the portrait watch page; hidden in full screen.
         .statusBarHidden(verticalSizeClass == .compact)
         // As a container; without this the identifier replaces every child's
-        // (player.backButton, player.titleLabel, …).
+        // (player.titleLabel, …).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AccessibilityID.Watch.page)
+    }
+}
+
+// MARK: - Pulling the player down
+
+extension WatchView {
+    /// Where the minimized player will be, in this page's coordinates (the whole screen).
+    private func minimizedFrame(in screen: CGSize, topInset: CGFloat, bottomInset: CGFloat) -> CGRect {
+        if playerState.vm.isAudioOnlyMode {
+            // The artwork in the tab bar's accessory.
+            return CGRect(x: 33, y: screen.height - bottomInset - 97, width: 56, height: 32)
+        }
+        let safeArea = CGSize(width: screen.width, height: screen.height - topInset - bottomInset)
+        return MiniPlayerLayout.frame(corner: miniCorner, width: miniWidth, in: safeArea)
+            .offsetBy(dx: 0, dy: topInset)
+    }
+
+    private func follow(_ progress: CGFloat) {
+        // Full screen has nothing to shrink into; it only reacts to the release.
+        guard !OrientationManager.shared.isFullScreen else { return }
+        if playerState.vm.controlsVisible { playerState.vm.toggleControls() }
+        opensFrom = nil
+        // Lets the spring on release start at the finger's speed.
+        var transaction = Transaction()
+        transaction.tracksVelocity = true
+        withTransaction(transaction) { pull = min(max(progress, 0), 1) }
+    }
+
+    private func release(translation: CGFloat, velocity: CGFloat) {
+        if OrientationManager.shared.isFullScreen {
+            if translation > 50 { OrientationManager.shared.toggleFullScreen() }
+        } else if velocity > 900 || (pull > 0.35 && velocity > -300) {
+            minimize()
+        } else {
+            withAnimation(AppMotion.settle) { pull = 0 }
+        }
+    }
+
+    private func minimize() {
+        guard !isMinimizing else { return }
+        guard store.settings.miniPlayerEnabled else { return playerState.stop() }
+        isMinimizing = true
+        opensFrom = nil
+        withAnimation(AppMotion.settle, completionCriteria: .removed) {
+            pull = 1
+        } completion: {
+            playerState.minimize()
+        }
+    }
+}
+
+/// Rounds the player's corners as it shrinks. At rest it does not clip at all: the
+/// timeline's thumb hangs over the player's bottom edge.
+private struct PulledCorners: Shape {
+    var pull: CGFloat
+    var radius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(pull, radius) }
+        set { (pull, radius) = (newValue.first, newValue.second) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard pull > 0 else { return Path(rect.insetBy(dx: -100, dy: -100)) }
+        return Path(roundedRect: rect, cornerRadius: radius * min(pull * 4, 1), style: .continuous)
+    }
+}
+
+/// Covers more than the screen while the page is at rest, and nothing while it moves: faded
+/// instead, it would darken the app behind the page.
+private struct RestingBackdrop: Shape {
+    var pull: CGFloat
+
+    var animatableData: CGFloat {
+        get { pull }
+        set { pull = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        pull > 0.001 ? Path() : Path(rect.insetBy(dx: -1000, dy: -1000))
+    }
+}
+
+/// A downward pan. UIKit's recognizer, because it cancels the touch of a button or the
+/// player's own gestures once it begins, and reports movement in the window: the view it
+/// is on moves with the finger.
+private struct PullDownGesture: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let window = pan.view?.window
+        switch pan.state {
+        case .changed: onChanged(pan.translation(in: window).y)
+        case .ended: onEnded(pan.translation(in: window).y, pan.velocity(in: window).y)
+        case .cancelled, .failed: onEnded(0, 0)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isEnabled = true
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard isEnabled, let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view?.window)
+            return velocity.y > abs(velocity.x)
+        }
     }
 }
 
@@ -61,6 +238,7 @@ struct WatchView: View {
 /// action chips, chapters and comments cards (each opens a sheet) and Up next.
 private struct WatchInfoView: View {
     let video: Video
+    let onMinimize: () -> Void
 
     @Environment(PlayerStateStore.self) private var playerState
     @Environment(AuthService.self) private var auth
@@ -219,7 +397,7 @@ private struct WatchInfoView: View {
     /// Minimizes first so the tab's stack, not the cover, shows the channel.
     private func openChannel() {
         guard let channelId = video.channelId, !channelId.isEmpty else { return }
-        playerState.minimize()
+        onMinimize()
         NotificationCenter.default.post(
             name: .openChannel, object: nil,
             userInfo: ["channelId": channelId, "channelTitle": video.channelTitle])

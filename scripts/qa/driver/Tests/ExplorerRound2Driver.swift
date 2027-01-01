@@ -672,9 +672,7 @@ final class ExplorerRound2Driver: XCTestCase {
         QA.log("history item opens watch: \(QA.element("watch.page", in: app).waitForExistence(timeout: 10))")
         QA.shot("at3-history-watch")
         // minimize
-        let bk = QA.element("player.backButton", in: app)
-        if !bk.waitForExistence(timeout: 3) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
-        if bk.waitForExistence(timeout: 5) { bk.tap() }
+        QA.minimize(app)
         QA.shot("at4-minimized")
         back(app)
         // Channels
@@ -698,9 +696,7 @@ final class ExplorerRound2Driver: XCTestCase {
 
     func settle(_ t: TimeInterval = 1.5) { let e = XCTestExpectation(); _ = XCTWaiter().wait(for: [e], timeout: t) }
     func minimize(_ app: XCUIApplication) {
-        let bk = QA.element("player.backButton", in: app)
-        if !bk.waitForExistence(timeout: 2) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap() }
-        if bk.waitForExistence(timeout: 5) { bk.tap() }
+        QA.minimize(app)
     }
     func testStress() {
         let app = QA.launch(["--uitesting-tab=featured"])

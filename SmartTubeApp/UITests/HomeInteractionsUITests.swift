@@ -40,16 +40,9 @@ final class HomeInteractionsUITests: XCTestCase {
             if okButton.exists { okButton.tap() } else { alert.buttons.firstMatch.tap() }
         }
         // Dismiss player if open.
-        let backButton = app.buttons["player.backButton"].firstMatch
-        if backButton.waitForExistence(timeout: 2) {
-            backButton.tap()
-            _ = app.buttons["Home"].waitForExistence(timeout: 3)
-        }
+        UITestHelpers.minimizePlayer(in: app)
         // Dismiss mini-player if present.
-        let closeButton = app.buttons["miniPlayer.closeButton"].firstMatch
-        if closeButton.waitForExistence(timeout: 2) {
-            closeButton.tap()
-        }
+        UITestHelpers.closeMiniPlayer(in: app)
         // Navigate to Home tab to dismiss any active keyboard (left by search tests)
         // and ensure the home feed is visible before WatchLater tests need it.
         UITestHelpers.tapTab(named: "Home", in: app)

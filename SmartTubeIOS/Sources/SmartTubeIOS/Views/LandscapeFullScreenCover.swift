@@ -208,6 +208,9 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                         return
                     }
 
+                    let watchPage = self.capturedDismissStore as? PlayerStateStore
+                    // Grows out of the mini player by itself.
+                    let animated = !(watchPage?.isExpanding ?? false)
                     let hc = LandscapeAwareHostingController(rootView: contentBuilder(currentItem))
                     // Over, not replacing: .fullScreen detaches the tab shell from the
                     // window while the cover is up, and SwiftUI updates made in that state
@@ -217,7 +220,7 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                     hc.modalPresentationCapturesStatusBarAppearance = true
                     // Avoid a white flash during the presentation animation, before
                     // the hosted SwiftUI content's own black background renders.
-                    hc.view.backgroundColor = .black
+                    hc.view.backgroundColor = animated ? .black : .clear
                     hc.onDismiss = { [weak self] in
                         landscapeLog.notice("[LandscapePresenter] onDismiss — clearing binding and hosted VC")
                         // Invalidate all Tasks queued before this dismiss fires.
@@ -245,7 +248,10 @@ private struct LandscapePresenter<Item: Identifiable & Hashable>: UIViewControll
                     }
                     landscapeLog.notice(
                         "[LandscapePresenter] presenting LandscapeAwareHostingController from \(type(of: top))")
-                    top.present(hc, animated: true) { [weak self] in
+                    top.present(hc, animated: animated) { [weak self, weak hc] in
+                        // The watch page draws its own background and fades it while it is
+                        // pulled down, to show the app behind it.
+                        if watchPage != nil { hc?.view.backgroundColor = .clear }
                         self?.isTransitioning = false
                     }
                 }

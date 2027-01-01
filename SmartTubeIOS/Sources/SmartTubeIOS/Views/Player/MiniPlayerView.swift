@@ -6,144 +6,98 @@ import UIKit
 // MARK: - MiniPlayerView
 
 /// Floating in-app player shown while the AVPlayer video is minimized: the live video
-/// (the shared PersistentPlayerHostView) in a 16:9 window above the tabs. Drag it to
-/// any corner, fling it off the side to close, pinch to resize, tap to reopen the
-/// watch page, which has the controls. Size and corner persist per device.
+/// (the shared PersistentPlayerHostView) in a 16:9 window above the tabs. It follows the
+/// finger and stays where it is dropped; drag it off the screen or throw it at the side
+/// to close, pinch to resize, tap to reopen the watch page, which has the controls. Size
+/// and side persist per device.
 ///
-/// Always in the tab shell's overlay; the window itself comes and goes with
-/// `presentation`, so its transition can start from the watch page's player rect.
+/// It appears in place, in a bottom corner: the watch page has already shrunk into this
+/// frame (WatchView).
 struct MiniPlayerView: View {
-    enum Corner: String { case topLeading, topTrailing, bottomLeading, bottomTrailing }
-
     @Environment(PlayerStateStore.self) private var playerState
-    @AppStorage("miniPlayer.width") private var width: Double = 220
-    @AppStorage("miniPlayer.corner") private var corner: Corner = .bottomTrailing
-    @GestureState(resetTransaction: Transaction(animation: AppMotion.snap)) private var drag: CGSize = .zero
+    @AppStorage("miniPlayer.width") private var width = MiniPlayerLayout.defaultWidth
+    /// The side it was last left on, where the next one appears.
+    @AppStorage("miniPlayer.corner") private var corner: MiniPlayerLayout.Corner = .bottomTrailing
+    @State private var dragStart: CGPoint?
+    @State private var isClosing = false
+    /// Resets when the system cancels the drag too, unlike `onEnded`.
+    @GestureState private var isDragging = false
     @GestureState private var pinch: CGFloat = 1
-    /// Animated off a side edge on a fling; the window is removed once it is gone.
-    @State private var exitOffset: CGSize = .zero
-
-    private static let widthRange: ClosedRange<Double> = 160...340
-    private static let margin: CGFloat = 12
-    /// Keeps the window above the floating tab bar.
-    private static let tabBarClearance: CGFloat = 72
-    /// A release within this distance of the touch-down is a tap (UIKit's default slop).
-    private static let tapSlop: CGFloat = 10
 
     var body: some View {
         GeometryReader { geo in
-            let isMini = playerState.isVideoFloating
-            let w = min(max(width * pinch, Self.widthRange.lowerBound), Self.widthRange.upperBound)
-            let size = CGSize(width: w, height: w * 9 / 16)
-            let center = center(of: corner, size: size, in: geo.size)
-            if isMini {
-                window(size: size)
-                    .position(center)
-                    .offset(drag)
-                    .offset(exitOffset)
-                    .onAppear { exitOffset = .zero }
-                    .gesture(dragGesture(size: size, container: geo.size))
+            if playerState.isVideoFloating {
+                let frame = frame(in: geo.size)
+                MiniPlayerWindow()
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+                    .gesture(dragGesture(in: geo))
                     .simultaneousGesture(pinchGesture)
-                    // In: shrink from the watch page's player into the corner. Out: fade
-                    // (the video is already in the cover on expand, so only the shadow
-                    // fades), sliding off the side after a fling.
-                    .transition(
-                        .asymmetric(
-                            insertion: .modifier(
-                                active: Morph(
-                                    scale: geo.size.width / size.width,
-                                    offset: CGSize(
-                                        width: geo.size.width / 2 - center.x,
-                                        height: geo.safeAreaInsets.top + geo.size.width * 9 / 32 - center.y)),
-                                identity: Morph(scale: 1, offset: .zero)),
-                            removal: .opacity))
-            }
-        }
-        .animation(AppMotion.snap, value: playerState.isVideoFloating)
-    }
-
-    /// Scales about the window's own center, then moves it; the insertion's active
-    /// state is the player rect at the top of the watch page.
-    private struct Morph: ViewModifier {
-        var scale: CGFloat
-        var offset: CGSize
-
-        func body(content: Content) -> some View {
-            content.scaleEffect(scale).offset(offset)
-        }
-    }
-
-    // MARK: - Window
-
-    private func window(size: CGSize) -> some View {
-        let vm = playerState.vm
-        return MiniPlayerLayerView(hostView: playerState.playerHostView)
-            .overlay(alignment: .bottom) {
-                if vm.duration > 0 {
-                    GeometryReader { bar in
-                        Color.red.frame(width: bar.size.width * min(vm.currentTime / vm.duration, 1))
+                    .onAppear {
+                        dragStart = nil
+                        isClosing = false
                     }
-                    .frame(height: 2)
-                }
+                    .onChange(of: isDragging) { _, dragging in
+                        guard !dragging else { return }
+                        dragStart = nil
+                        if !isClosing { keepOnScreen(in: geo.size) }
+                    }
+                    .onChange(of: width) { keepOnScreen(in: geo.size) }
+                    // Out: stays until the watch page has taken the video over.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
-            .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(playerState.playingVideo?.title ?? "Mini player")
-            .accessibilityHint("Opens the video")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { playerState.expand() }
-            .accessibilityAction(named: "Close") { playerState.stop() }
-            .accessibilityIdentifier("miniPlayer.bar")
+        }
+        .animation(AppMotion.standard, value: playerState.isVideoFloating)
     }
 
-    // MARK: - Placement
+    private func frame(in container: CGSize) -> CGRect {
+        let range = MiniPlayerLayout.widthRange
+        var frame = MiniPlayerLayout.frame(
+            corner: corner, width: min(max(width * pinch, range.lowerBound), range.upperBound), in: container)
+        if let origin = playerState.miniPlayerOrigin { frame.origin = origin }
+        return frame
+    }
 
-    private func center(of corner: Corner, size: CGSize, in container: CGSize) -> CGPoint {
-        let leading = corner == .topLeading || corner == .bottomLeading
-        let top = corner == .topLeading || corner == .topTrailing
-        return CGPoint(
-            x: leading ? Self.margin + size.width / 2 : container.width - Self.margin - size.width / 2,
-            y: top ? Self.margin + size.height / 2 : container.height - Self.tabBarClearance - size.height / 2)
+    /// After a cancelled drag or a pinch. Does nothing when the window already fits.
+    private func keepOnScreen(in container: CGSize) {
+        guard playerState.isVideoFloating, playerState.miniPlayerOrigin != nil else { return }
+        let origin = MiniPlayerLayout.resting(frame(in: container), in: container)
+        guard origin != playerState.miniPlayerOrigin else { return }
+        withAnimation(AppMotion.settle) { playerState.miniPlayerOrigin = origin }
     }
 
     /// Tap-to-expand lives in here, not in onTapGesture: the window follows the
     /// finger, so a SwiftUI tap also fired at the end of every drag and reopened the
-    /// watch page instead of leaving the window in its new corner.
-    private func dragGesture(size: CGSize, container: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .updating($drag) { value, state, _ in state = value.translation }
+    /// watch page instead of leaving the window where it was dropped.
+    private func dragGesture(in geo: GeometryProxy) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isDragging) { _, state, _ in state = true }
+            .onChanged { value in
+                let start = dragStart ?? frame(in: geo.size).origin
+                dragStart = start
+                let origin = CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height)
+                withAnimation(AppMotion.follow) { playerState.miniPlayerOrigin = origin }
+            }
             .onEnded { value in
-                if hypot(value.translation.width, value.translation.height) < Self.tapSlop {
+                let frame = frame(in: geo.size)
+                switch MiniPlayerLayout.release(
+                    at: frame, translation: value.translation, velocity: value.velocity, in: geo.size,
+                    bottomInset: geo.safeAreaInsets.bottom)
+                {
+                case .tap:
                     playerState.expand()
-                    return
-                }
-                let start = center(of: corner, size: size, in: container)
-                let end = CGPoint(
-                    x: start.x + value.predictedEndTranslation.width,
-                    y: start.y + value.predictedEndTranslation.height)
-                // Flung or dragged half-way past a side edge: slide off and close, like
-                // the YouTube app. The drag offset springs back at the same time, so the
-                // exit starts from the release point.
-                if end.x < 0 || end.x > container.width {
-                    let edge = end.x < 0 ? -container.width : container.width
-                    withAnimation(AppMotion.snap) {
-                        exitOffset = CGSize(
-                            width: value.translation.width + edge, height: value.translation.height)
+                case .place(let origin):
+                    withAnimation(AppMotion.settle) { playerState.miniPlayerOrigin = origin }
+                    // After the origin: until it is set, the corner decides where the window is.
+                    corner = origin.x + frame.width / 2 < geo.size.width / 2 ? .bottomLeading : .bottomTrailing
+                case .close(let way):
+                    isClosing = true
+                    withAnimation(AppMotion.settle) {
+                        playerState.miniPlayerOrigin = CGPoint(
+                            x: frame.minX + way.dx * geo.size.width, y: frame.minY + way.dy * geo.size.width)
                     } completion: {
                         playerState.stop()
                     }
-                    return
-                }
-                let left = end.x < container.width / 2
-                let upper = end.y < container.height / 2
-                withAnimation(AppMotion.snap) {
-                    corner =
-                        upper
-                        ? (left ? .topLeading : .topTrailing)
-                        : (left ? .bottomLeading : .bottomTrailing)
                 }
             }
     }
@@ -152,9 +106,51 @@ struct MiniPlayerView: View {
         MagnifyGesture()
             .updating($pinch) { value, state, _ in state = value.magnification }
             .onEnded { value in
-                width = min(
-                    max(width * value.magnification, Self.widthRange.lowerBound), Self.widthRange.upperBound)
+                let range = MiniPlayerLayout.widthRange
+                width = min(max(width * value.magnification, range.lowerBound), range.upperBound)
             }
+    }
+}
+
+// MARK: - MiniPlayerWindow
+
+/// The window's content. Its own view, so a playback tick redraws only the progress line
+/// and not the window being dragged.
+private struct MiniPlayerWindow: View {
+    @Environment(PlayerStateStore.self) private var playerState
+    /// The shadow and the progress line fade in: the watch page's player has neither.
+    @State private var isSettled = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MiniPlayerLayout.cornerRadius, style: .continuous)
+        MiniPlayerLayerView(hostView: playerState.playerHostView)
+            .overlay(alignment: .bottom) {
+                MiniPlayerProgressLine(vm: playerState.vm).opacity(isSettled ? 1 : 0)
+            }
+            .clipShape(shape)
+            .shadow(color: .black.opacity(isSettled ? 0.3 : 0), radius: 16, y: 6)
+            .contentShape(shape)
+            .onAppear { withAnimation(AppMotion.standard) { isSettled = true } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(playerState.playingVideo?.title ?? "Mini player")
+            .accessibilityHint("Opens the video")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { playerState.expand() }
+            .accessibilityAction(named: "Close") { playerState.stop() }
+            .accessibilityIdentifier("miniPlayer.bar")
+    }
+}
+
+private struct MiniPlayerProgressLine: View {
+    let vm: PlaybackViewModel
+
+    var body: some View {
+        if vm.duration > 0 {
+            GeometryReader { bar in
+                Color.red.frame(width: bar.size.width * min(vm.currentTime / vm.duration, 1))
+            }
+            .frame(height: 2)
+        }
     }
 }
 
@@ -171,7 +167,8 @@ private struct MiniPlayerLayerView: UIViewRepresentable {
         // Clear: the cover takes the host view a frame before SwiftUI removes this
         // window on expand, and a black container showed as a flash in the corner.
         container.backgroundColor = .clear
-        hostView.videoGravity = .resizeAspectFill
+        // As on the watch page, so the picture does not jump when the window takes over.
+        hostView.videoGravity = .resizeAspect
         hostView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(hostView)
         NSLayoutConstraint.activate([

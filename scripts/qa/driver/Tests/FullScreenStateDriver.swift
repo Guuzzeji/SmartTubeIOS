@@ -1,6 +1,6 @@
 import XCTest
 
-/// Full screen state: the button, the minimize controls, the swipe down and the options menu.
+/// Full screen state: the button, the swipe down and the options menu.
 final class FullScreenStateDriver: XCTestCase {
     override func setUp() { continueAfterFailure = true }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
@@ -28,7 +28,6 @@ final class FullScreenStateDriver: XCTestCase {
         showControls(app)
         let label = QA.element("player.landscapeLockButton", in: app).label
         XCTAssertEqual(label, fullScreen ? "Exit full screen" : "Full screen", step)
-        XCTAssertEqual(QA.element("player.backButton", in: app).exists, !fullScreen, "\(step): minimize")
         QA.log("\(step): window=\(window.frame.size) button=\(label)")
     }
 

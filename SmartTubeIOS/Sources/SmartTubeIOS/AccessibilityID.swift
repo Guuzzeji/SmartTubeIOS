@@ -86,7 +86,6 @@ enum AccessibilityID {
     }
 
     enum Player {
-        static let backButton = "player.backButton"
         static let captionsMenu = "player.captionsMenu"
         static let liveButton = "player.liveButton"
         static let likeRow = "player.moreMenu.likeRow"
@@ -97,10 +96,6 @@ enum AccessibilityID {
         static let ipBlockBanner = "player.ipBlockBanner"
         static let retryButton = "player.retryButton"
         static let toast = "player.toast"
-    }
-
-    enum TOSPlayer {
-        static let backButton = "tosPlayer.backButton"
     }
 
     enum Settings {

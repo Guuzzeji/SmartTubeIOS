@@ -450,16 +450,14 @@ final class TOSPlayerIOSUITests: XCTestCase {
         }
         print("[TOS-iOS] ✓ player ready, minimizing to mini-player")
 
-        // ── 2. Tap back → mini-player ────────────────────────────────────────
-        let backButton = app.buttons["tosPlayer.backButton"]
-        XCTAssertTrue(backButton.waitForExistence(timeout: 5), "tosPlayer.backButton not found")
-        backButton.tap()
+        // ── 2. Swipe down → mini-player ──────────────────────────────────────
+        UITestHelpers.minimizePlayer(in: app)
 
         let miniBar = app.descendants(matching: .any)
             .matching(identifier: "tosPlayer.miniPlayerBar").firstMatch
         XCTAssertTrue(
             miniBar.waitForExistence(timeout: 5),
-            "tosPlayer.miniPlayerBar did not appear after back-button tap"
+            "tosPlayer.miniPlayerBar did not appear after the swipe down"
         )
         print("[TOS-iOS] ✓ mini-player bar appeared")
 
@@ -548,14 +546,14 @@ final class TOSPlayerIOSUITests: XCTestCase {
     /// any pause/resume recovery. Taps near opposite edges cover the whole surface.
     func testTOSPlayerTapToShowControlsDoesNotStopPlaybackDiagnostic() throws {
         launchApp(extraArguments: ["--uitesting-deeplink-video=dQw4w9WgXcQ"])
-        let backButton = app.buttons["tosPlayer.backButton"]
-        XCTAssertTrue(backButton.waitForExistence(timeout: 30))
+        let speedButton = app.buttons["tosPlayer.speedButton"]
+        XCTAssertTrue(speedButton.waitForExistence(timeout: 30))
         let stateLabel = app.staticTexts["tosPlayer.stateLabel"]
         let playing = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label == 'playing'"), object: stateLabel)
         XCTAssertEqual(XCTWaiter().wait(for: [playing], timeout: 30), .completed)
         let initiallyHidden = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == false"), object: backButton)
+            predicate: NSPredicate(format: "hittable == false"), object: speedButton)
         XCTAssertEqual(XCTWaiter().wait(for: [initiallyHidden], timeout: 10), .completed)
 
         let spuriousPause = XCTDarwinNotificationExpectation(
@@ -563,11 +561,11 @@ final class TOSPlayerIOSUITests: XCTestCase {
         spuriousPause.isInverted = true
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4)).tap()
         let revealed = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"), object: backButton)
+            predicate: NSPredicate(format: "hittable == true"), object: speedButton)
         XCTAssertEqual(XCTWaiter().wait(for: [revealed], timeout: 3), .completed)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)).tap()
         let dismissed = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == false"), object: backButton)
+            predicate: NSPredicate(format: "hittable == false"), object: speedButton)
         XCTAssertEqual(XCTWaiter().wait(for: [dismissed], timeout: 2), .completed)
         XCTAssertEqual(
             XCTWaiter().wait(for: [spuriousPause], timeout: 2), .completed,

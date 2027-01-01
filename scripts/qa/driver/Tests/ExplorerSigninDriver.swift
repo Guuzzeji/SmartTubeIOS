@@ -273,11 +273,7 @@ final class ExplorerSigninDriver: XCTestCase {
     /// Minimises the watch page.
     func testWatchClose() {
         let app = QA.attach()
-        let back = QA.element("player.backButton", in: app)
-        if !back.waitForExistence(timeout: 3) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-        }
-        if back.waitForExistence(timeout: 5) { back.tap() }
+        QA.minimize(app)
         _ = QA.element("miniPlayer.bar", in: app).waitForExistence(timeout: 5)
         QA.shot("55-watch-closed")
     }
