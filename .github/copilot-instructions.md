@@ -1,1 +1,1 @@
-Read AGENTS.md. Copilot-specific: none.
+Read CLAUDE.md.

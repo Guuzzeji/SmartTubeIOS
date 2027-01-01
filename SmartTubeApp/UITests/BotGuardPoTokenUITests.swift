@@ -18,7 +18,7 @@ import XCTest
 //   → The YouTube player in WKWebView made its /player call without including
 //     serviceIntegrityDimensions.poToken. The web player only triggers BotGuard
 //     when the server includes a challenge in the page — not every session.
-//     See docs/BotGuard.md §4 Option A/B for next steps.
+//     See docs/research/playing-methods.md, "Limits set by YouTube".
 //
 // ─── BAD: new regression introduced by Option B changes ─────────────────────────
 //   ✗ "[webView/HLS] failed to fetch master manifest" with HTTP 404 or 400
