@@ -61,6 +61,11 @@ public final class PlayerStateStore {
 
     public private(set) var presentation: Presentation = .hidden
 
+    /// Minimized with a picture: the window that floats over the app.
+    var isVideoFloating: Bool { presentation == .miniPlayer && !vm.isAudioOnlyMode }
+    /// Minimized without one: the bar on the tab bar.
+    var isAudioDocked: Bool { presentation == .miniPlayer && vm.isAudioOnlyMode }
+
     /// The video that is currently loaded or playing. Non-nil when presentation != .hidden.
     private(set) var currentVideo: Video? = nil
 
@@ -118,12 +123,20 @@ public final class PlayerStateStore {
     private var pipDelegate: PiPDelegate?
     public private(set) var isPiPActive = false
 
+    /// Audio only has no picture to show: leaving the app just keeps the sound playing.
+    var allowsPiP: Bool { !vm.isAudioOnlyMode }
+
+    /// Applies `allowsPiP`. Call when it changes.
+    func updatePiP() {
+        pipController?.canStartPictureInPictureAutomaticallyFromInline = allowsPiP
+        if !allowsPiP, isPiPActive { pipController?.stopPictureInPicture() }
+    }
+
     /// Creates the PiP controller once the player has a playing item (it stays inert
     /// if created before). Idempotent.
     func setUpPiPIfNeeded() {
         guard pipController == nil else { return }
         let pip = AVPictureInPictureController(playerLayer: playerHostView.playerLayer)
-        pip?.canStartPictureInPictureAutomaticallyFromInline = true
         let delegate = PiPDelegate(
             onActiveChange: { [weak self] active in self?.isPiPActive = active },
             onDidStart: { [weak self] in self?.vm.updateNowPlayingInfo() }
@@ -131,6 +144,7 @@ public final class PlayerStateStore {
         pip?.delegate = delegate
         pipDelegate = delegate
         pipController = pip
+        updatePiP()
     }
 
     // MARK: - Init

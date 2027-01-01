@@ -32,7 +32,7 @@ struct MiniPlayerView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let isMini = playerState.presentation == .miniPlayer
+            let isMini = playerState.isVideoFloating
             let w = min(max(width * pinch, Self.widthRange.lowerBound), Self.widthRange.upperBound)
             let size = CGSize(width: w, height: w * 9 / 16)
             let center = center(of: corner, size: size, in: geo.size)
@@ -59,7 +59,7 @@ struct MiniPlayerView: View {
                             removal: .opacity))
             }
         }
-        .animation(AppMotion.snap, value: playerState.presentation == .miniPlayer)
+        .animation(AppMotion.snap, value: playerState.isVideoFloating)
     }
 
     /// Scales about the window's own center, then moves it; the insertion's active

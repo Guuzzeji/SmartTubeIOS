@@ -7,7 +7,7 @@ Cross-cutting facts for the tester:
 - The `TabView` is mirrored right-to-left so the minimized tab bar sits bottom-right. Tabs are declared in reverse, so they read left to right as Featured, Popular, Subscriptions, Account, Search (`RootView.swift:98-102`).
 - The tab bar minimizes on scroll down (`.tabBarMinimizeBehavior(.onScrollDown)`).
 - There are two player pipelines, and only one is active at a time (`PlayerRouter.swift:26-50`).
-  - **AVPlayer** is the default. `WatchView` is presented full screen, and `MiniPlayerView` floats over the app when minimized.
+  - **AVPlayer** is the default. `WatchView` is presented full screen. Minimized, a video floats over the app (`MiniPlayerView`); audio only docks to the tab-bar bottom accessory (`AudioMiniPlayerView`).
   - **TOS** is a WKWebView embed. It is used only when AVPlayer exhausts its streams for a video (`fallbackVideoId`). Its mini bar lives in the tab-bar bottom accessory.
 - `PlayerStateStore.presentation` is `.hidden`, `.miniPlayer` or `.fullScreen` (`PlayerStateStore.swift:55`).
 - Toasts auto-dismiss after 2 s (`Views/Common/ToastModifier.swift`).
@@ -285,7 +285,7 @@ Also used in WatchView. ID is `channel.followButton`, and on the Watch page it i
 | Save chip | `watch.playlistButton` | Opens PlaylistPickerSheet. | Yes |
 | Captions menu (only when captions are available) | `player.captionsMenu` | Off plus each track. Auto-generated tracks are marked "(auto)". | No |
 | Speed and quality menu | `player.moreButton` (literal), label "Speed and quality" | PlaybackOptionsMenuContent (see below). A tap also prefetches the quality tracks. | No |
-| Picture in Picture chip (only if `pipEnabled` and a controller exists) | `player.pipButton` (literal), label "Picture in Picture" | Starts or stops PiP. | No |
+| Picture in Picture chip (only if `pipEnabled`, a controller exists and audio only is off) | `player.pipButton` (literal), label "Picture in Picture" | Starts or stops PiP. | No |
 | "Up next" header | `watch.upNext` | Heading. | No |
 | Autoplay toggle | `watch.autoplayToggle` | Bound to `settings.autoplayEnabled`, the same setting as Settings > "Autoplay next video". | No |
 | Up next rows | `video.card.<id>` | `vm.load(video:)`, so the same player instance switches video in place. The first row is highlighted when the video has ended. Skeleton cards with label "Loading" while related videos load. | No |
@@ -392,10 +392,10 @@ There is no brightness or volume drag on the AVPlayer path. Those exist only on 
   - Text is "Up next in N", or "Waiting while you read" when `isAutoplayHeld`. It shows the next title unless shuffle or the queue is active.
   - Buttons: "Cancel" (`cancelAutoplayCountdown`) and "Play next video now" (`playNextNow`, with a progress ring).
   - It runs for `autoplayDelay` seconds. The setting "Don't wait" makes it start immediately.
-- **PiP**: set up when `pipEnabled` and the platform supports it, or `--uitesting-enable-pip` is passed. Starts from the Watch chip. It is handled automatically on backgrounding. Background audio follows `backgroundPlaybackEnabled`.
+- **PiP**: set up when `pipEnabled` and the platform supports it, or `--uitesting-enable-pip` is passed. Starts from the Watch chip. It is handled automatically on backgrounding. Audio only never uses PiP: leaving the app just keeps the sound playing. Background audio follows `backgroundPlaybackEnabled`.
 
 ## Mini player (AVPlayer)
-- File: `Views/Player/MiniPlayerView.swift:15`. It is overlaid on `MainTabView` (`RootView.swift:103`) and only visible while `presentation == .miniPlayer`.
+- File: `Views/Player/MiniPlayerView.swift:15`. It is overlaid on `MainTabView` (`RootView.swift:103`) and only visible while `PlayerStateStore.isVideoFloating` (minimized and not audio only).
 - Reached: the player's back button (Done), swipe down on the player, dismissing the cover, or opening a channel from the Watch page.
 - Window: draggable and pinch-resizable, width 160-340 (default 220), 16:9, with a thin red progress bar. State persists in `@AppStorage("miniPlayer.width")` and `("miniPlayer.corner")`.
 - ID `miniPlayer.bar` (literal). VoiceOver label is the video title, hint "Opens the video".
@@ -409,6 +409,16 @@ There is no brightness or volume drag on the AVPlayer path. Those exist only on 
 | VoiceOver "Close" action | none | `stop()`. | No |
 
 There is no on-screen close or play button on the AVPlayer mini player. Playback continues while it is minimized, and the foreground and background scene hooks keep it correct (`AppEntry.swift:158-165`).
+
+## Audio-only mini player (tab-bar bottom accessory)
+- File: `Views/Player/MiniPlayerBar.swift`. Shown by `MiniPlayerAccessory` while `PlayerStateStore.isAudioDocked` (minimized and audio only). The TOS mini player uses the same bar.
+- Bar ID `audioPlayer.miniPlayerBar`. Artwork, title and channel; while the tab bar is minimized only the title and Play / Pause fit.
+
+| Control | AccessibilityID | Expected behaviour | Signed-in only? |
+|---|---|---|---|
+| Artwork and title button | `audioPlayer.miniPlayer.expandButton` | `playerState.expand()`. | No |
+| Play / Pause | `audioPlayer.miniPlayer.playPauseButton` | Pauses or resumes. | No |
+| Close (xmark) | `audioPlayer.miniPlayer.closeButton` | `playerState.stop()`. | No |
 
 ## TOS mini player (tab-bar bottom accessory)
 - File: `Views/Player/TOSMiniPlayerView.swift:11`. It is shown by `MiniPlayerAccessory` (`RootView.swift:182`) only while `tosState.presentation == .miniPlayer`.
