@@ -5,7 +5,7 @@ import WebKit
 // MARK: - TOSMiniPlayerView
 //
 // Bottom-accessory content while the TOS player is minimized
-// (TOSPlayerStateStore.presentation == .miniPlayer). Same layout as MiniPlayerView.
+// (TOSPlayerStateStore.presentation == .miniPlayer). Same bar as audio-only playback (MiniPlayerBar).
 // The live thumbnail keeps the WKWebView attached to the window so playback continues.
 
 struct TOSMiniPlayerView: View {
@@ -16,56 +16,21 @@ struct TOSMiniPlayerView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button {
-                tosState.expand()
-            } label: {
-                HStack(spacing: 12) {
-                    Group {
-                        if let webView = tosState.vm?.webView {
-                            TOSMiniPlayerLayerView(webView: webView)
-                        } else {
-                            ThumbnailFillView(primaryURL: tosState.currentVideo?.thumbnailURL)
-                        }
-                    }
-                    .frame(width: 56, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .accessibilityHidden(true)
-
-                    Text(tosState.currentVideo?.title ?? "")
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        MiniPlayerBar(
+            id: "tosPlayer",
+            title: tosState.currentVideo?.title ?? "",
+            isPlaying: isPlaying,
+            onExpand: { tosState.expand() },
+            onPlayPause: { if isPlaying { tosState.vm?.pause() } else { tosState.vm?.play() } },
+            onClose: { tosState.stop() },
+            artwork: {
+                if let webView = tosState.vm?.webView {
+                    TOSMiniPlayerLayerView(webView: webView)
+                } else {
+                    ThumbnailFillView(primaryURL: tosState.currentVideo?.thumbnailURL)
                 }
-                .contentShape(Rectangle())
             }
-            .accessibilityIdentifier("tosPlayer.miniPlayer.expandButton")
-
-            Button {
-                if isPlaying { tosState.vm?.pause() } else { tosState.vm?.play() }
-            } label: {
-                Image(systemName: isPlaying ? AppSymbol.pause : AppSymbol.play)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
-            .accessibilityIdentifier("tosPlayer.miniPlayer.playPauseButton")
-
-            Button {
-                tosState.stop()
-            } label: {
-                Image(systemName: AppSymbol.xmark)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Close")
-            .accessibilityIdentifier("tosPlayer.miniPlayer.closeButton")
-        }
-        .buttonStyle(.plain)
-        .font(.body.weight(.medium))
-        .padding(.leading, 12)
-        .padding(.trailing, 4)
-        // Keeps each child button individually discoverable by XCUITest.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("tosPlayer.miniPlayerBar")
+        )
     }
 }
 

@@ -7,7 +7,7 @@ Cross-cutting facts for the tester:
 - The `TabView` is mirrored right-to-left so the minimized tab bar sits bottom-right. Tabs are declared in reverse, so they read left to right as Featured, Popular, Subscriptions, Account, Search (`RootView.swift:98-102`).
 - The tab bar minimizes on scroll down (`.tabBarMinimizeBehavior(.onScrollDown)`).
 - There are two player pipelines, and only one is active at a time (`PlayerRouter.swift:26-50`).
-  - **AVPlayer** is the default. `WatchView` is presented full screen, and `MiniPlayerView` floats over the app when minimized.
+  - **AVPlayer** is the default. `WatchView` is presented full screen. Minimized, a video floats over the app (`MiniPlayerView`); audio only docks to the tab-bar bottom accessory (`AudioMiniPlayerView`).
   - **TOS** is a WKWebView embed. It is used only when AVPlayer exhausts its streams for a video (`fallbackVideoId`). Its mini bar lives in the tab-bar bottom accessory.
 - `PlayerStateStore.presentation` is `.hidden`, `.miniPlayer` or `.fullScreen` (`PlayerStateStore.swift:55`).
 - Toasts auto-dismiss after 2 s (`Views/Common/ToastModifier.swift`).
@@ -285,7 +285,7 @@ Also used in WatchView. ID is `channel.followButton`, and on the Watch page it i
 | Save chip | `watch.playlistButton` | Opens PlaylistPickerSheet. | Yes |
 | Captions menu (only when captions are available) | `player.captionsMenu` | Off plus each track. Auto-generated tracks are marked "(auto)". | No |
 | Speed and quality menu | `player.moreButton` (literal), label "Speed and quality" | PlaybackOptionsMenuContent (see below). A tap also prefetches the quality tracks. | No |
-| Picture in Picture chip (only if `pipEnabled` and a controller exists) | `player.pipButton` (literal), label "Picture in Picture" | Starts or stops PiP. | No |
+| Picture in Picture chip (only if `pipEnabled`, a controller exists and audio only is off) | `player.pipButton` (literal), label "Picture in Picture" | Starts or stops PiP. | No |
 | "Up next" header | `watch.upNext` | Heading. | No |
 | Autoplay toggle | `watch.autoplayToggle` | Bound to `settings.autoplayEnabled`, the same setting as Settings > "Autoplay next video". | No |
 | Up next rows | `video.card.<id>` | `vm.load(video:)`, so the same player instance switches video in place. The first row is highlighted when the video has ended. Skeleton cards with label "Loading" while related videos load. | No |
@@ -335,7 +335,7 @@ Signed-in vs signed-out on this page:
   11. caption cues,
   12. end cards,
   13. autoplay countdown.
-- Toasts (scale/seek, `vm.toastMessage`) show for 2 s.
+- Toasts (seek, `vm.toastMessage`) show for 2 s.
 
 ### Gestures (`PlayerSwipeGestureOverlay`, active only while `!isScrubbing && !controlsVisible`)
 
@@ -344,7 +344,7 @@ Signed-in vs signed-out on this page:
 | Single tap | Toggles controls. Suppressed while end cards are visible. |
 | Double tap, left third | Seek back `seekBackSeconds`. Toast "← Ns". |
 | Double tap, right third | Seek forward `seekForwardSeconds`. Toast "Ns →". |
-| Double tap, middle third | Toggle Fit / Fill. Toast "Fit" / "Fill". |
+| Double tap, middle third | Nothing. Fit / Fill is "Fill screen" in the full screen More menu. |
 | Horizontal swipe left (>40pt) | `playNext` with a slide transition. It snaps back if there is no next video. |
 | Horizontal swipe right | `playPrevious`, with the same behaviour. |
 | Swipe down (>40pt and vertical-dominant) | Full screen: leaves full screen. Watch page: minimize, or stop when `miniPlayerEnabled` is false. |
@@ -354,7 +354,7 @@ Signed-in vs signed-out on this page:
 There is no brightness or volume drag on the AVPlayer path. Those exist only on the TOS player.
 
 ### Controls overlay (`PlayerControlsOverlay`, `:15`)
-- A tap on the scrim toggles the controls. A double tap on the scrim seeks or toggles fit, as above.
+- A tap on the scrim toggles the controls. A double tap on the scrim seeks, as above.
 - Controls auto-hide after `controlsHideTimeout`, which is 1.5x longer in landscape.
 
 | Control | AccessibilityID | Expected behaviour | Signed-in only? |
@@ -364,7 +364,7 @@ There is no brightness or volume drag on the AVPlayer path. Those exist only on 
 | AirPlay route picker | `player.airPlayButton` (literal), label "AirPlay" | System route picker. | No |
 | Full-screen toggle | `player.landscapeLockButton` (literal), labels "Full screen" / "Exit full screen" | Toggles `OrientationManager.isFullScreen`, which also follows turning the phone. | No |
 | Captions menu (fullscreen top bar, only if captions exist) | `player.captionsMenu` | Same as the Watch-page chip. | No |
-| More menu (fullscreen top bar) | `player.moreButton`, label "More" | Like and Dislike rows (`player.moreMenu.likeRow` / `.dislikeRow`, literal) when signed in, then PlaybackOptionsMenuContent. | Partly (Like and Dislike) |
+| More menu (fullscreen top bar) | `player.moreButton`, label "More" | Like and Dislike rows (`player.moreMenu.likeRow` / `.dislikeRow`, literal) when signed in, then PlaybackOptionsMenuContent, then "Fill screen" (`player.moreMenu.fillScreenRow`, hidden in audio-only mode). The controls stay up while the menu is open, for up to 30 s. | Partly (Like and Dislike) |
 | Previous video (hidden for live) | `player.previousVideoButton` (literal), label "Previous video" | `vm.playPrevious`. Disabled when `hasPrevious` is false. | No |
 | Play / Pause / Replay | `player.playPauseButton` (literal), label "Play" / "Pause" / "Replay" | `togglePlayPause`. VoiceOver custom actions "Back N seconds" and "Forward N seconds". | No |
 | Next video | `player.nextVideoButton` (literal), label "Next video" | `vm.playNext`. Disabled when `hasNext` is false. | No |
@@ -392,10 +392,10 @@ There is no brightness or volume drag on the AVPlayer path. Those exist only on 
   - Text is "Up next in N", or "Waiting while you read" when `isAutoplayHeld`. It shows the next title unless shuffle or the queue is active.
   - Buttons: "Cancel" (`cancelAutoplayCountdown`) and "Play next video now" (`playNextNow`, with a progress ring).
   - It runs for `autoplayDelay` seconds. The setting "Don't wait" makes it start immediately.
-- **PiP**: set up when `pipEnabled` and the platform supports it, or `--uitesting-enable-pip` is passed. Starts from the Watch chip. It is handled automatically on backgrounding. Background audio follows `backgroundPlaybackEnabled`.
+- **PiP**: set up when `pipEnabled` and the platform supports it, or `--uitesting-enable-pip` is passed. Starts from the Watch chip. It is handled automatically on backgrounding. Audio only never uses PiP: leaving the app just keeps the sound playing. Background audio follows `backgroundPlaybackEnabled`.
 
 ## Mini player (AVPlayer)
-- File: `Views/Player/MiniPlayerView.swift:15`. It is overlaid on `MainTabView` (`RootView.swift:103`) and only visible while `presentation == .miniPlayer`.
+- File: `Views/Player/MiniPlayerView.swift:15`. It is overlaid on `MainTabView` (`RootView.swift:103`) and only visible while `PlayerStateStore.isVideoFloating` (minimized and not audio only).
 - Reached: the player's back button (Done), swipe down on the player, dismissing the cover, or opening a channel from the Watch page.
 - Window: draggable and pinch-resizable, width 160-340 (default 220), 16:9, with a thin red progress bar. State persists in `@AppStorage("miniPlayer.width")` and `("miniPlayer.corner")`.
 - ID `miniPlayer.bar` (literal). VoiceOver label is the video title, hint "Opens the video".
@@ -409,6 +409,16 @@ There is no brightness or volume drag on the AVPlayer path. Those exist only on 
 | VoiceOver "Close" action | none | `stop()`. | No |
 
 There is no on-screen close or play button on the AVPlayer mini player. Playback continues while it is minimized, and the foreground and background scene hooks keep it correct (`AppEntry.swift:158-165`).
+
+## Audio-only mini player (tab-bar bottom accessory)
+- File: `Views/Player/MiniPlayerBar.swift`. Shown by `MiniPlayerAccessory` while `PlayerStateStore.isAudioDocked` (minimized and audio only). The TOS mini player uses the same bar.
+- Bar ID `audioPlayer.miniPlayerBar`. Artwork, title and channel; while the tab bar is minimized only the title and Play / Pause fit.
+
+| Control | AccessibilityID | Expected behaviour | Signed-in only? |
+|---|---|---|---|
+| Artwork and title button | `audioPlayer.miniPlayer.expandButton` | `playerState.expand()`. | No |
+| Play / Pause | `audioPlayer.miniPlayer.playPauseButton` | Pauses or resumes. | No |
+| Close (xmark) | `audioPlayer.miniPlayer.closeButton` | `playerState.stop()`. | No |
 
 ## TOS mini player (tab-bar bottom accessory)
 - File: `Views/Player/TOSMiniPlayerView.swift:11`. It is shown by `MiniPlayerAccessory` (`RootView.swift:182`) only while `tosState.presentation == .miniPlayer`.
@@ -594,7 +604,7 @@ Negative cases: a wrong host, an ID that is not exactly 11 characters, or an uns
    - Turn the toggle off and check that nothing auto-plays.
 6. **Queue playback.** Play from a search or playlist (which replaces the queue). Use Next and Previous (buttons and swipes) to move through it. From a playlist, "Clear queue" empties it. Use `--uitesting-inject-queue-video-ids` for an offline version.
 7. **Account switching.** With two accounts, switch from the avatar sheet and check the app jumps to Featured and feeds reload with the new token. Add an account. Swipe-delete the non-active account. Sign out of the active one and check the UI falls back to signed-out.
-8. **Player controls.** Show the controls, seek on the progress bar and release, tap a chapter dot, and check speed, quality (including the toast), sleep timer, captions and audio-only. Toggle full screen with the button and by rotating; the button must match each time. Test double-tap seek and fit/fill, and long-press 2x. Verify controls auto-hide (1.5x in landscape).
+8. **Player controls.** Show the controls, seek on the progress bar and release, tap a chapter dot, and check speed, quality (including the toast), sleep timer, captions and audio-only. Toggle full screen with the button and by rotating; the button must match each time. Test double-tap seek, "Fill screen" in the full screen More menu, and long-press 2x. Verify controls auto-hide (1.5x in landscape).
 9. **Live stream.** Open a live video: no previous button, the Live button shows behind-live time, and "Go to live" returns to the edge.
 10. **Comments.** Open the sheet from the Watch page, scroll to paginate, expand and collapse replies, "Show more replies", and tap a timestamp, which seeks (`smarttube://seek`).
 11. **SponsorBlock.** Use `--uitesting-inject-sponsor-segments` on the TOS path, or real segments. Check Skip, "Show button" and Nothing per category, plus the channel exclusion from the channel More menu and the Settings list.

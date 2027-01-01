@@ -39,8 +39,6 @@ public struct PlayerView: View {
     /// Guards scenePhase handlers so only the visible instance calls handleForeground/handleBackground,
     /// preventing ghost VMs from resuming audio when a new PlayerView is pushed on top.
     @State var isVisible = false
-    /// Drives the brief "Fit" / "Fill" toast shown after a double-tap scale toggle.
-    @State var scaleToast: String?
     /// Drives the brief seek-direction toast shown after a double-tap in the left/right zone.
     @State var seekToastMessage: String?
 

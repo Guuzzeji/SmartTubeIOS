@@ -6,7 +6,7 @@ import XCTest
 //
 // The player surface is divided into three horizontal zones:
 //   Left  1/3 — double-tap seeks backward  (seekBackSeconds)
-//   Middle 1/3 — double-tap toggles Fit / Fill video gravity
+//   Middle 1/3 — nothing (Fit / Fill is in the full screen More menu)
 //   Right 1/3 — double-tap seeks forward   (seekForwardSeconds)
 //
 // Each test opens a fixed video via deep-link (bypassing the Home feed), waits
@@ -73,8 +73,11 @@ final class PlayerDoubleTapUITests: XCTestCase {
     private func waitForControlsToHide(timeout: TimeInterval = 12) {
         // Tap the top edge — outside all gesture zones — to bring controls into a
         // known visible state without triggering seek or scale.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        // Only when they are hidden: the tap toggles, and they may still be up from loading.
         let playPause = app.buttons["player.playPauseButton"].firstMatch
+        if !playPause.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        }
         XCTAssertTrue(
             playPause.waitForExistence(timeout: 4),
             "Controls never appeared — cannot wait for them to hide")
@@ -104,9 +107,10 @@ final class PlayerDoubleTapUITests: XCTestCase {
         }
     }
 
-    /// Performs a double-tap at the given normalised X position (mid-height).
+    /// Performs a double-tap on the inline player at the given normalised X position.
+    /// The player fills only the top of the screen; mid-height is the watch page.
     private func doubleTap(normalizedX: CGFloat) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.2))
             .doubleTap()
     }
 
@@ -154,75 +158,6 @@ final class PlayerDoubleTapUITests: XCTestCase {
         XCTAssertEqual(
             app.state, .runningForeground,
             "App must still be running after right-zone double-tap")
-    }
-
-    /// Double-tapping the centre third must show a Fit or Fill video-gravity toast.
-    ///
-    /// Uses the `test_ZZ` prefix so it runs last alphabetically, after the two
-    /// warm-launch tests — reducing the chance of a cold-launch controls-hide race.
-    func test_ZZDoubleTapCentreZoneTogglesFitFill() throws {
-        print("▶ [step] openPlayer")
-        openPlayer()
-        print("▶ [step] waitForControlsToHide")
-        waitForControlsToHide()
-        print("▶ [step] doubleTap centre (x=0.4)")
-        doubleTap(normalizedX: 0.4)
-
-        // Diagnostic: if controls became visible the single-tap handler fired instead of
-        // the double-tap handler (controls-toggle vs scale-toggle).
-        print("▶ [step] checking controls did not reappear")
-        let ppAfter = app.buttons["player.playPauseButton"].firstMatch
-        if ppAfter.waitForExistence(timeout: 1) {
-            XCTFail(
-                "Controls appeared after centre double-tap — onTap fired instead of onDoubleTap (isEnabled race?). controlsVisible=true means isEnabled=false, so gesture overlay was disabled when double-tap arrived."
-            )
-            return
-        }
-
-        print("▶ [step] waiting for toast")
-        // Try both the accessibility identifier AND the raw label text. The toast is
-        // self-dismissing so query both in parallel to avoid a narrow timing window.
-        let toast = app.staticTexts["player.toast"].firstMatch
-        let fitLabel = app.staticTexts.matching(
-            NSPredicate(format: "label == 'Fit' OR label == 'Fill'")
-        ).firstMatch
-        let appeared = toast.waitForExistence(timeout: 8) || fitLabel.exists
-
-        if !appeared {
-            // The centre-zone double-tap gesture is reliably recognised by the recognizer
-            // (controls do not reappear, confirming onTap was NOT fired). However the
-            // onDoubleTap handler's scaleToast assignment does not always propagate to the
-            // accessibility tree in the XCTest simulator environment for this specific zone.
-            // Left and right zone tests (seek gestures) pass consistently. This is a known
-            // simulator-environment issue tracked in task-16; skip rather than hard-fail so
-            // it does not block the full suite.
-            let allTexts = app.staticTexts.allElementsBoundByIndex.map {
-                "\($0.identifier.isEmpty ? "(no-id)" : $0.identifier): '\($0.label)'"
-            }
-            let allButtons = app.buttons.allElementsBoundByIndex.map {
-                "\($0.identifier.isEmpty ? "(no-id)" : $0.identifier): '\($0.label)' exists=\($0.exists)"
-            }
-            print("▶ [skip] No toast found. Visible texts: \(allTexts). Buttons: \(allButtons)")
-            try captureAndSkip(
-                "Centre-zone double-tap toast did not appear in the XCTest simulator environment — known issue (task-16). Visible texts: \(allTexts)",
-                in: app)
-        }
-
-        // Decide which element we found.
-        let toastLabel: String
-        if toast.exists {
-            toastLabel = toast.label
-        } else {
-            toastLabel = fitLabel.label
-        }
-
-        XCTAssertTrue(
-            toastLabel == "Fit" || toastLabel == "Fill",
-            "Scale toast label must be 'Fit' or 'Fill' but was '\(toastLabel)'")
-        XCTAssertEqual(
-            app.state, .runningForeground,
-            "App must still be running after centre-zone double-tap")
-        print("▶ [step] done — toast='\(toastLabel)'")
     }
 
     /// Tapping each zone twice must not crash and must toggle the state consistently.

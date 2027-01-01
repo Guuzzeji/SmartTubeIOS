@@ -321,7 +321,7 @@ private struct WatchInfoView: View {
                     .simultaneousGesture(TapGesture().onEnded { Task { await vm.prefetchAllQualityTracks() } })
                     .accessibilityLabel("Speed and quality")
                     .accessibilityIdentifier("player.moreButton")
-                    if store.settings.pipEnabled, let pip = playerState.pipController {
+                    if store.settings.pipEnabled, playerState.allowsPiP, let pip = playerState.pipController {
                         Button {
                             if playerState.isPiPActive {
                                 pip.stopPictureInPicture()
