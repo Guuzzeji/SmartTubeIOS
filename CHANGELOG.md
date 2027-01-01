@@ -4,7 +4,18 @@ All notable changes to UncTube (formerly SmartTube) are documented here.
 
 ---
 
-## Unreleased — iPhone classic fork
+## [Unreleased]
+
+---
+
+## [5.7.1] – 2026-12-31
+
+### Changed
+- **Featured** — when signed in, it shows only your own YouTube home.
+
+---
+
+## [5.7] – 2026-12-31 — iPhone classic fork
 
 A hard fork for iPhone only (iOS 26), modelled on the 2011 iPhone YouTube app (ADR-0010).
 

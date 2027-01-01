@@ -1,0 +1,21 @@
+name: Release box
+# Every pull request ticks one box under "Release" in its description and, unless that box is
+# "none", adds a changelog entry. release.yml reads the boxes to choose the next version.
+# Not part of pr.yml, because this also runs when the description is edited.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+concurrency: { group: "release-box-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  release-box:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/release.py test
+      - name: One box ticked, and a changelog entry
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: scripts/release.py check <<<"$BODY"

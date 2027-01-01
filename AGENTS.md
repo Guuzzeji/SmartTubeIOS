@@ -12,7 +12,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - `just build` — iPhone simulator build, no signing needed.
 - `just test-unit` / `just test-unit-filter <Name>` — Swift Testing package tests, run on the iOS simulator.
 - `just test-smoke` — hermetic shell UI tests. `just test-ui` — all UI tests, live (needs signed-in simulator; 3 workers max, see docs/how-to/run-tests.md).
-- `just ipa` — ad-hoc signed Release IPA for AltStore in `build/`. Stable releases are a manual workflow run; nightlies follow each green merge to `master` (docs/how-to/release.md).
+- `just ipa` — ad-hoc signed Release IPA for AltStore in `build/`. Nightlies publish daily at 11:00 Pacific; a stable release is a manual workflow run that chooses its own version (docs/how-to/release.md).
 - `just format` — swift-format in place. `just lint` — SwiftLint against the committed baseline.
 
 ## Rules that differ from defaults
@@ -25,6 +25,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - Tests: Swift Testing for unit tests; no `Task.sleep`, no live network, fakes at protocol seams. UI tests use `AccessibilityID` and `waitForExistence`, never `sleep`.
 - Logging via `os.Logger` (subsystem `AppSubsystem`), never `print`.
 - Commits: Conventional Commits with the task ID, e.g. `fix(player): … (#312)`.
+- Pull requests: fill in `.github/PULL_REQUEST_TEMPLATE.md`, tick exactly one Release box and, unless it is `none`, add an entry under `## [Unreleased]` in `CHANGELOG.md`. CI checks both. Never add a version section or a `v*` tag by hand.
 
 ## Gotchas
 - The Simulator cannot decode VP9/AV1 and cannot run PiP; assert stream *selection* in tests, not decoding.
