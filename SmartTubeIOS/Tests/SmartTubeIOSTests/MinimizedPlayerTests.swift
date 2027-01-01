@@ -30,6 +30,18 @@ struct MinimizedPlayerTests {
         #expect(store.miniPlayerOrigin == nil)
     }
 
+    @Test("The watch page is at rest only between opening and closing")
+    func watchPageAtRest() {
+        store.expand()
+        #expect(!store.isWatchPageAtRest)
+        store.didPresentWatchPage()
+        #expect(store.isWatchPageAtRest)
+        store.minimize()
+        #expect(!store.isWatchPageAtRest)
+        store.didPresentWatchPage()
+        #expect(!store.isWatchPageAtRest, "closed before it had finished opening")
+    }
+
     @Test("Audio only docks to the tab bar and never uses Picture in Picture")
     func audioOnly() {
         store.vm.isAudioOnlyMode = true
