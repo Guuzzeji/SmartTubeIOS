@@ -49,7 +49,7 @@ Or download `UncTube.ipa` from the [latest release](https://github.com/Guuzzeji/
 
 ### Nightly builds
 
-Each merge to `master` that passes the tests replaces the [nightly release](https://github.com/Guuzzeji/UncTube/releases/tag/nightly). It gets changes first, and it can be broken. Its source is:
+Every day at 11:00 Pacific time, the newest changes that pass the tests replace the [nightly release](https://github.com/Guuzzeji/UncTube/releases/tag/nightly). It gets changes first, and it can be broken. Its source is:
 
 ```
 https://github.com/Guuzzeji/UncTube/releases/download/nightly/altstore.json
