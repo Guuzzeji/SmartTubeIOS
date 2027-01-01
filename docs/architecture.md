@@ -60,8 +60,18 @@ Full file-ownership-during-parallel-work table: `docs/modernization/PLAN.md` §4
 `RootView` is a `TabView` with five tabs (Featured, Popular, Subscriptions, Account, Search), each
 with its own `NavigationStack`. Every list uses `VideoRow`; tapping one goes through `PlayerRouter`.
 Channels and playlists push onto the selected tab's stack (`.openChannel`). The watch page
-(`WatchView`) is a full-screen cover; minimizing it shows the mini player in
-`.tabViewBottomAccessory`. Settings lives behind the Account tab's gear.
+(`WatchView`) is a full-screen cover. Pulling its player down shrinks it, under the finger, into the
+floating `MiniPlayerView`; `MiniPlayerLayout` holds the bottom corner both share and the rule for what
+a release does (`PlayerStateStore.miniPlayerOrigin` is where the user put the window). The window
+hides the cover as it takes the shared player view: UIKit removes the cover a commit later. Audio only
+and the TOS fallback dock to `.tabViewBottomAccessory` instead (`MiniPlayerBar`), and audio only never uses Picture in Picture. Settings lives behind the Account tab's gear.
+
+## Full screen
+
+`OrientationManager.shared.isFullScreen` is the only full screen state. The button, a swipe down and
+turning the phone change it; both players, the controls and UIKit's orientation mask read it. It is a
+singleton because UIKit asks for the mask outside SwiftUI; other state stays in stores injected from
+`AppEntry` (ADR-0004). `PlayerStateStore.presentation` only says whether the watch page is open.
 
 ## Playback
 

@@ -51,15 +51,9 @@ final class ChannelViewUITests: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         // Dismiss player if a previous test opened it.
-        let backButton = app.buttons["player.backButton"].firstMatch
-        if backButton.waitForExistence(timeout: 2) {
-            backButton.tap()
-        }
+        UITestHelpers.minimizePlayer(in: app)
         // Dismiss mini-player if present.
-        let miniClose = app.buttons["miniPlayer.closeButton"].firstMatch
-        if miniClose.waitForExistence(timeout: 2) {
-            miniClose.tap()
-        }
+        UITestHelpers.closeMiniPlayer(in: app)
     }
 
     // MARK: - Deeplink helper (preferred)

@@ -33,18 +33,27 @@ extension PlaybackViewModel {
         }
     }
 
-    func scheduleControlsHide() {
+    /// Call when one of the player's menus opens: hiding the controls removes the menu's
+    /// button, which closes the menu.
+    func holdControlsForMenu() {
+        // ponytail: SwiftUI has no "menu closed" event, so closing a menu without a choice
+        // leaves the controls up for the rest of this time (or until a tap).
+        scheduleControlsHide(after: PlaybackTuning.menuControlsHold)
+    }
+
+    func scheduleControlsHide(after hold: Double? = nil) {
         // UI-testing: when --uitesting-show-controls is active, controls must never
         // auto-hide so XCUITest can always click player.nextBtn. Any call that restarts
         // the timer (e.g. from readyToPlay → showControls()) is suppressed here.
         // Fix #125: in landscape (fullscreen), give the user 50% more time before controls
         // disappear. The default timeout (from AppSettings) is 4 s → 6 s in landscape.
         let timeout =
-            isLandscape
-            ? Double(settings.controlsHideTimeout) * 1.5
-            : Double(settings.controlsHideTimeout)
+            hold
+            ?? (OrientationManager.shared.isFullScreen
+                ? Double(settings.controlsHideTimeout) * 1.5
+                : Double(settings.controlsHideTimeout))
         playerLog.debug(
-            "[controls] scheduleControlsHide — resetting \(timeout)s timer (landscape=\(self.isLandscape)), isScrubbing=\(self.isScrubbing)"
+            "[controls] scheduleControlsHide — resetting \(timeout)s timer (fullScreen=\(OrientationManager.shared.isFullScreen)), isScrubbing=\(self.isScrubbing)"
         )
         controlsTimer?.cancel()
         controlsTimer = Task {

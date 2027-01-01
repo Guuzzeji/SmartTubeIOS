@@ -55,10 +55,28 @@ public final class PlayerStateStore {
     public enum Presentation: Equatable {
         case hidden
         case miniPlayer
-        case fullScreen
+        /// The watch page is open, in portrait or full screen (`OrientationManager.isFullScreen`).
+        case watchPage
     }
 
     public private(set) var presentation: Presentation = .hidden
+
+    /// Minimized with a picture: the window that floats over the app.
+    var isVideoFloating: Bool { presentation == .miniPlayer && !vm.isAudioOnlyMode }
+    /// Minimized without one: the bar on the tab bar.
+    var isAudioDocked: Bool { presentation == .miniPlayer && vm.isAudioOnlyMode }
+
+    /// The watch page is about to grow out of the minimized player instead of sliding up.
+    private(set) var isExpanding = false
+
+    /// Where the user put the floating player, in the tab shell's safe area. Nil until it is
+    /// moved: every time the watch page minimizes, it starts in a bottom corner again.
+    var miniPlayerOrigin: CGPoint?
+
+    func didExpand() {
+        isExpanding = false
+        miniPlayerOrigin = nil
+    }
 
     /// The video that is currently loaded or playing. Non-nil when presentation != .hidden.
     private(set) var currentVideo: Video? = nil
@@ -86,7 +104,7 @@ public final class PlayerStateStore {
     /// Set by LandscapePresenter's coordinator when a full-screen player is presented.
     /// Fired imperatively by minimize() / stop() so the cover goes away in the same
     /// run loop turn as the state change. The argument is `animated`: minimize passes
-    /// false (the mini player morphs out of the player's rect instead), stop slides down.
+    /// false (the page has already shrunk into the mini player), stop slides down.
     var dismissPlayerAction: ((Bool) -> Void)?
 
     // MARK: - Owned objects
@@ -117,12 +135,20 @@ public final class PlayerStateStore {
     private var pipDelegate: PiPDelegate?
     public private(set) var isPiPActive = false
 
+    /// Audio only has no picture to show: leaving the app just keeps the sound playing.
+    var allowsPiP: Bool { !vm.isAudioOnlyMode }
+
+    /// Applies `allowsPiP`. Call when it changes.
+    func updatePiP() {
+        pipController?.canStartPictureInPictureAutomaticallyFromInline = allowsPiP
+        if !allowsPiP, isPiPActive { pipController?.stopPictureInPicture() }
+    }
+
     /// Creates the PiP controller once the player has a playing item (it stays inert
     /// if created before). Idempotent.
     func setUpPiPIfNeeded() {
         guard pipController == nil else { return }
         let pip = AVPictureInPictureController(playerLayer: playerHostView.playerLayer)
-        pip?.canStartPictureInPictureAutomaticallyFromInline = true
         let delegate = PiPDelegate(
             onActiveChange: { [weak self] active in self?.isPiPActive = active },
             onDidStart: { [weak self] in self?.vm.updateNowPlayingInfo() }
@@ -130,6 +156,7 @@ public final class PlayerStateStore {
         pip?.delegate = delegate
         pipDelegate = delegate
         pipController = pip
+        updatePiP()
     }
 
     // MARK: - Init
@@ -161,8 +188,8 @@ public final class PlayerStateStore {
             vm.load(video: video)
         }
         currentVideo = video
-        presentation = .fullScreen
-        storeLog.notice("[PlayerStateStore] play — presentation set to .fullScreen")
+        presentation = .watchPage
+        storeLog.notice("[PlayerStateStore] play — presentation set to .watchPage")
     }
 
     /// Collapse the full-screen player to the mini-player bar. Playback continues.
@@ -179,8 +206,9 @@ public final class PlayerStateStore {
     /// Expand the mini-player back to full-screen.
     func expand() {
         storeLog.notice("[PlayerStateStore] expand — currentPresentation=\(String(describing: self.presentation))")
-        presentation = .fullScreen
-        storeLog.notice("[PlayerStateStore] expand — presentation set to .fullScreen")
+        isExpanding = true
+        presentation = .watchPage
+        storeLog.notice("[PlayerStateStore] expand — presentation set to .watchPage")
     }
 
     /// Stop playback completely and hide the player UI.

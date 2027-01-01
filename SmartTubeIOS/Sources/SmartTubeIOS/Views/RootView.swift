@@ -54,17 +54,17 @@ struct MainTabView: View {
         // Read these in body so SwiftUI's @Observable tracker registers the dependency.
         // If only accessed inside the Binding.get closure, changes won't trigger a body re-render
         // and updateUIViewController won't be called, so the cover never dismisses.
-        let fullScreenVideo: Video? = playerState.presentation == .fullScreen ? playerState.currentVideo : nil
+        let fullScreenVideo: Video? = playerState.presentation == .watchPage ? playerState.currentVideo : nil
         let _ = rootLog.notice(
             "[MainTabView] body re-render — presentation=\(String(describing: playerState.presentation)) fullScreenVideo=\(fullScreenVideo?.id ?? "nil")"
         )
         let fullScreenBinding = Binding<Video?>(
             get: { fullScreenVideo },
             set: { newValue in
-                // Only minimize when the cover is dismissed while still .fullScreen. If
+                // Only minimize when the cover is dismissed while still .watchPage. If
                 // stop() already moved us to .hidden, the async onDismiss callback must
                 // not resurrect the mini player.
-                guard newValue == nil, playerState.presentation == .fullScreen else { return }
+                guard newValue == nil, playerState.presentation == .watchPage else { return }
                 playerState.minimize()
             }
         )
@@ -136,6 +136,7 @@ struct MainTabView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .overlay { MiniPlayerView() }
         .modifier(MiniPlayerAccessory())
+        .onChange(of: playerState.allowsPiP) { playerState.updatePiP() }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSearch)) { _ in
             selectedTab = .search
         }
@@ -149,7 +150,7 @@ struct MainTabView: View {
             paths[selectedTab, default: NavigationPath()].append(ChannelDestination(channelId: channelId))
         }
         .landscapePlayerCover(item: fullScreenBinding, dismissStore: playerState) { video in
-            WatchView(video: video)
+            WatchView(video: video, startsMinimized: playerState.isExpanding, opensFrom: playerState.miniPlayerOrigin)
         }
         // TOS player full-screen cover. TOSPlayerView reads tosState from the environment
         // so the WKWebView created by TOSPlayerStateStore.play(video:api:) is reused here.
@@ -225,13 +226,14 @@ struct MainTabView: View {
 
 // MARK: - MiniPlayerAccessory
 
-/// Shows the mini player in the tab bar's bottom accessory only while a video is
-/// minimized. AVPlayer and TOS are mutually exclusive, so at most one bar shows.
+/// Shows the mini player in the tab bar's bottom accessory while audio-only playback or the
+/// TOS fallback is minimized. A video floats in MiniPlayerView instead. The two players are
+/// mutually exclusive, so at most one bar shows.
 private struct MiniPlayerAccessory: ViewModifier {
     @Environment(TOSPlayerStateStore.self) private var tosState
+    @Environment(PlayerStateStore.self) private var playerState
 
-    /// The AVPlayer floats in MiniPlayerView; only the TOS fallback uses the accessory.
-    private var isMinimized: Bool { tosState.presentation == .miniPlayer }
+    private var isMinimized: Bool { tosState.presentation == .miniPlayer || playerState.isAudioDocked }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
@@ -246,6 +248,8 @@ private struct MiniPlayerAccessory: ViewModifier {
     @ViewBuilder private var bar: some View {
         if tosState.presentation == .miniPlayer {
             TOSMiniPlayerView().environment(\.layoutDirection, .leftToRight)
+        } else if playerState.isAudioDocked {
+            AudioMiniPlayerView().environment(\.layoutDirection, .leftToRight)
         }
     }
 }

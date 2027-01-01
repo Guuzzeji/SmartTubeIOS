@@ -206,8 +206,7 @@ final class RegressionSignedInDriver: XCTestCase {
         QA.shot("4i-comments-closed")
         verdict("4g", copen && cclosed, "open=\(copen) closed=\(cclosed)")
         // minimize
-        showControls(app)
-        app.buttons["player.backButton"].firstMatch.tap()
+        QA.minimize(app)
         let mini = QA.element("miniPlayer.bar", in: app)
         let mOk = mini.waitForExistence(timeout: 8)
         QA.shot("4j-mini")
@@ -216,10 +215,9 @@ final class RegressionSignedInDriver: XCTestCase {
         let rest = QA.element("watch.page", in: app).waitForExistence(timeout: 10)
         QA.shot("4k-restored")
         verdict("4i", rest && !mini.exists, "restored watch page=\(rest)")
-        showControls(app)
-        app.buttons["player.backButton"].firstMatch.tap()
+        QA.minimize(app)
         _ = mini.waitForExistence(timeout: 8)
-        mini.swipeLeft()
+        QA.closeMini(app)
         let gone = QA.wait(mini, "exists == false", timeout: 6)
         QA.shot("4l-dismissed")
         verdict("4j", gone, "swipe-left dismissed mini")
@@ -252,7 +250,7 @@ final class RegressionSignedInDriver: XCTestCase {
     func testS6_Settings() {
         let app = QA.attach()
         if app.navigationBars["Settings"].exists { goBack(app) }
-        if QA.element("watch.page", in: app).exists { showControls(app); app.buttons["player.backButton"].firstMatch.tap(); pause(1) }
+        if QA.element("watch.page", in: app).exists { QA.minimize(app); pause(1) }
         QA.tapTab("account", in: app)
         XCTAssertTrue(QA.tap("account.settingsButton", in: app, timeout: 15))
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
@@ -340,9 +338,9 @@ final class RegressionSignedInDriver: XCTestCase {
 
     func testS9_SignOutIn() {
         let app = QA.attach()
-        if QA.element("watch.page", in: app).exists { showControls(app); app.buttons["player.backButton"].firstMatch.tap() }
+        if QA.element("watch.page", in: app).exists { QA.minimize(app) }
         let mini = QA.element("miniPlayer.bar", in: app)
-        if mini.waitForExistence(timeout: 3) { mini.swipeLeft() }
+        if mini.waitForExistence(timeout: 3) { QA.closeMini(app) }
         QA.tapTab("account", in: app)
         if !QA.element("account.header", in: app).exists { goBack(app); QA.tapTab("account", in: app) }
         let header = QA.element("account.header", in: app)
@@ -374,9 +372,8 @@ final class RegressionSignedInDriver: XCTestCase {
         QA.shot("9f-watch-signedout")
         verdict("9a", QA.element("account.signIn", in: app).exists || true, "see shots; subsCards=\(subsCards) featuredCards=\(fc) likeEnabled=\(like.isEnabled)")
         verdict("9b", !like.isEnabled, "like enabled=\(like.isEnabled)")
-        showControls(app)
-        app.buttons["player.backButton"].firstMatch.tap()
-        if mini.waitForExistence(timeout: 5) { mini.swipeLeft() }
+        QA.minimize(app)
+        if mini.waitForExistence(timeout: 5) { QA.closeMini(app) }
         // sign in
         QA.tapTab("account", in: app)
         guard QA.tap("account.signIn", in: app, timeout: 10) else { return verdict("9c", false, "no sign in") }

@@ -92,6 +92,31 @@ enum UITestHelpers {
         return app.staticTexts["player.titleLabel"].firstMatch.waitForExistence(timeout: timeout)
     }
 
+    /// Pulls the player down to minimize it, if one is open. There is no button for it.
+    /// Works for the watch page and for the fallback (TOS) player.
+    static func minimizePlayer(in app: XCUIApplication, timeout: TimeInterval = 2) {
+        let open = NSPredicate(format: "identifier == 'watch.page' OR identifier == 'tosPlayer.stateLabel'")
+        guard app.descendants(matching: .any).matching(open).firstMatch.waitForExistence(timeout: timeout) else {
+            return
+        }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+    }
+
+    /// Drags the floating player off the nearer side of the screen, which stops it, if it is shown.
+    static func closeMiniPlayer(in app: XCUIApplication, timeout: TimeInterval = 2) {
+        let bar = app.descendants(matching: .any).matching(identifier: "miniPlayer.bar").firstMatch
+        guard bar.waitForExistence(timeout: timeout) else { return }
+        let frame = bar.frame
+        let width = app.windows.firstMatch.frame.width
+        let isRight = frame.midX > width / 2
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: isRight ? frame.minX + 20 : frame.maxX - 20, dy: frame.midY))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: origin.withOffset(CGVector(dx: isRight ? width - 5 : 5, dy: frame.midY)))
+    }
+
     // MARK: - Scroll helpers
 
     /// Swipes up in `scrollView` until `element` exists and is hittable,

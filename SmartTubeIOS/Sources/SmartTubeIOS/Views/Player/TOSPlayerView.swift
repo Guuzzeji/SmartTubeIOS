@@ -17,9 +17,8 @@ private let tosViewLog = Logger(subsystem: "com.void.unctube.app", category: "TO
 //            attempt collided with macOS's OS-level titlebar chrome (traffic
 //            lights, sidebar-toggle) which floats above the content view's
 //            z-order — SwiftUI layout cannot steer clear of it from inside.
-//   iOS   — Back button (top-left). Safe on iOS: full-screen modal has no
-//            OS chrome above it. Back → TOSPlayerStateStore.minimize() so
-//            audio continues in TOSMiniPlayerView.
+//   iOS   — Swipe down in the middle of the screen → TOSPlayerStateStore.minimize()
+//            so audio continues in TOSMiniPlayerView. No button, as on the watch page.
 //
 // Entry path (macOS):
 //   MainSidebarView (RootView.swift)
@@ -76,9 +75,7 @@ public struct TOSPlayerView: View {
     @State private var controlsVisible = false
     @State private var controlsHideTask: Task<Void, Never>? = nil
     private let controlsHideDelay: Double = 4
-    /// User-forced landscape, independent of the device's physical rotation lock.
-    /// See `tosPlayer.landscapeLockButton`'s doc comment.
-    @State private var isLandscapeLocked = false
+    private var isFullScreen: Bool { OrientationManager.shared.isFullScreen }
 
     private func showControls() {
         controlsHideTask?.cancel()
@@ -138,7 +135,7 @@ public struct TOSPlayerView: View {
     public var body: some View {
         // IMPORTANT: `.ignoresSafeArea()` must NOT be applied to this GeometryReader
         // (or anywhere in its modifier chain) — doing so makes `geo.safeAreaInsets`
-        // report all-zero insets, which previously caused tosPlayer.backButton to
+        // report all-zero insets, which previously caused the top controls to
         // render under the status bar / Dynamic Island where XCUITest taps (and
         // real touches) never reach the SwiftUI view hierarchy. Instead, the
         // full-bleed black background and the WKWebView layer each call
@@ -185,10 +182,10 @@ public struct TOSPlayerView: View {
                     // NOT to the GeometryReader itself — so `geo.safeAreaInsets`
                     // continues to report the real device insets (status bar /
                     // Dynamic Island / home indicator), and non-ignoring children
-                    // below (topRightControls, backButton, sponsorToast) are laid
+                    // below (topControls, sponsorToast) are laid
                     // out with their origin already past that inset. topRightControls
                     // additionally adds `geo.safeAreaInsets.top` to clear macOS's
-                    // titlebar chrome (see backButton's doc comment for why iOS must
+                    // titlebar chrome (see topControls' doc comment for why iOS must
                     // NOT do the same). (Mirrors the working pattern in
                     // PlayerView+Lifecycle.swift's playerContentView.)
                     Color.black.ignoresSafeArea()
@@ -247,11 +244,12 @@ public struct TOSPlayerView: View {
                             endVerticalDrag()
                         },
                         onEdgeSwipeExit: {
-                            // #328: distinct from the back button's minimize() — this
+                            // #328: distinct from the swipe down's minimize() — this
                             // matches the mini-player's ✕ (tosState.stop()), fully
                             // ending playback rather than continuing it in the background.
                             tosState.stop()
-                        }
+                        },
+                        onSwipeDown: leaveOrMinimize
                     )
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
@@ -269,13 +267,9 @@ public struct TOSPlayerView: View {
                         .frame(width: 0, height: 0)
                         .accessibilityHidden(true)
 
-                    // MARK: Back button (iOS only)
-                    // Safe here — full-screen modal has no OS chrome above it. Tapping
-                    // minimizes to the mini-player so audio continues (unlike macOS where
-                    // Esc fully dismisses). A small fixed padding is enough to clear the
-                    // status bar — see backButton's doc comment for why `topInset` must
-                    // NOT be added here too.
-                    backButton(vm: vm)
+                    // MARK: Top controls
+                    // `topInset` must NOT be added here — see topControls' doc comment.
+                    topControls(vm: vm)
                         .opacity(controlsVisible ? 1 : 0)
                         .allowsHitTesting(controlsVisible)
 
@@ -338,9 +332,9 @@ public struct TOSPlayerView: View {
                 // the embedded player's surface-tap message or on videoId change.
                 showControls()
                 UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-                let physicallyLandscape = UIDevice.current.orientation.isLandscape
-                OrientationManager.shared.playerIsActive =
-                    isLandscapeLocked || store.settings.landscapeAlwaysPlay || physicallyLandscape
+                OrientationManager.shared.playerAppeared(
+                    deviceIsLandscape: OrientationManager.currentDeviceIsLandscape,
+                    startFullScreen: store.settings.landscapeAlwaysPlay)
             }
             // Pause the embedded <video> element when this view leaves the hierarchy.
             //
@@ -360,7 +354,7 @@ public struct TOSPlayerView: View {
             .onDisappear {
                 controlsHideTask?.cancel()
                 UIDevice.current.endGeneratingDeviceOrientationNotifications()
-                OrientationManager.shared.playerIsActive = false
+                OrientationManager.shared.playerDisappeared()
                 // On iOS, only pause when fully stopped — not when minimizing to mini-player.
                 // TOSPlayerStateStore.stop() already calls vm.pause() + vm.saveProgress()
                 // before releasing the vm, so we only log here in that case.
@@ -405,20 +399,10 @@ public struct TOSPlayerView: View {
             // (tosState.vm is replaced by TOSPlayerStateStore.play). Without this the
             // controls stay hidden if the user swiped while they were already hidden.
             .onChange(of: vm.videoId) { _, _ in showControls() }
-            // Keep landscape advertised to UIKit in sync with physical rotation, the
-            // shared "Landscape Always Play" setting, and the lock button — mirrors
-            // PlayerView+Lifecycle.swift's identical orientation-sync modifiers.
+            // VoiceOver's two-finger scrub.
+            .accessibilityAction(.escape, leaveOrMinimize)
             .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-                let orientation = UIDevice.current.orientation
-                guard orientation.isValidInterfaceOrientation else { return }
-                OrientationManager.shared.playerIsActive =
-                    isLandscapeLocked || store.settings.landscapeAlwaysPlay || orientation.isLandscape
-            }
-            .onChange(of: store.settings.landscapeAlwaysPlay) { _, alwaysLandscape in
-                OrientationManager.shared.playerIsActive = isLandscapeLocked || alwaysLandscape
-            }
-            .onChange(of: isLandscapeLocked) { _, isLocked in
-                OrientationManager.shared.playerIsActive = isLocked || store.settings.landscapeAlwaysPlay
+                OrientationManager.shared.deviceOrientationDidChange()
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
@@ -437,10 +421,15 @@ public struct TOSPlayerView: View {
         )
     }
 
-    // MARK: - Back button (iOS only)
-    //
-    // Calls tosState.minimize() so audio continues in TOSMiniPlayerView —
-    // unlike macOS's Esc which fully stops.
+    // MARK: - Leaving the player
+
+    /// As on the AVPlayer watch page: a swipe down leaves full screen first, then minimizes.
+    /// Audio continues in TOSMiniPlayerView.
+    private func leaveOrMinimize() {
+        if isFullScreen { OrientationManager.shared.toggleFullScreen() } else { tosState.minimize() }
+    }
+
+    // MARK: - Top controls
     //
     // Positioning: this view is placed inside the GeometryReader/ZStack in
     // `body`, which does NOT call `.ignoresSafeArea()` on itself — only the
@@ -454,48 +443,37 @@ public struct TOSPlayerView: View {
     // and pushes the button ~60pt further down than intended, into the row
     // where the IFrame player's own channel-info overlay sits — which is the
     // "back button is too low and doesn't work" regression reported on-device.
-    private func backButton(vm: TOSPlayerViewModel) -> some View {
+    private func topControls(vm: TOSPlayerViewModel) -> some View {
         VStack {
             // Tighter spacing/padding than usual (4pt gaps, 9pt circle padding) —
-            // with 4 items in this row (back, speed, more, lock) the wider defaults
+            // with 3 items in this row (speed, more, full screen) the wider defaults
             // pushed far enough right to crowd into the IFrame's own native
             // top-right icons (volume/CC/settings gear), especially on narrower
             // screens. This keeps the whole cluster more compact so there's a
             // visible gap before YouTube's own controls start.
             HStack(spacing: 4) {
-                Button {
-                    tosState.minimize()
-                } label: {
-                    Image(systemName: AppSymbol.chevronLeft)
-                        .font(.title2)
-                        .foregroundStyle(.white)
-                        .padding(9)
-                        .background(.black.opacity(0.4))
-                        .clipShape(Circle())
-                }
-                .accessibilityIdentifier("tosPlayer.backButton")
-
                 // Playback speed pill + more menu — placed here (rather than top-right)
                 // so they don't overlap the IFrame's own video-title/channel row, which
                 // sits just below the top-right corner.
                 speedButton(vm: vm)
                 moreButton(vm: vm)
 
-                // Landscape lock — lets the user force landscape playback without
+                // Full screen — lets the user force landscape playback without
                 // disabling their device's portrait orientation lock. Ported from
                 // PlayerView+ControlElements.swift (the old AVPlayer pipeline) —
                 // this was never carried over when TOS became the iOS default,
                 // which is why it disappeared for users who had it before.
                 Button {
-                    isLandscapeLocked.toggle()
+                    OrientationManager.shared.toggleFullScreen()
                 } label: {
-                    Image(systemName: isLandscapeLocked ? "lock.rotation" : "lock.rotation.open")
+                    Image(systemName: isFullScreen ? AppSymbol.exitFullScreen : AppSymbol.enterFullScreen)
                         .font(.title2)
                         .foregroundStyle(.white)
                         .padding(9)
                         .background(.black.opacity(0.4))
                         .clipShape(Circle())
                 }
+                .accessibilityLabel(isFullScreen ? "Exit full screen" : "Full screen")
                 .accessibilityIdentifier("tosPlayer.landscapeLockButton")
 
                 Spacer()

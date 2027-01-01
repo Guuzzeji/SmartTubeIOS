@@ -71,6 +71,7 @@ enum AppSymbol {
     static let audioTrack = "waveform"
     static let sleepTimer = "moon.zzz"
     static let audioOnly = "headphones"
+    static let fillScreen = "rectangle.arrowtriangle.2.outward"
 
     // MARK: - Actions
     static let checkmark = "checkmark"
@@ -112,8 +113,10 @@ enum AppSymbol {
 /// The app's one easing. Use it for every show/hide and slide instead of ad-hoc curves.
 enum AppMotion {
     static let standard = Animation.easeOut(duration: 0.2)
-    /// Physical moves the finger drives (the mini player snapping to a corner).
-    static let snap = Animation.spring(response: 0.35, dampingFraction: 0.85)
+    /// The player coming to rest: into a corner, or back up to the watch page.
+    static let settle = Animation.spring(response: 0.5, dampingFraction: 0.95)
+    /// The floating player under a finger: a touch behind it, so the window glides.
+    static let follow = Animation.interactiveSpring(response: 0.2, dampingFraction: 0.9)
     /// Loaded content dissolving in over its skeleton (thumbnails, feeds, Up next).
     static let reveal = Animation.smooth(duration: 0.6)
 }
@@ -123,6 +126,7 @@ enum AppMotion {
 extension EdgeInsets {
     /// The key window's safe area. A view under a full-bleed `.ignoresSafeArea()` reads
     /// zero from its own GeometryReader; the window's insets stay right in both orientations.
+    /// Reading it from a `body` can be a dependency cycle (see WatchView).
     @MainActor static var window: EdgeInsets {
         let insets =
             UIApplication.shared.connectedScenes

@@ -412,8 +412,7 @@ final class ExplorerPlayerDriver: XCTestCase {
             QA.log("PERF card\(i): watch.page=\(tPage)s controls=\(tCtl)s timeAdvanced=\(adv) at \(tAdv)s (from \(s0))")
             QA.shot("card-\(i)")
             // close
-            let back = QA.element("player.backButton", in: app)
-            if back.exists { back.tap() }
+            QA.minimize(app)
             let mini = QA.element("miniPlayer.bar", in: app)
             _ = mini.waitForExistence(timeout: 4)
             // swipe mini away to stop
@@ -430,8 +429,7 @@ final class ExplorerPlayerDriver: XCTestCase {
         QA.log("page=\(QA.element("watch.page", in: app).waitForExistence(timeout: 20)) upNext=\(QA.element("watch.upNext", in: app).waitForExistence(timeout: 20))")
         QA.shot("slow-1-after-tap")
         QA.log("MARK opened")
-        showControls(app)
-        QA.element("player.backButton", in: app).tap()
+        QA.minimize(app)
         let mini = QA.element("miniPlayer.bar", in: app)
         _ = mini.waitForExistence(timeout: 6)
         QA.log("MARK minimized")
@@ -453,7 +451,7 @@ final class ExplorerPlayerDriver: XCTestCase {
         _ = QA.element("watch.upNext", in: app).waitForExistence(timeout: 20)
         let title0 = QA.element("player.titleLabel", in: app).label
         // minimize via back
-        showControls(app); QA.element("player.backButton", in: app).tap()
+        QA.minimize(app)
         let mini = QA.element("miniPlayer.bar", in: app)
         QA.log("mini=\(mini.waitForExistence(timeout: 5)) label=\(mini.label)")
         // play another video while minimized: tap first feed card
@@ -465,12 +463,12 @@ final class ExplorerPlayerDriver: XCTestCase {
         _ = QA.element("watch.upNext", in: app).waitForExistence(timeout: 15)
         QA.log("title now=\(QA.element("player.titleLabel", in: app).label) (was \(title0))")
         // minimize again then fling away
-        showControls(app); QA.element("player.backButton", in: app).tap()
+        QA.minimize(app)
         _ = mini.waitForExistence(timeout: 5)
         QA.shot("mb-2-mini2")
         let f = mini.frame
         QA.log("mini frame \(f)")
-        mini.swipeRight()
+        QA.closeMini(app)
         QA.log("after swipeRight mini gone=\(mini.waitForNonExistence(timeout: 4))")
         QA.shot("mb-3-after-swipe")
         if mini.exists {

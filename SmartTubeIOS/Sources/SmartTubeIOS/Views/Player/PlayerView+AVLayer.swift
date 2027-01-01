@@ -116,7 +116,6 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
     var onSwipeCancelled: (() -> Void)?
     var onLongPressStart: (() -> Void)?
     var onLongPressEnd: (() -> Void)?
-    var onSwipeDown: (() -> Void)? = nil
     var isEnabled: Bool = true
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -129,6 +128,7 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
             target: context.coordinator,
             action: #selector(Coordinator.handlePan(_:)))
         pan.cancelsTouchesInView = true
+        pan.delegate = context.coordinator
         view.addGestureRecognizer(pan)
         context.coordinator.pan = pan
 
@@ -169,7 +169,7 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
         context.coordinator.longPress?.isEnabled = isEnabled
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: PlayerSwipeGestureOverlay
         weak var pan: UIPanGestureRecognizer?
         weak var tap: UITapGestureRecognizer?
@@ -179,6 +179,13 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
 
         init(_ parent: PlayerSwipeGestureOverlay) { self.parent = parent }
 
+        /// Sideways only: pulling down belongs to the watch page, which minimizes.
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) >= abs(velocity.y)
+        }
+
         @MainActor @objc func handlePan(_ gr: UIPanGestureRecognizer) {
             let t = gr.translation(in: gr.view)
             switch gr.state {
@@ -186,12 +193,6 @@ struct PlayerSwipeGestureOverlay: UIViewRepresentable {
                 // Only forward horizontal pan for slide-offset animation.
                 if abs(t.x) >= abs(t.y) { parent.onPanChanged?(t.x) }
             case .ended:
-                // Swipe-down: vertical-dominant, downward, meets threshold → minimize
-                if abs(t.y) > minDistance, t.y > 0, abs(t.y) > abs(t.x) {
-                    parent.onSwipeCancelled?()  // reset any horizontal offset
-                    parent.onSwipeDown?()
-                    return
-                }
                 guard abs(t.x) > minDistance, abs(t.x) > abs(t.y) else {
                     parent.onSwipeCancelled?()
                     return

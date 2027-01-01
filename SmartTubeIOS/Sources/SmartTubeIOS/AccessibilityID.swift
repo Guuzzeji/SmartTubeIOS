@@ -13,6 +13,14 @@ enum AccessibilityID {
         static let search = "tab.search"
     }
 
+    /// The bar docked to the tab bar; `player` is `audioPlayer` or `tosPlayer`.
+    enum MiniPlayerBar {
+        static func bar(_ player: String) -> String { "\(player).miniPlayerBar" }
+        static func expandButton(_ player: String) -> String { "\(player).miniPlayer.expandButton" }
+        static func playPauseButton(_ player: String) -> String { "\(player).miniPlayer.playPauseButton" }
+        static func closeButton(_ player: String) -> String { "\(player).miniPlayer.closeButton" }
+    }
+
     enum Feed {
         static let featured = "featured.list"
         static let popular = "popular.list"
@@ -80,6 +88,9 @@ enum AccessibilityID {
     enum Player {
         static let captionsMenu = "player.captionsMenu"
         static let liveButton = "player.liveButton"
+        static let likeRow = "player.moreMenu.likeRow"
+        static let dislikeRow = "player.moreMenu.dislikeRow"
+        static let fillScreenRow = "player.moreMenu.fillScreenRow"
         static let autoplayCountdown = "player.autoplayCountdown"
         static let errorBanner = "player.errorBanner"
         static let ipBlockBanner = "player.ipBlockBanner"
