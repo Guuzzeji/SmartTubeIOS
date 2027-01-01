@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - WatchView
 //
 // The watch page, presented in the full-screen player cover (PlayerStateStore
-// .fullScreen + landscapePlayerCover). Portrait: the 16:9 PlayerView pinned at the top
+// .watchPage + landscapePlayerCover). Portrait: the 16:9 PlayerView pinned at the top
 // and the video's info below it. Landscape (rotating, or the full screen button):
 // the same PlayerView instance fills the screen. Done or a swipe down on the player
 // minimizes to the tab bar accessory.

@@ -55,7 +55,8 @@ public final class PlayerStateStore {
     public enum Presentation: Equatable {
         case hidden
         case miniPlayer
-        case fullScreen
+        /// The watch page is open, in portrait or full screen (`OrientationManager.isFullScreen`).
+        case watchPage
     }
 
     public private(set) var presentation: Presentation = .hidden
@@ -161,8 +162,8 @@ public final class PlayerStateStore {
             vm.load(video: video)
         }
         currentVideo = video
-        presentation = .fullScreen
-        storeLog.notice("[PlayerStateStore] play — presentation set to .fullScreen")
+        presentation = .watchPage
+        storeLog.notice("[PlayerStateStore] play — presentation set to .watchPage")
     }
 
     /// Collapse the full-screen player to the mini-player bar. Playback continues.
@@ -179,8 +180,8 @@ public final class PlayerStateStore {
     /// Expand the mini-player back to full-screen.
     func expand() {
         storeLog.notice("[PlayerStateStore] expand — currentPresentation=\(String(describing: self.presentation))")
-        presentation = .fullScreen
-        storeLog.notice("[PlayerStateStore] expand — presentation set to .fullScreen")
+        presentation = .watchPage
+        storeLog.notice("[PlayerStateStore] expand — presentation set to .watchPage")
     }
 
     /// Stop playback completely and hide the player UI.

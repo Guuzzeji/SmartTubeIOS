@@ -197,7 +197,7 @@ struct AppEntry: App {
         // window and its updates are paused, so MainTabView's onChange(of: deepLinkedVideo)
         // would not run until the player closed: a widget / Share Extension link opened
         // while watching did nothing. Route straight to the player instead.
-        if playerStateStore.presentation == .fullScreen || tosPlayerStateStore.presentation == .fullScreen {
+        if playerStateStore.presentation == .watchPage || tosPlayerStateStore.presentation == .fullScreen {
             playerRouter.open(video: video, api: api)
         } else {
             browseViewModel.deepLinkedVideo = video

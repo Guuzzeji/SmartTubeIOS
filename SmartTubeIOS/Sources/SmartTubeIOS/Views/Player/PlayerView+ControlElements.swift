@@ -15,7 +15,6 @@ private let controlsLog = AppLogger(category: "Player")
 struct PlayerControlsOverlay: View {
     let size: CGSize
     let safeAreaInsets: EdgeInsets
-    @Binding var isLandscapeLocked: Bool
     /// Double-tap on the scrim, x from 0 to 1: seeks at the edges (the same handler as
     /// with the controls hidden).
     let onDoubleTap: (CGFloat) -> Void
@@ -23,9 +22,8 @@ struct PlayerControlsOverlay: View {
     var vm: PlaybackViewModel { playerState.vm }
     @Environment(SettingsStore.self) var store
     @Environment(AuthService.self) private var auth
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    private var isFullScreen: Bool { verticalSizeClass == .compact }
+    private var isFullScreen: Bool { OrientationManager.shared.isFullScreen }
 
     /// Clear glass tinted black: dark on every frame. Regular glass flips to its light
     /// look on bright video, and untinted clear glass takes on the frame's colors.
@@ -64,17 +62,19 @@ struct PlayerControlsOverlay: View {
         .foregroundStyle(.white)
     }
 
-    // MARK: - Top: Done; (full screen only: captions, More), AirPlay, full screen
+    // MARK: - Top: Done (inline only); captions, More (full screen only); AirPlay, full screen
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            Button {
-                if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
-            } label: {
-                glassIcon(AppSymbol.chevronDown)
+            if !isFullScreen {
+                Button {
+                    if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
+                } label: {
+                    glassIcon(AppSymbol.chevronDown)
+                }
+                .accessibilityLabel("Done")
+                .accessibilityIdentifier(AccessibilityID.Player.backButton)
             }
-            .accessibilityLabel("Done")
-            .accessibilityIdentifier("player.backButton")
             Spacer()
             // Inline, captions and the options live on the watch page below the player.
             if isFullScreen {
@@ -91,11 +91,11 @@ struct PlayerControlsOverlay: View {
                 .glassEffect(Self.glass, in: .circle)
                 .accessibilityLabel("AirPlay")
             Button {
-                isLandscapeLocked.toggle()
+                OrientationManager.shared.toggleFullScreen()
             } label: {
-                glassIcon(isLandscapeLocked ? AppSymbol.exitFullScreen : AppSymbol.enterFullScreen)
+                glassIcon(isFullScreen ? AppSymbol.exitFullScreen : AppSymbol.enterFullScreen)
             }
-            .accessibilityLabel(isLandscapeLocked ? "Exit full screen" : "Full screen")
+            .accessibilityLabel(isFullScreen ? "Exit full screen" : "Full screen")
             .accessibilityIdentifier("player.landscapeLockButton")
         }
         .buttonStyle(.plain)

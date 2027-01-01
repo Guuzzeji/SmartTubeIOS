@@ -54,17 +54,17 @@ struct MainTabView: View {
         // Read these in body so SwiftUI's @Observable tracker registers the dependency.
         // If only accessed inside the Binding.get closure, changes won't trigger a body re-render
         // and updateUIViewController won't be called, so the cover never dismisses.
-        let fullScreenVideo: Video? = playerState.presentation == .fullScreen ? playerState.currentVideo : nil
+        let fullScreenVideo: Video? = playerState.presentation == .watchPage ? playerState.currentVideo : nil
         let _ = rootLog.notice(
             "[MainTabView] body re-render — presentation=\(String(describing: playerState.presentation)) fullScreenVideo=\(fullScreenVideo?.id ?? "nil")"
         )
         let fullScreenBinding = Binding<Video?>(
             get: { fullScreenVideo },
             set: { newValue in
-                // Only minimize when the cover is dismissed while still .fullScreen. If
+                // Only minimize when the cover is dismissed while still .watchPage. If
                 // stop() already moved us to .hidden, the async onDismiss callback must
                 // not resurrect the mini player.
-                guard newValue == nil, playerState.presentation == .fullScreen else { return }
+                guard newValue == nil, playerState.presentation == .watchPage else { return }
                 playerState.minimize()
             }
         )
