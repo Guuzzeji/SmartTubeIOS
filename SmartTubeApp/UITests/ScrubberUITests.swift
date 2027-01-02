@@ -168,7 +168,7 @@ final class ScrubberUITests: XCTestCase {
 
     private func scrubAndAssert(toFraction: Double, label: String) throws {
         // ── Step 1: Show controls ─────────────────────────────────────────────
-        let progressBar: XCUIElement = try XCTContext.runActivity(named: "Step 1 – Show controls") { activity in
+        let progressBar: XCUIElement = try XCTContext.runActivity(named: "Step 1 – Show controls") { _ in
             guard let pb = showControlsAndGetProgressBar() else {
                 captureState("no-controls-\(label)", in: app)
                 let tree = app.debugDescription

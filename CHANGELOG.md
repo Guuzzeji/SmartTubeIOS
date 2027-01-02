@@ -6,6 +6,15 @@ All notable changes to UncTube (formerly SmartTube) are documented here.
 
 ## [Unreleased]
 
+### Changed
+- The app now only makes encrypted (HTTPS) connections. Shared `http://` links are opened over HTTPS.
+
+### Fixed
+- When a video needs a fallback, the methods racing to play it no longer replace each other's stream, or the winner's.
+- A video that fell back to the BotGuard HLS stream now starts playing and resumes where you left off.
+- YouTube cookies are sent only to YouTube's own video servers.
+- Signing in and refreshing a session no longer break when a token contains `+`, `&` or `=`.
+
 ## [5.7.2] – 2027-01-02
 
 ### Added

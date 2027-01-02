@@ -105,7 +105,7 @@ public actor InnerTubeAPI {
     // browse request and is tied to the new IP context, avoiding UNPLAYABLE responses
     // caused by session/IP mismatch after a network transition.
     nonisolated private let pathMonitor = NWPathMonitor()
-    private var lastPathStatus: NWPath.Status? = nil
+    private var lastPathStatus: NWPath.Status?
 
     /// The web client context used to fetch home/search/channel feeds.
     let webClientContext: [String: Any] = [
@@ -331,7 +331,7 @@ public actor InnerTubeAPI {
     // MARK: - Auth
 
     public func setAuthToken(_ token: String?) {
-        let msg = token != nil ? "token(\(token!.prefix(8))…)" : "nil"
+        let msg = token == nil ? "nil" : "set"
         tubeLog.notice("setAuthToken: \(msg, privacy: .public)")
         self.authToken = token
     }

@@ -81,6 +81,16 @@ public actor URLVideoResolver {
         return nil
     }
 
+    /// The app allows HTTPS only, so `http://` links are fetched over HTTPS.
+    static func secured(_ url: URL) -> URL {
+        guard url.scheme?.lowercased() == "http",
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return url }
+        components.scheme = "https"
+        if components.port == 80 { components.port = nil }
+        return components.url ?? url
+    }
+
     // MARK: - Step 2: HEAD redirect chain
 
     private func followRedirects(from startURL: URL, onProgress: (@Sendable (String) -> Void)? = nil) async -> String? {
@@ -91,7 +101,7 @@ public actor URLVideoResolver {
                 return nil
             }
 
-            var request = URLRequest(url: current)
+            var request = URLRequest(url: Self.secured(current))
             request.httpMethod = "HEAD"
             request.setValue("UncTube/1.0", forHTTPHeaderField: "User-Agent")
 
@@ -131,7 +141,7 @@ public actor URLVideoResolver {
     private func scrape(url: URL) async -> String? {
         guard isHTTP(url) else { return nil }
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: Self.secured(url))
         request.setValue("UncTube/1.0", forHTTPHeaderField: "User-Agent")
 
         guard let (data, response) = try? await session.data(for: request),

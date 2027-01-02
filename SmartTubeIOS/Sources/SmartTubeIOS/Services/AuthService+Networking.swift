@@ -41,11 +41,14 @@ extension AuthService {
 
     // MARK: - Helpers
 
+    /// Encodes `params` as `application/x-www-form-urlencoded`. Everything outside RFC 3986's
+    /// unreserved set is escaped, so a `+`, `&` or `=` inside a token survives.
     func formEncode(_ params: [String: String]) -> Data? {
-        params.map { k, v in
-            let ek = k.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? k
-            let ev = v.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? v
-            return "\(ek)=\(ev)"
+        let unreserved = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return params.map { key, value in
+            [key, value].map { $0.addingPercentEncoding(withAllowedCharacters: unreserved) ?? $0 }
+                .joined(separator: "=")
         }
         .joined(separator: "&")
         .data(using: .utf8)

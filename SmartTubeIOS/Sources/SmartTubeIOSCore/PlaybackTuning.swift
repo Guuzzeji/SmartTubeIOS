@@ -8,6 +8,8 @@ public enum PlaybackTuning {
     public static let streamResolutionBudget: Duration = .seconds(10)
     /// Longest the `webview-hls` source waits for `YouTubeWebViewHLSExtractor`.
     public static let webViewHLSSourceTimeout: Duration = .seconds(4)
+    /// How long one racing stream may load in the player while another waits for its turn.
+    public static let playerSlotLimit: Duration = .seconds(5)
     /// Longest the legacy IOS-client tail waits for the background BotGuard PO token.
     public static let poTokenLegacyWait: Duration = .seconds(2)
     /// A VISIONOS watch-page seed (visitorData + cookies) is reused this long while

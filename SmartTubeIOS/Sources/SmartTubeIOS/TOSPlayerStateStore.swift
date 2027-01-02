@@ -106,7 +106,7 @@ public final class TOSPlayerStateStore {
         CFNotificationCenterAddObserver(
             center,
             observer,
-            { (_, _, name, _, _) in
+            { (_, _, _, _, _) in
                 let path = "/tmp/smarttube-logs/tos_snapshot.png"
                 if let vm = TOSPlayerStateStore.activeStore?.vm {
                     tosStoreLog.notice("[snapshot] takesnapshot received — capturing to \(path, privacy: .public)")

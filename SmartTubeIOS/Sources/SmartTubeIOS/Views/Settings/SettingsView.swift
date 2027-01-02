@@ -216,7 +216,7 @@ struct SponsorBlockExcludedChannelsView: View {
                 Text("Exclude a channel from its page's More menu")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(sortedChannels, id: \.key) { channelId, title in
+                ForEach(sortedChannels, id: \.key) { _, title in
                     Text(title)
                 }
                 .onDelete { indices in

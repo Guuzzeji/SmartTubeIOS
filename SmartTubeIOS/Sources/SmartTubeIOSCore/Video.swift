@@ -44,11 +44,11 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     public var deArrowTitle: String?
     public var deArrowThumbnailTimestamp: Double?
     /// Channel avatar from the feed item, when the renderer carries one (WEB feeds).
-    public var channelAvatarURL: URL? = nil
+    public var channelAvatarURL: URL?
     // MARK: Local playback (in-app downloads — never persisted to cache JSON)
     /// Transient local file URL set when playing a downloaded video.
     /// Excluded from `CodingKeys` — never persisted to JSON cache.
-    public var localFileURL: URL? = nil
+    public var localFileURL: URL?
     /// `true` when this video refers to a local downloaded file rather than a remote stream.
     public var isDownloaded: Bool { localFileURL != nil }
 

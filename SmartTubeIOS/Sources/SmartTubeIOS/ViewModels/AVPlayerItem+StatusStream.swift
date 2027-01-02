@@ -1,4 +1,5 @@
 import AVFoundation
+import SmartTubeIOSCore
 
 extension AVPlayerItem {
     /// An `AsyncStream` that emits the item's `status` on each KVO change.
@@ -11,6 +12,22 @@ extension AVPlayerItem {
                 }
             }
             continuation.onTermination = { _ in observer.invalidate() }
+        }
+    }
+
+    /// `statusStream`, but in a stream race it also ends when this item has run out of time and
+    /// another path waits for the player. Ending without `.readyToPlay` counts as a failure.
+    @MainActor var raceStatusStream: AsyncStream<AVPlayerItem.Status> {
+        guard let slot = PlayerRace.slot else { return statusStream }
+        return AsyncStream { continuation in
+            let observer = observe(\.status, options: [.initial, .new]) { item, _ in
+                continuation.yield(item.status)
+                if item.status == .readyToPlay || item.status == .failed {
+                    continuation.finish()
+                }
+            }
+            continuation.onTermination = { _ in observer.invalidate() }
+            slot.onGiveUp { continuation.finish() }
         }
     }
 

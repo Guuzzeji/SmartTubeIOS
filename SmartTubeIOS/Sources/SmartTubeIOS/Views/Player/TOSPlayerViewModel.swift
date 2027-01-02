@@ -78,7 +78,7 @@ final class TOSPlayerViewModel: NSObject {
     /// Signed in: history pings need account-bound tracking URLs, not cached signed-out ones.
     var hasAuthToken = false
     /// Non-nil when the player encounters an error that requires falling back.
-    var playerError: TOSPlayerError? = nil
+    var playerError: TOSPlayerError?
     /// A revision lets repeated requests refresh the native controls' hide timer,
     /// even when YouTube's own chrome has auto-hidden between surface taps.
     var surfaceTapRevision = 0
@@ -88,14 +88,14 @@ final class TOSPlayerViewModel: NSObject {
 
     var sponsorSegments: [SponsorSegment] = []
     /// The segment currently showing a skip toast, if any.
-    var currentToastSegment: SponsorSegment? = nil
+    var currentToastSegment: SponsorSegment?
     /// The segment an auto-skip most recently jumped past, while its "Skipped — Undo"
     /// toast is still visible (#20). Cleared by `undoAutoSkipDismissTask` after a few
     /// seconds, or immediately by `undoAutoSkip()`. Distinct from `currentToastSegment`
     /// (the manual "tap to skip" toast for showToast-configured categories) — this one
     /// is for the opposite direction: undoing a skip that already happened automatically.
-    var recentAutoSkip: SponsorSegment? = nil
-    var undoAutoSkipDismissTask: Task<Void, Never>? = nil
+    var recentAutoSkip: SponsorSegment?
+    var undoAutoSkipDismissTask: Task<Void, Never>?
 
     // MARK: - Like / Dislike / Sleep Timer
     //
@@ -189,22 +189,22 @@ final class TOSPlayerViewModel: NSObject {
     let isIncognito: Bool
     /// Guards against re-triggering a skip within the same segment.
     /// Mutated by `checkSponsorSkip(at:)` in TOSPlayerViewModel+SponsorBlock.swift.
-    var activeSkipEnd: Double? = nil
+    var activeSkipEnd: Double?
     /// Set when an auto-skip seek is fired; cleared once a subsequent "tick" confirms
     /// where playback landed (or times out). `seekTo` is a fire-and-forget JS eval with
     /// no completion callback, so the "after" time can only be observed asynchronously
     /// from the next tick — never synchronously right after calling `seekTo`. See
     /// `PendingSkipLog` / the "tick" handler in `handleScriptMessage` for the landing
     /// check (both in TOSPlayerViewModel+SponsorBlock.swift).
-    var pendingSkipLog: PendingSkipLog? = nil
+    var pendingSkipLog: PendingSkipLog?
     /// The most recently logged toast segment, so `checkSponsorSkip` logs a "toast SHOW"
     /// notice only on the transition into a new segment — not on every tick while the
     /// toast remains visible (which would spam the log at ~4 lines/second).
-    var lastLoggedToastSegment: SponsorSegment? = nil
+    var lastLoggedToastSegment: SponsorSegment?
     /// The most recently logged near-end segment (`.skipToPlaybackEnd`), so
     /// `checkSponsorSkip` logs once per segment rather than on every tick until
     /// the video naturally ends.
-    var lastLoggedNearEndSegment: SponsorSegment? = nil
+    var lastLoggedNearEndSegment: SponsorSegment?
     /// Strong reference to the WKWebView's navigation and UI delegate (WKWebView retains it weakly).
     private var navigationDelegate: TOSNavigationDelegate?
     /// Fires the "tickstarted" Darwin notification on the first tick received.
@@ -239,8 +239,8 @@ final class TOSPlayerViewModel: NSObject {
     /// `nonisolated(unsafe)` so MPMediaItemArtwork's requestHandler closure (invoked
     /// on MediaPlayer's private serial queue) can read it without a Swift 6
     /// actor-isolation assertion — mirrors PlaybackViewModel.cachedArtwork exactly.
-    nonisolated(unsafe) var cachedArtwork: UIImage? = nil
-    @ObservationIgnored var cachedArtworkVideoID: String? = nil
+    nonisolated(unsafe) var cachedArtwork: UIImage?
+    @ObservationIgnored var cachedArtworkVideoID: String?
 
     /// `WKFrameInfo` of the cross-origin YouTube embed `<iframe>` — the ONLY frame
     /// whose document contains the `<video>` element. Captured from the first "ready"

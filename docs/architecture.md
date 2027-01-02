@@ -51,7 +51,7 @@ Files: `PlayerRouter.swift`, `ViewModels/PlaybackViewModel*.swift`, Core `Stream
 
 1. A tap reaches `PlayerRouter.open`. It opens AVPlayer (`PlayerStateStore`, then `PlaybackViewModel.load`) unless `PlayerStateStore.fallbackVideoId` marks the video as out of streams.
 2. **Pipeline (ADR-0005):** `loadAsync` runs `ResolutionPipeline` over an ordered list of `StreamSource`s (visionos, mweb, websafari, tvembedded, webview-hls) within a time budget. `ClientConfig` sets the order, versions and budget; the last winner goes first. `StreamSourceStats` feeds Settings → Playback diagnostics.
-3. **Legacy tail:** if the pipeline fails, `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`) tries a long hand-written cascade. Do not add to it.
+3. **Legacy tail:** if the pipeline fails, `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`) tries a long hand-written cascade. Do not add to it. Its race between three paths is in `+StreamRace.swift`, loading one stream into the player in `+StreamAttempts.swift`, and the web player's manifest in `+WebViewHLS.swift`. The racing paths share one player: change it only inside `withPlayer`, which waits for the `PlayerSlot` (Core).
 4. **TOS fallback:** when that gives up too, `onStreamsExhausted` makes `PlayerRouter` open the video in `TOSPlayerViewModel`, YouTube's embed in a WKWebView. Its fatal errors show an error and never bounce back.
 
 **Quality:** `NetworkCostMonitor` tells `PlaybackViewModel` when the network is costly, and `PlaybackQualityManager` caps quality at the cellular setting. HLS follows at once; direct MP4 and composition streams follow from the next load.

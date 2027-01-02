@@ -21,6 +21,12 @@ extension URL {
         c.scheme = proxyScheme
         return c.url
     }
+    /// True for YouTube's video servers only. YouTube cookies are sent to these, so a host that
+    /// merely contains the name (`googlevideo.com.example.org`) must not match.
+    var isGoogleVideo: Bool {
+        guard scheme == "https", let host = host()?.lowercased() else { return false }
+        return host == "googlevideo.com" || host.hasSuffix(".googlevideo.com")
+    }
     /// Converts a ytwebhls:// URL back to https:// for the actual network request.
     var realURL: URL? {
         guard scheme == proxyScheme,
@@ -97,7 +103,7 @@ final class YTHLSProxyLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecke
         request.setValue(ua, forHTTPHeaderField: "User-Agent")
         // All googlevideo.com requests (both manifest and segment CDN) need Origin/Referer
         // matching youtube.com so the CDN accepts the cross-origin request.
-        if let host = realURL.host, host.contains("googlevideo.com") {
+        if realURL.isGoogleVideo {
             request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
             request.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
         }
@@ -105,7 +111,7 @@ final class YTHLSProxyLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecke
         // WKWebView at proxy creation time (webViewCookies). This includes both youtube.com
         // and googlevideo.com cookies needed for rqh=1-enforced content.
         // Falls back to HTTPCookieStorage.shared when webViewCookies was not provided.
-        if let host = realURL.host, host.contains("googlevideo.com") {
+        if realURL.isGoogleVideo {
             let cookies: [HTTPCookie] =
                 webViewCookies.isEmpty
                 ? (HTTPCookieStorage.shared.cookies(for: URL(string: "https://www.youtube.com")!) ?? [])
@@ -389,7 +395,7 @@ final class YTHLSProxyLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecke
             if hasVariants {
                 let selectedLang = selectedLanguageContentID
                 var filteredLines: [String] = []
-                var pendingKeep: Bool? = nil
+                var pendingKeep: Bool?
                 var keptVariantCount = 0
 
                 for line in currentLines {

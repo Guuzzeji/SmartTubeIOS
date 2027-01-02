@@ -349,7 +349,7 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
         if !challenge.globalName.isEmpty {
             vm = ctx.globalObject?.objectForKeyedSubscript(challenge.globalName)
         }
-        if vm == nil || vm!.isNull || vm!.isUndefined {
+        if vm?.isNull ?? true || vm?.isUndefined ?? true {
             let discovered = ctx.evaluateScript(
                 """
                     (function() {
@@ -532,7 +532,8 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
         }.resume()
 
         sema.wait()
-        return try box.value!.get()
+        guard let result = box.value else { throw BotGuardError.integrityTokenFailed("no response") }
+        return try result.get()
     }
 
     // MARK: - Phase 5: mint (JS, on jsQueue)
@@ -547,10 +548,10 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
 
         // getMinter = webPoSignalOutput[0] (set by the VM during asyncSnapshotFn, when available)
         let getMinterFn = signalOutput.objectAtIndexedSubscript(0)
-        let hasMinter = getMinterFn != nil && !getMinterFn!.isNull && !getMinterFn!.isUndefined
-        lastRunHasMinter = hasMinter
+        let minter = getMinterFn.flatMap { $0.isNull || $0.isUndefined ? nil : $0 }
+        lastRunHasMinter = minter != nil
 
-        if !hasMinter {
+        guard let minter else {
             // webPoSignalOutput[0] not available — use websafeFallbackToken directly.
             // This token from GenerateIT (json[3]) is a ready-to-use URL-safe base64 PO token.
             guard let fallback = websafeFallback, !fallback.isEmpty else {
@@ -581,7 +582,7 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
         let integrityU8 = try buildUint8Array(from: integrityData, in: ctx, label: "integrityToken")
 
         // mintCallback = await getMinter(integrityTokenBytes)  – may return Promise or function directly
-        let getMinterResult = getMinterFn!.call(withArguments: [integrityU8])
+        let getMinterResult = minter.call(withArguments: [integrityU8])
         if let exc = ctx.exception { throw BotGuardError.mintFailed("getMinter(): \(exc)") }
         let mintCallbackFn = try resolvePromise(
             getMinterResult ?? JSValue(undefinedIn: ctx)!, in: ctx, label: "getMinter")
