@@ -73,7 +73,7 @@ public struct TOSPlayerView: View {
     /// after `controlsHideDelay` seconds when shown. Video-surface taps toggle
     /// them together with the embedded player controls without changing playback.
     @State private var controlsVisible = false
-    @State private var controlsHideTask: Task<Void, Never>? = nil
+    @State private var controlsHideTask: Task<Void, Never>?
     private let controlsHideDelay: Double = 4
     private var isFullScreen: Bool { OrientationManager.shared.isFullScreen }
 
@@ -175,7 +175,7 @@ public struct TOSPlayerView: View {
             return AnyView(Color.black.ignoresSafeArea())
         }
         return AnyView(
-            GeometryReader { geo in
+            GeometryReader { _ in
                 ZStack(alignment: .topLeading) {
                     // Full-bleed black background. `.ignoresSafeArea()` is applied to
                     // this layer (and to the WKWebView layer below) individually —

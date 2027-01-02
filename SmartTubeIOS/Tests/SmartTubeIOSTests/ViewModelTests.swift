@@ -41,7 +41,7 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     var nextInfoResults: [String: [Video]] = [:]
     var playlistsResult: [PlaylistInfo] = []
     var channelsResult: [Channel] = []
-    var channelThumbnailResult: URL? = nil
+    var channelThumbnailResult: URL?
     var channelResult: (channel: Channel, videos: VideoGroup) = (
         Channel(id: "ch1", title: "Channel"), VideoGroup(title: "Ch", videos: [])
     )
@@ -53,7 +53,7 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     var searchGate: (@MainActor () async -> Void)?
     var suggestionsResult: [String] = []
     var playlistVideosResult: VideoGroup = VideoGroup(title: "Playlist", videos: [])
-    var errorToThrow: Error? = nil
+    var errorToThrow: Error?
 
     // MARK: - Protocol conformance
 

@@ -27,9 +27,9 @@ public struct NextInfo: Sendable, Codable {
     public let chapters: [Chapter]
     /// Whether the account subscribes to the video's channel (TVHTML5 `/next`, signed in);
     /// `nil` signed out or when the response has no button.
-    public var isSubscribed: Bool? = nil
+    public var isSubscribed: Bool?
     /// The video's channel (`videoOwnerRenderer`); Home tiles often lack it (QA-075).
-    public var channelId: String? = nil
+    public var channelId: String?
 }
 
 // MARK: - Comment

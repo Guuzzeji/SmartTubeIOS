@@ -37,7 +37,7 @@ final class YouTubeWebViewHLSExtractor: NSObject {
     /// The video ID currently being extracted, set at the start of `extractHLSURL` and
     /// cleared in `finish`. Allows callers to detect a same-video in-flight extraction
     /// and await it via `awaitCurrentExtraction()` instead of cancelling it.
-    private(set) var currentExtractionVideoId: String? = nil
+    private(set) var currentExtractionVideoId: String?
     /// After `extractHLSURL` completes, holds the n-challenge mapping solved in-JS.
     /// `nil` when the URL had no `/n/` or the solver wasn't available.
     private(set) var extractedNSolver: (unsolved: String, solved: String)?
@@ -47,7 +47,7 @@ final class YouTubeWebViewHLSExtractor: NSObject {
     private(set) var extractedPoToken: String?
     /// The last task created by `serialExtract()`. Each new serialExtract call chains onto
     /// this task, ensuring strict sequential execution of serial extractions.
-    private var pendingSerialTask: Task<URL?, Never>? = nil
+    private var pendingSerialTask: Task<URL?, Never>?
     /// Epoch counter incremented by `priorityExtract` on every user-initiated load.
     /// A `serialExtract` task that wakes up after waiting for its predecessor will
     /// compare its captured epoch with the current epoch: if they differ, a priority
@@ -58,7 +58,7 @@ final class YouTubeWebViewHLSExtractor: NSObject {
     /// Used by `serialExtract`'s stale-epoch branch to decide whether the priority
     /// task's URL is safe to return: if the priority task was for a *different* video,
     /// returning its URL would poison the caller's cache entry with the wrong stream.
-    private var pendingSerialTaskVideoId: String? = nil
+    private var pendingSerialTaskVideoId: String?
 
     // MARK: - Public API
 
@@ -765,8 +765,8 @@ extension YouTubeWebViewHLSExtractor: WKScriptMessageHandler {
         var hlsURLString: String?
         var poToken: String?
         var urlSource = "unknown"
-        var unsolvedNValue: String? = nil
-        var solvedNValue: String? = nil
+        var unsolvedNValue: String?
+        var solvedNValue: String?
 
         if let body = message.body as? String {
             // Try to parse as JSON first (new format)

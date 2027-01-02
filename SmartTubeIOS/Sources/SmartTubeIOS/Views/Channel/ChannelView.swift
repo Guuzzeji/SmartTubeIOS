@@ -404,10 +404,10 @@ private struct ChannelPlaylistRow: View {
 struct SubscribeButton: View {
     let channelId: String
     let title: String
-    var thumbnailURL: URL? = nil
-    var handle: String? = nil
+    var thumbnailURL: URL?
+    var handle: String?
     /// One of the channel's videos; its `/next` response carries the account's real state.
-    var videoId: String? = nil
+    var videoId: String?
     /// The caller is still loading `videoId`: keep the spinner rather than show the list's guess.
     var waitsForVideo = false
     /// Full width, large (channel page header).

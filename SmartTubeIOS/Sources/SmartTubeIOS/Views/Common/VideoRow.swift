@@ -33,9 +33,9 @@ struct VideoRow: View {
     /// false on a channel's own page: no avatar, no channel name in the metadata.
     var showsChannel = true
     /// Set inside a playlist so Watch later rows offer removal instead of saving.
-    var currentPlaylistId: String? = nil
+    var currentPlaylistId: String?
     /// Replaces the default PlayerRouter.open tap.
-    var onTap: (() -> Void)? = nil
+    var onTap: (() -> Void)?
 
     @Environment(AuthService.self) private var auth
     @Environment(SettingsStore.self) private var store
@@ -278,7 +278,7 @@ struct VideoRowLabel: View {
     static let thumbnailWidth: CGFloat = 140
 
     let video: Video
-    var progress: Double? = nil
+    var progress: Double?
 
     @Environment(SettingsStore.self) private var store
 
@@ -344,7 +344,7 @@ struct VideoThumbnail: View {
     static let rowCornerRadius: CGFloat = 12
 
     let video: Video
-    var progress: Double? = nil
+    var progress: Double?
     var cornerRadius: CGFloat = VideoThumbnail.rowCornerRadius
 
     @Environment(SettingsStore.self) private var store

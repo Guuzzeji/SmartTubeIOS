@@ -42,7 +42,7 @@ struct ChannelRow: View {
 struct AvatarImage: View {
     let url: URL?
     /// Shown as a monogram while the image loads or when there is no URL.
-    var name: String? = nil
+    var name: String?
     var size: CGFloat = 40
 
     var body: some View {

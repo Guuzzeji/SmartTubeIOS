@@ -20,7 +20,7 @@ public func parseHLSMasterManifest(_ manifestText: String, baseURL: URL) -> [Int
     var variants: [Int: URL] = [:]
     var variantIsH264: [Int: Bool] = [:]
     let lines = manifestText.components(separatedBy: .newlines)
-    var pendingHeight: Int? = nil
+    var pendingHeight: Int?
     var pendingIsH264: Bool = false
 
     for line in lines {

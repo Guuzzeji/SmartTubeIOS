@@ -157,13 +157,13 @@ public actor TokenManager {
 
     /// Subscribe to receive future token updates without polling AuthService.
     /// `nonisolated let` — accessible without `await`, safe cross-actor.
-    public nonisolated let updates: AsyncStream<Update>
+    nonisolated public let updates: AsyncStream<Update>
 
     // MARK: - Initial snapshot
 
     /// Snapshot of the active account's Keychain values at init time.
     /// `nonisolated let` — AuthService.init() reads this without `await`.
-    public nonisolated let initialSnapshot: Snapshot
+    nonisolated public let initialSnapshot: Snapshot
 
     // MARK: - Init
 

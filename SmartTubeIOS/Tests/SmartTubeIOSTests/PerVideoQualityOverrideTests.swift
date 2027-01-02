@@ -22,10 +22,10 @@ private final class MockPlayer: PlayerItemSwappable {
 
 @MainActor
 private final class MockQualityDelegate: QualityContext, QualityEventHandler {
-    var playerInfo: PlayerInfo? = nil
+    var playerInfo: PlayerInfo?
     var settings = AppSettings()
     var currentTime: TimeInterval = 0
-    var toastMessage: String? = nil
+    var toastMessage: String?
     var isSwappingItem = false
     var isQualityChangePending = false
     func qualityItemDidBecomeReady(_ item: AVPlayerItem, seekTo: TimeInterval) {}

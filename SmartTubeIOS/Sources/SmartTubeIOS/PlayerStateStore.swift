@@ -87,7 +87,7 @@ public final class PlayerStateStore {
     }
 
     /// The video that is currently loaded or playing. Non-nil when presentation != .hidden.
-    private(set) var currentVideo: Video? = nil
+    private(set) var currentVideo: Video?
 
     /// The video whose frames the AVPlayer is actually rendering.
     ///

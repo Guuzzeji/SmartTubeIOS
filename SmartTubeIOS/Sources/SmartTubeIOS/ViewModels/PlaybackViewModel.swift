@@ -35,11 +35,11 @@ public final class PlaybackViewModel {
     /// Short user-facing message shown under the loading spinner when the player
     /// enters the multi-phase stream-negotiation fallback chain. `nil` while the
     /// fast path is still in-flight or after loading completes.
-    public internal(set) var retryStatusMessage: String? = nil
+    public internal(set) var retryStatusMessage: String?
     /// Populated by `probeStreamMethod` after a successful single-method probe.
     /// Format: `"HLS 1080p"`, `"1080p"`, `"1080p rqh=1"`, `"muxed 720p"`, `"WKWebView-HLS"`, etc.
     /// `nil` in normal (non-probe) playback. Read by `player.probeStreamResult` accessibility element.
-    var probeStreamResult: String? = nil
+    var probeStreamResult: String?
     /// True only during the initial load sequence (before first readyToPlay).
     /// The 8s loadTracks timeout in attemptComposition is applied only while this
     /// flag is set, giving fast startup (≤20 s) for the initial stream.
@@ -51,7 +51,7 @@ public final class PlaybackViewModel {
     /// Video ID that `load(video:)` was last called with. Compared against
     /// `currentVideo.id` when `isPlaying` fires for the first time in each load cycle
     /// to detect a wrong-video outcome (fix236).
-    var intendedVideoId: String? = nil
+    var intendedVideoId: String?
     /// Set to `true` at the start of each `load()` and cleared on the first
     /// `isPlaying = true` of that load cycle so the check fires exactly once.
     var pendingWrongVideoCheck: Bool = false
@@ -130,7 +130,7 @@ public final class PlaybackViewModel {
         set { audioManager.selectedAudioTrack = newValue }
     }
     /// Short message displayed by `ToastModifier` in the player; cleared automatically after 2 s.
-    public var toastMessage: String? = nil
+    public var toastMessage: String?
     public internal(set) var relatedVideos: [Video] = []
     /// True while the watch page's Up next is fetching its next page.
     public internal(set) var isLoadingMoreRelated = false
@@ -223,7 +223,7 @@ public final class PlaybackViewModel {
     /// Videos played before the current one (oldest first).
     var history: [Video] = []
     /// The video currently loaded (nil before first load).
-    var currentVideo: Video? = nil
+    var currentVideo: Video?
 
     // MARK: - AVPlayer
 
@@ -258,7 +258,7 @@ public final class PlaybackViewModel {
     /// Wall-clock time of the first stall in the current sequence. Used by rateObserver to
     /// detect a rapid-repeat stall loop (≥3 stalls in <30s) where seeks re-stall immediately
     /// because the CDN URL is expired/rate-limited. Reset to nil alongside stallCount in load().
-    var firstRapidStallTime: Date? = nil
+    var firstRapidStallTime: Date?
     /// Forwarded from qualityManager; keeps YTHLSProxyLoader alive during WebView-HLS playback.
     var webHLSProxyLoader: YTHLSProxyLoader? {
         get { qualityManager.webHLSProxyLoader }
@@ -305,7 +305,7 @@ public final class PlaybackViewModel {
     /// Available sleep timer durations in minutes.
     public static let sleepTimerOptions: [Int] = [15, 30, 45, 60]
     /// Position to seek to once the AVPlayerItem is ready.
-    var savedPositionToRestore: TimeInterval? = nil
+    var savedPositionToRestore: TimeInterval?
     /// Manages watch-history state: position saving, playback-started ping,
     /// and watchtime segment reporting. See WatchtimeTracker.
     var tracker: WatchtimeTracker
@@ -362,8 +362,8 @@ public final class PlaybackViewModel {
     // read from MediaPlayer's internal artwork-closure thread. nonisolated(unsafe) is
     // intentional: UIImage is immutable after creation and the worst-case race is that
     // MediaPlayer gets nil on the first render (it will retry on the next state update).
-    nonisolated(unsafe) var cachedArtwork: UIImage? = nil
-    @ObservationIgnored var cachedArtworkVideoID: String? = nil
+    nonisolated(unsafe) var cachedArtwork: UIImage?
+    @ObservationIgnored var cachedArtworkVideoID: String?
 
     // MARK: - Dependencies
 
@@ -371,7 +371,7 @@ public final class PlaybackViewModel {
     let sponsorBlock: SponsorBlockService
     public var settings: AppSettings
     var hasAuthToken: Bool = false
-    var currentAuthToken: String? = nil
+    var currentAuthToken: String?
 
     public init(
         api: InnerTubeAPI = InnerTubeAPI(),

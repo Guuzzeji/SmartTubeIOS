@@ -76,12 +76,12 @@ extension InnerTubeAPI {
     /// open a page (see `searchCollection`); elsewhere a playlist lockup plays its first video.
     func parseVideoGroup(from json: [String: Any], title: String?, collections: Bool = false) throws -> VideoGroup {
         var videos: [Video] = []
-        var nextPageToken: String? = nil
+        var nextPageToken: String?
         // Tracks the approximate watched/published date from section group headers.
         // History (and similar sections) use itemSectionRenderer with a header title
         // like "Today", "Yesterday", "This week" that is the closest available date
         // when the tile metadata lines contain no relative date string.
-        var currentSectionDate: Date? = nil
+        var currentSectionDate: Date?
         // Diagnostic counters for unknown/skipped renderers — logged at the end.
         var rendererHits: [String: Int] = [:]
         var rendererMisses: [String: Int] = [:]
@@ -573,7 +573,7 @@ extension InnerTubeAPI {
         )
 
         // publishedAt: best-effort from tileMetadata lines (second line may contain "2 years ago")
-        var publishedTimeText: String? = nil
+        var publishedTimeText: String?
         var isUpcoming: Bool = false
         let publishedAt: Date? = {
             guard let lines = tileMetadata?["lines"] as? [[String: Any]], lines.count > 1 else { return nil }

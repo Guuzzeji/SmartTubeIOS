@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct AccountSubscriptionStoreTests {
 
-    private nonisolated static func channel(_ id: String) -> Channel { Channel(id: id, title: id) }
+    nonisolated private static func channel(_ id: String) -> Channel { Channel(id: id, title: id) }
 
     @Test("Loads once, then tracks subscribe and unsubscribe")
     func loadAndMark() async {

@@ -73,7 +73,7 @@ final class PlaybackQualityManager {
 
     // MARK: - State
 
-    var selectedFormat: VideoFormat? = nil
+    var selectedFormat: VideoFormat?
     /// The quality label most recently chosen by the user (e.g. "720p60").
     /// Unlike `selectedFormat`, this is NOT cleared when a CDN/composition failure
     /// reverts `selectedFormat` to nil. It reflects user *intent*, used by the
@@ -84,26 +84,26 @@ final class PlaybackQualityManager {
     /// `nil` = no pick this video (the persisted default applies); `.auto` = the
     /// user explicitly chose Auto for this video. Unlike `selectedFormat`, this
     /// survives CDN-failure reverts; cleared only by `reset()` on a new video.
-    var perVideoQuality: AppSettings.VideoQuality? = nil
+    var perVideoQuality: AppSettings.VideoQuality?
     var availableFormats: [VideoFormat] = []
     var hlsVariantURLs: [Int: URL] = [:]
     private var hlsPlaybackUserAgent = InnerTubeClients.Web.userAgent
-    private var hlsPlaybackMaximumHeight: Int? = nil
-    private var hlsRequiredVideoCodec: String? = nil
-    @ObservationIgnored private var nativeHLSProxyLoader: YTHLSProxyLoader? = nil
+    private var hlsPlaybackMaximumHeight: Int?
+    private var hlsRequiredVideoCodec: String?
+    @ObservationIgnored private var nativeHLSProxyLoader: YTHLSProxyLoader?
     /// `true` when the current stream is a muxed (360p) fallback.
     /// Quality-switch attempts while muxed trigger fresh WKWebView extraction
     /// rather than reusing potentially-expired wkHLSMasterURL variant URLs.
     var isMuxedFallback: Bool = false
     var hasAppliedH264Cap: Bool = false
-    @ObservationIgnored var qualityTask: Task<Void, Never>? = nil
-    @ObservationIgnored private var itemObserverTask: Task<Void, Never>? = nil
+    @ObservationIgnored var qualityTask: Task<Void, Never>?
+    @ObservationIgnored private var itemObserverTask: Task<Void, Never>?
     /// Keeps the YTHLSProxyLoader alive for the duration of WebView-HLS playback.
-    @ObservationIgnored var webHLSProxyLoader: YTHLSProxyLoader? = nil
+    @ObservationIgnored var webHLSProxyLoader: YTHLSProxyLoader?
     /// The master manifest URL obtained via WKWebView HLS extraction.
     /// Non-nil only when the video is being played via the WKWebView HLS path.
     /// Used by `selectFormat` to route quality switches through `reloadWKHLSItem`.
-    @ObservationIgnored var wkHLSMasterURL: URL? = nil
+    @ObservationIgnored var wkHLSMasterURL: URL?
 
     // MARK: - Cross-load HLS manifest cache
     //

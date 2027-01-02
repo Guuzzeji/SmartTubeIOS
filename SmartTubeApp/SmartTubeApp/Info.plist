@@ -39,11 +39,6 @@
 	<string>public.app-category.entertainment</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>UncTube uses your local network to find AirPlay-compatible devices for casting videos to your TV.</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>DeadPixels</string>
 	<key>UIBackgroundModes</key>

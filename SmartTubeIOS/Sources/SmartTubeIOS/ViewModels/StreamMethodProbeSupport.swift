@@ -16,6 +16,6 @@ public enum StreamMethodProbeSupport {
 
     // nonisolated(unsafe): written synchronously on the main thread during app init
     // before any concurrent code runs; after that it is read-only.
-    nonisolated(unsafe) public static var forcedStreamMethod: String? = nil
+    nonisolated(unsafe) public static var forcedStreamMethod: String?
 
 }

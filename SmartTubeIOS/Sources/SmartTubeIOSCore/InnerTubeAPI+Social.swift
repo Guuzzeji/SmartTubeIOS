@@ -261,7 +261,7 @@ extension InnerTubeAPI {
     /// - WEB client: `videoPrimaryInfoRenderer.likeStatus` → string "LIKE" / "DISLIKE" / "INDIFFERENT"
     /// - TV/WEB client: `segmentedLikeDislikeButtonRenderer.{like,dislike}Button.toggleButtonRenderer.isToggled`
     private func parseLikeStatus(from json: [String: Any]) -> LikeStatus {
-        var found: LikeStatus? = nil
+        var found: LikeStatus?
         func walk(_ obj: Any, depth: Int = 0) {
             guard found == nil else { return }
             guard depth < 50 else { return }
@@ -395,7 +395,7 @@ extension InnerTubeAPI {
             guard panelId.lowercased().contains("comment") || headerTitle.lowercased().contains("comment") else {
                 continue
             }
-            var found: String? = nil
+            var found: String?
             func findToken(_ obj: Any, depth: Int = 0) {
                 guard found == nil else { return }
                 guard depth < 50 else { return }

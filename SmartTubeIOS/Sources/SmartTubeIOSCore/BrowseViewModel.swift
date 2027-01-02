@@ -44,7 +44,7 @@ public final class BrowseViewModel {
     public private(set) var mostRelevantVideos: [Video] = []
     /// Timestamp of the last successful content fetch for the current section.
     /// Used to detect stale feeds after the app returns from background.
-    public private(set) var loadedAt: Date? = nil
+    public private(set) var loadedAt: Date?
     /// A video to open immediately via deeplink / URL interception.
     /// Cleared by the UI after the player is presented.
     public var deepLinkedVideo: Video?
@@ -225,7 +225,7 @@ public final class BrowseViewModel {
                 // Create 5 rows so the vertical scroll view has enough content for scroll-position
                 // tests to swipe and move rows off-screen.
                 videoGroups = (0..<5).map { rowIdx in
-                    let rowVideos = ids.enumerated().map { i, id in
+                    let rowVideos = ids.map { id in
                         Video(
                             id: rowIdx == 0 ? id : "\(id)-\(rowIdx)",
                             title: id, channelTitle: "Test Channel")
