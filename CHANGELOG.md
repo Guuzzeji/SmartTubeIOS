@@ -6,6 +6,8 @@ All notable changes to UncTube (formerly SmartTube) are documented here.
 
 ## [Unreleased]
 
+## [5.7.2] – 2027-01-02
+
 ### Added
 - **Minimize by gesture** — pull the video down to shrink it into a floating player. Drop it anywhere above the tab bar and it stays there. It replaces the minimize buttons.
 - **Audio only** — minimizing docks it to the tab bar with artwork and play/pause. It never opens Picture in Picture.
